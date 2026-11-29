@@ -146,3 +146,47 @@ test('authored camera framing centers all cans and bottles cleanly without botto
     assert.ok(focus.distanceTo(center) < 1e-12, `${label} authoredMockupCameraFocus centers on bounds`);
   }
 });
+
+test('dolly-zoom FOV sweep stays drift-free across hundreds of frames and preserves authored/user zoom ratios', () => {
+  const bounds = new THREE.Box3(
+    new THREE.Vector3(-0.033, -0.057, -0.033),
+    new THREE.Vector3(0.033, 0.057, 0.033),
+  );
+  const radius = bounds.getBoundingSphere(new THREE.Sphere()).radius;
+  const direction = cameraModule.exports.mockupCameraDirection('view-4');
+  const aspect = 16 / 9;
+
+  // Start from an authored small-can distance (wider than raw fitMockupCamera) — must not jump on first step.
+  const authored = cameraModule.exports.authoredMockupCameraFrame(bounds, { src: '/can-330.glb' }, 'view-4', aspect);
+  let fov = authored.fieldOfView;
+  let distance = authored.distanceMetres;
+  const initialDistance = distance;
+  const initialFov = fov;
+
+  // Sweep smoothly down to 12 deg, up to 80 deg, and back to the exact initial FOV in ~0.4 deg frames.
+  const targets = [12, 80, initialFov];
+  for (const target of targets) {
+    const step = target > fov ? 0.4 : -0.4;
+    while (Math.abs(target - fov) > 1e-9) {
+      const nextFov = Math.abs(target - fov) <= Math.abs(step) ? target : fov + step;
+      const result = cameraModule.exports.dollyZoomDistanceForFov(
+        bounds, direction, aspect, fov, nextFov, distance, radius, 0.78,
+      );
+      // Distance must move monotonically opposite to FOV (narrower FOV => farther camera).
+      if (nextFov < fov) assert.ok(result.distance > distance);
+      else assert.ok(result.distance < distance);
+      assert.ok(result.distance >= result.minDistance - 1e-12);
+      assert.ok(result.distance <= result.maxDistance + 1e-12);
+      fov = nextFov;
+      distance = result.distance;
+    }
+  }
+  near(distance, initialDistance, 1e-9);
+
+  // User zoomed in closely (0.35x fit distance) should stay zoomed in without snapping back to 0.45x.
+  const baseFit = cameraModule.exports.fitMockupCamera(bounds, direction, aspect, 30, 0.78);
+  const zoomedIn = baseFit * 0.35;
+  const zoomedStep = cameraModule.exports.dollyZoomDistanceForFov(bounds, direction, aspect, 30, 28, zoomedIn, radius, 0.78);
+  const nextFit = cameraModule.exports.fitMockupCamera(bounds, direction, aspect, 28, 0.78);
+  near(zoomedStep.distance, nextFit * 0.35, 1e-9);
+});

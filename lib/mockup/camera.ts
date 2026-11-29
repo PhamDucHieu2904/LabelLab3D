@@ -80,3 +80,28 @@ export function orbitMockupCamera(position: THREE.Vector3, target: THREE.Vector3
   relative.applyAxisAngle(new THREE.Vector3(0, 1, 0), radians);
   position.copy(target).add(relative);
 }
+
+/**
+ * Computes the perspective-compensated camera distance for a live FOV step so
+ * the subject keeps its exact apparent framing and user zoom ratio without
+ * jumping from authored presets or accumulating drift across continuous frames.
+ */
+export function dollyZoomDistanceForFov(
+  bounds: THREE.Box3,
+  direction: THREE.Vector3,
+  aspect: number,
+  currentFov: number,
+  nextFov: number,
+  currentDistance: number,
+  subjectRadius: number,
+  fill = 0.78,
+): { fitDistance: number; distance: number; minDistance: number; maxDistance: number } {
+  const safeCurrentDistance = Math.max(currentDistance, 0.0001);
+  const oldFit = fitMockupCamera(bounds, direction, aspect, currentFov, fill);
+  const nextFit = fitMockupCamera(bounds, direction, aspect, nextFov, fill);
+  const ratio = safeCurrentDistance / Math.max(oldFit, 0.0001);
+  const minDistance = Math.max(subjectRadius * 0.65, nextFit * 0.25);
+  const maxDistance = nextFit * 6;
+  const distance = THREE.MathUtils.clamp(nextFit * ratio, minDistance, maxDistance);
+  return { fitDistance: nextFit, distance, minDistance, maxDistance };
+}

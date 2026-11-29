@@ -379,6 +379,30 @@ export default function LabellabApp() {
     name: string;
   }>();
   const sceneRef = useRef<SceneCanvasHandle>(null);
+  const fovHoldTimerRef = useRef<number | null>(null);
+  const fovHoldActiveRef = useRef(false);
+  const fovHoldConsumedClickRef = useRef(false);
+  const stopFovHold = useCallback(() => {
+    if (fovHoldTimerRef.current !== null) {
+      window.clearTimeout(fovHoldTimerRef.current);
+      fovHoldTimerRef.current = null;
+    }
+    if (fovHoldActiveRef.current) {
+      fovHoldActiveRef.current = false;
+      sceneRef.current?.setFovVelocity(0);
+    }
+  }, []);
+  const startFovHold = useCallback((direction: -1 | 1) => {
+    stopFovHold();
+    fovHoldConsumedClickRef.current = false;
+    fovHoldTimerRef.current = window.setTimeout(() => {
+      fovHoldTimerRef.current = null;
+      fovHoldActiveRef.current = true;
+      fovHoldConsumedClickRef.current = true;
+      sceneRef.current?.setFovVelocity(direction);
+    }, 160);
+  }, [stopFovHold]);
+  useEffect(() => stopFovHold, [stopFovHold]);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const workspaceLayoutRef = useRef<HTMLDivElement>(null);
@@ -3142,14 +3166,35 @@ export default function LabellabApp() {
                   {!(isPackaging && packagingViewMode === "2d") && (
                     <div className="camera-dpad" aria-label="Camera navigation">
                       <button
+                        type="button"
                         aria-label="Narrow field of view"
                         title="Narrow field of view"
-                        onClick={() => sceneRef.current?.fov(-2)}
+                        onPointerDown={(event) => {
+                          if (event.button !== 0) return;
+                          startFovHold(-1);
+                        }}
+                        onPointerUp={stopFovHold}
+                        onPointerCancel={() => {
+                          stopFovHold();
+                          fovHoldConsumedClickRef.current = false;
+                        }}
+                        onPointerLeave={() => {
+                          stopFovHold();
+                          fovHoldConsumedClickRef.current = false;
+                        }}
+                        onClick={() => {
+                          if (fovHoldConsumedClickRef.current) {
+                            fovHoldConsumedClickRef.current = false;
+                            return;
+                          }
+                          sceneRef.current?.fov(-2);
+                        }}
                       >
                         <ArrowUp size={17} />
                       </button>
                       <div className="camera-dpad-row">
                         <button
+                          type="button"
                           aria-label="Rotate left"
                           title="Rotate left"
                           onClick={() => sceneRef.current?.orbit(-0.3, 0)}
@@ -3158,6 +3203,7 @@ export default function LabellabApp() {
                         </button>
                         <span aria-hidden="true">FOV</span>
                         <button
+                          type="button"
                           aria-label="Rotate right"
                           title="Rotate right"
                           onClick={() => sceneRef.current?.orbit(0.3, 0)}
@@ -3166,9 +3212,29 @@ export default function LabellabApp() {
                         </button>
                       </div>
                       <button
+                        type="button"
                         aria-label="Widen field of view"
                         title="Widen field of view"
-                        onClick={() => sceneRef.current?.fov(2)}
+                        onPointerDown={(event) => {
+                          if (event.button !== 0) return;
+                          startFovHold(1);
+                        }}
+                        onPointerUp={stopFovHold}
+                        onPointerCancel={() => {
+                          stopFovHold();
+                          fovHoldConsumedClickRef.current = false;
+                        }}
+                        onPointerLeave={() => {
+                          stopFovHold();
+                          fovHoldConsumedClickRef.current = false;
+                        }}
+                        onClick={() => {
+                          if (fovHoldConsumedClickRef.current) {
+                            fovHoldConsumedClickRef.current = false;
+                            return;
+                          }
+                          sceneRef.current?.fov(2);
+                        }}
                       >
                         <ArrowDown size={17} />
                       </button>

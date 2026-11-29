@@ -133,6 +133,8 @@ export interface MockupRuntime {
   setOrbitVelocity(yaw: number, pitch?: number): void;
   /** Adjust the live perspective field of view in degrees. */
   adjustFov(deltaDegrees: number): void;
+  /** Set continuous normalized FOV velocity (e.g. held ArrowUp/ArrowDown keys: -1 narrow, +1 widen). */
+  setFovVelocity(direction: number): void;
   /** Translate the camera and focus point in the current view plane. */
   panView(horizontal: number, vertical: number): void;
   /** Set continuous normalized pan velocity in the view plane (e.g. held WASD keys). */

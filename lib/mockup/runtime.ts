@@ -22,7 +22,7 @@ import { createEnergyDrinkBubbles, type EnergyBubbleEffect } from '../viewer/ene
 import { setBottleBackdrop } from '../viewer/bottle-backdrop';
 import { setBasilHighBackdrop } from '../viewer/basil-bottle-materials';
 import { isBasilHighAsset, basilHighPresentation } from '../viewer/basil-presentation';
-import { authoredMockupCameraFrame, fitMockupCamera, mockupCameraDirection, mockupOrbitBounds, mockupShowcaseBounds, normalizeMockupAspect } from './camera';
+import { authoredMockupCameraFrame, dollyZoomDistanceForFov, fitMockupCamera, mockupCameraDirection, mockupOrbitBounds, mockupShowcaseBounds, normalizeMockupAspect } from './camera';
 import { STUDIO_CAMERA_SMOOTH_TIME, studioCameraDestination, smoothDamp, smoothDampAngle, type StudioCameraPresetId } from './camera-presets';
 import { updateMockupProductDepthRange } from './depth-range';
 import {
@@ -522,6 +522,14 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
   const orbitVelocity = new THREE.Vector2(0, 0);
   const ORBIT_SPEED_RAD_PER_SEC = 1.65;
   const ORBIT_ACCEL_RATE = 22;
+  const FOV_MIN_DEG = 10;
+  const FOV_MAX_DEG = 90;
+  const FOV_SPEED_DEG_PER_SEC = 28;
+  const FOV_ACCEL_RATE = 20;
+  const FOV_TARGET_SMOOTH_RATE = 18;
+  let fovInput = 0;
+  let fovVelocity = 0;
+  let fovTarget: number | null = null;
   let raf = 0;
   let dirty = true;
   let lastTime = performance.now();
@@ -639,9 +647,19 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
   const clearPan = () => { panInput.set(0, 0); panVelocity.set(0, 0); };
   const isOrbitingByKey = () => orbitInput.lengthSq() > 0.0001 || orbitVelocity.lengthSq() > 0.00001;
   const clearOrbit = () => { orbitInput.set(0, 0); orbitVelocity.set(0, 0); };
+  const isAdjustingFov = () => {
+    if (fovTarget !== null && Math.abs(fovTarget - camera.fov) > 0.005) return true;
+    const atMin = camera.fov <= FOV_MIN_DEG + 0.001;
+    const atMax = camera.fov >= FOV_MAX_DEG - 0.001;
+    if (Math.abs(fovInput) > 0.0001 && ((fovInput < 0 && !atMin) || (fovInput > 0 && !atMax))) return true;
+    if (Math.abs(fovVelocity) > 0.0005 && ((fovVelocity < 0 && !atMin) || (fovVelocity > 0 && !atMax))) return true;
+    return false;
+  };
+  const clearFov = () => { fovInput = 0; fovVelocity = 0; fovTarget = null; };
   const moving = () => hasSubject() && !captureGate.busy && (Boolean(cameraTransition)
     || isPanning()
     || isOrbitingByKey()
+    || isAdjustingFov()
     || animation.playing && animation.mode !== 'off'
     || animation.mode === 'showcase' && (dragging || Boolean(returnFrom) || pose.angleTo(targetPose) > 0.00001 && Number.isFinite(lastInputAt)));
   const restoreSoftboxKeyLight = () => {
@@ -1225,6 +1243,39 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
           movedCameraByKeyboard = true;
           dirty = true;
         }
+      }
+    }
+    if (isAdjustingFov() && !captureGate.busy && hasSubject()) {
+      let nextFov = camera.fov;
+      if (fovTarget !== null) {
+        const blend = 1 - Math.exp(-dt * FOV_TARGET_SMOOTH_RATE);
+        nextFov = THREE.MathUtils.lerp(camera.fov, fovTarget, blend);
+        if (Math.abs(fovTarget - nextFov) <= 0.01) {
+          nextFov = fovTarget;
+          fovTarget = null;
+        }
+      } else {
+        const blend = 1 - Math.exp(-dt * FOV_ACCEL_RATE);
+        fovVelocity = THREE.MathUtils.lerp(fovVelocity, fovInput, blend);
+        if (Math.abs(fovInput) < 0.0001 && Math.abs(fovVelocity) < 0.0005) {
+          fovVelocity = 0;
+        }
+        if (Math.abs(fovVelocity) > 0) {
+          const candidate = camera.fov + fovVelocity * FOV_SPEED_DEG_PER_SEC * dt;
+          if (candidate <= FOV_MIN_DEG) {
+            nextFov = FOV_MIN_DEG;
+            if (fovVelocity < 0) fovVelocity = 0;
+          } else if (candidate >= FOV_MAX_DEG) {
+            nextFov = FOV_MAX_DEG;
+            if (fovVelocity > 0) fovVelocity = 0;
+          } else {
+            nextFov = candidate;
+          }
+        }
+      }
+      if (applyLiveFov(nextFov)) {
+        movedCameraByKeyboard = true;
+        dirty = true;
       }
     }
     if (moving()) {
@@ -1911,7 +1962,7 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
   };
   const manualCamera = (preset: MockupCameraPreset) => {
     if (disposed || captureGate.busy) return;
-    clearPan(); clearOrbit();
+    clearPan(); clearOrbit(); clearFov();
     const wasAnimated = animation.mode !== 'off';
     cancelPointers();
     // Clear OrbitControls momentum without advancing the visible camera.
@@ -2085,40 +2136,92 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
   };
   const zoomCamera = (factor: number) => {
     if (disposed || captureGate.busy || !Number.isFinite(factor) || factor <= 0) return;
+    fovTarget = null;
     cameraTransition = null; pauseFromInteraction();
     const direction = camera.position.clone().sub(controls.target);
     direction.setLength(THREE.MathUtils.clamp(direction.length() / factor, controls.minDistance, controls.maxDistance));
     camera.position.copy(controls.target).add(direction); controls.update(); requestRender();
   };
-  const preserveTransitionOffset = (offset: THREE.Vector3, fromFov: number) => {
-    const transition = cameraTransition;
-    if (!transition) return;
-    // The transition's `from*` values are already the live, panned camera.
-    // Only the fitted destination is centered by `fit()`, so apply the
-    // existing pan offset to its destination without moving the first frame.
-    transition.toPosition.add(offset);
-    transition.toTarget.add(offset);
-    transition.fromFov = fromFov;
+  const applyLiveFov = (targetFov: number): boolean => {
+    const subjectBounds = currentSubjectBounds();
+    if (!subjectBounds) return false;
+    const clampedFov = THREE.MathUtils.clamp(targetFov, FOV_MIN_DEG, FOV_MAX_DEG);
+    const oldFov = camera.fov;
+    if (Math.abs(clampedFov - oldFov) < 1e-4) return false;
+
+    const isProcedural = Boolean(procedural && !active);
+    const tilted = animation.mode === 'showcase' || Math.abs(product.rotation.x) + Math.abs(product.rotation.z) > 0.00001;
+    const bounds = tilted
+      ? mockupShowcaseBounds(subjectBounds, animation.mode === 'showcase' ? rest : product.quaternion)
+      : mockupOrbitBounds(subjectBounds);
+    const offset = camera.position.clone().sub(controls.target);
+    const currentDistance = Math.max(offset.length(), 0.0001);
+    const direction = offset.divideScalar(currentDistance);
+    const solved = dollyZoomDistanceForFov(
+      bounds,
+      direction,
+      aspect,
+      oldFov,
+      clampedFov,
+      currentDistance,
+      currentSubjectRadius(),
+      isProcedural ? 0.72 : 0.78,
+    );
+
+    fitDistance = solved.fitDistance;
+    controls.minDistance = solved.minDistance;
+    controls.maxDistance = solved.maxDistance;
+    camera.far = Math.max(sceneMode === 'studio' ? 30 : 10, solved.fitDistance * 30);
+    camera.fov = clampedFov;
+    camera.updateProjectionMatrix();
+    camera.position.copy(controls.target).addScaledVector(direction, solved.distance);
+    camera.lookAt(controls.target);
+    controls.update();
+    focal = 'standard';
+    host.dataset.cameraFov = String(clampedFov);
+    return true;
   };
   const adjustFov = (deltaDegrees: number) => {
     const subjectBounds = currentSubjectBounds();
-    if (disposed || captureGate.busy || !subjectBounds || !Number.isFinite(deltaDegrees)) return;
-    const nextFov = THREE.MathUtils.clamp(camera.fov + deltaDegrees, 10, 90);
-    if (Math.abs(nextFov - camera.fov) < 0.001) return;
+    if (disposed || captureGate.busy || !subjectBounds || !Number.isFinite(deltaDegrees) || deltaDegrees === 0) return;
+    const baseFov = fovTarget ?? camera.fov;
+    const nextFov = THREE.MathUtils.clamp(baseFov + deltaDegrees, FOV_MIN_DEG, FOV_MAX_DEG);
+    if (Math.abs(nextFov - camera.fov) < 0.001 && fovTarget === null) return;
 
-    // Keep the user's current framing while changing the lens. `fit()`
-    // recalculates the distance required by the new FOV and preserves the
-    // current zoom ratio, but it intentionally recenters the controls target.
-    // Save and restore that offset so WASD/pan adjustments do not jump.
-    const center = subjectBounds.getCenter(new THREE.Vector3());
-    const targetOffset = controls.target.clone().sub(center);
-    const previousFov = camera.fov;
-    cameraTransition = null; pauseFromInteraction();
-    focal = 'standard';
+    const wasActive = fovTarget !== null || Math.abs(fovInput) > 0.0001 || Math.abs(fovVelocity) > 0.0005;
+    fovInput = 0;
+    fovVelocity = 0;
+    cameraTransition = null;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      fovTarget = null;
+      if (!wasActive) pauseFromInteraction();
+      if (applyLiveFov(nextFov)) requestRender();
+      return;
+    }
+    fovTarget = nextFov;
     host.dataset.cameraFov = String(nextFov);
-    fit(undefined, true, nextFov, 260);
-    preserveTransitionOffset(targetOffset, previousFov);
-    requestRender();
+    if (!wasActive) {
+      pauseFromInteraction();
+    } else {
+      requestRender();
+    }
+  };
+  const setFovVelocity = (direction: number) => {
+    if (disposed || captureGate.busy || !Number.isFinite(direction)) return;
+    const clamped = THREE.MathUtils.clamp(direction, -1, 1);
+    const hadInput = Math.abs(fovInput) > 0.0001;
+    fovInput = clamped;
+    if (clamped !== 0) {
+      fovTarget = null;
+      cameraTransition = null;
+      if (!hadInput) {
+        pauseFromInteraction();
+      } else {
+        requestRender();
+      }
+    } else if (Math.abs(fovVelocity) > 0.0005) {
+      requestRender();
+    }
   };
   const computeClampedPanDelta = (
     subjectBounds: THREE.Box3,
@@ -2208,7 +2311,7 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
     host.addEventListener('gesturestart', blockSafariGesture, { passive: false });
     host.addEventListener('gesturechange', blockSafariGesture, { passive: false });
   }
-  const onControlsStart = () => { if (!captureGate.busy) { clearOrbit(); cameraTransition = null; pauseFromInteraction(); } };
+  const onControlsStart = () => { if (!captureGate.busy) { clearOrbit(); clearFov(); cameraTransition = null; pauseFromInteraction(); } };
   const onControlsEnd = () => {
     orbitDragging = false;
     if (clickCandidate?.moved) clickCandidate = null;
@@ -2321,6 +2424,7 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
     setCameraAngles(yawDegrees, pitchDegrees, targetFov = 32, animate = true) {
       const subjectBounds = currentSubjectBounds();
       if (disposed || captureGate.busy || !subjectBounds) return;
+      clearPan(); clearOrbit(); clearFov();
       const wasAnimated = animation.mode !== 'off';
       cancelPointers();
       if (animation.mode !== 'off' || animation.playing) {
@@ -2397,6 +2501,7 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
     setCamera: manualCamera,
     setFocalLength(preset) {
       if (disposed || captureGate.busy || !(preset in MOCKUP_FOCAL_FOV)) return;
+      clearFov();
       focal = preset; camera.fov = MOCKUP_FOCAL_FOV[focal]; camera.updateProjectionMatrix();
       host.dataset.focalLength = focal; host.dataset.cameraFov = String(camera.fov);
       fit(); requestRender();
@@ -2446,7 +2551,7 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
       if (disposed || paused === (pausedAt !== null)) return;
       const now = performance.now();
       if (paused) {
-        clearPan();
+        clearPan(); clearOrbit(); clearFov();
         cancelHoverRaf();
         setActiveHover(null);
         cancelIdleRefine();
@@ -2507,6 +2612,7 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
     },
     setOrbitVelocity,
     adjustFov,
+    setFovVelocity,
     panView,
     setPanVelocity,
     zoom: zoomCamera,
@@ -2518,7 +2624,7 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
     },
     resetView() {
       if (disposed || captureGate.busy) return;
-      clearPan(); clearOrbit();
+      clearPan(); clearOrbit(); clearFov();
       cameraTransition = null; cancelPointers(); pauseFromInteraction();
       product.quaternion.copy(animation.mode === 'showcase' ? rest : new THREE.Quaternion());
       pose.copy(product.quaternion); targetPose.copy(pose); lastInputAt = -Infinity; returnFrom = null;

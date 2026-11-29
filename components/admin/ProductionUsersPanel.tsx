@@ -1,8 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Bell, Lock, Plus, RefreshCw, Search, Send, Shield, SlidersHorizontal, Unlock, Users, Wallet, X } from "lucide-react";
+import { Bell, ChevronLeft, ChevronRight, Lock, Plus, RefreshCw, Search, Send, Shield, SlidersHorizontal, Unlock, Users, Wallet, X } from "lucide-react";
 import { formatDate, formatMoney, formatNumber } from "@/lib/admin/commerce";
+import {
+  DEFAULT_USER_PAGE_SIZE,
+  USER_PAGE_SIZE_OPTIONS,
+  buildPageTokens,
+  type UserPageSize,
+} from "@/lib/admin/pagination";
 import { CoinValue } from "./OverviewPanel";
 import s from "./AdminWorkspace.module.css";
 
@@ -14,12 +20,47 @@ type UserRow = {
   status: "active" | "locked";
   emailVerifiedAt: string | null;
   createdAt: string;
+  updatedAt: string;
   balance: number;
   loginDays: number;
   lastCheckin: string | null;
   paidOrders: number;
   totalPaidVnd: number;
   googleLinked: number;
+};
+
+type UserSummary = {
+  totalUsers: number;
+  activeCount: number;
+  adminCount: number;
+  totalCoins: number;
+  totalVnd: number;
+};
+
+type UsersApiResponse = {
+  users?: UserRow[];
+  pagination?: {
+    page: number;
+    pageSize: number;
+    total: number;
+    totalPages: number;
+  };
+  summary?: UserSummary;
+};
+
+type NotifyUserOption = {
+  id: string;
+  name: string;
+  email: string;
+  status: "active" | "locked";
+};
+
+const EMPTY_SUMMARY: UserSummary = {
+  totalUsers: 0,
+  activeCount: 0,
+  adminCount: 0,
+  totalCoins: 0,
+  totalVnd: 0,
 };
 
 type ModalState =
@@ -59,35 +100,98 @@ function DialogModal({ title, children, close }: { title: string; children: Reac
 
 export default function ProductionUsersPanel() {
   const [users, setUsers] = useState<UserRow[]>([]);
+  const [summary, setSummary] = useState<UserSummary>(EMPTY_SUMMARY);
+  const [totalFiltered, setTotalFiltered] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<UserPageSize>(DEFAULT_USER_PAGE_SIZE);
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "active" | "locked" | "admin">("all");
   const [modal, setModal] = useState<ModalState>(null);
   const [modalError, setModalError] = useState("");
   const [notifyTarget, setNotifyTarget] = useState<"user" | "all">("user");
   const [notifyUserId, setNotifyUserId] = useState("");
+  const [notifyOptions, setNotifyOptions] = useState<NotifyUserOption[]>([]);
+  const [loadingNotifyOptions, setLoadingNotifyOptions] = useState(false);
+  const panelRef = useRef<HTMLElement>(null);
+  const requestSeqRef = useRef(0);
+
+  useEffect(() => {
+    const nextQuery = query.trim();
+    if (nextQuery === debouncedQuery) return;
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(nextQuery);
+      setPage(1);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [query, debouncedQuery]);
 
   const load = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     setError("");
     try {
-      const response = await fetch("/api/admin/users", { credentials: "same-origin", cache: "no-store" });
+      const params = new URLSearchParams({
+        page: String(page),
+        pageSize: String(pageSize),
+        filter,
+      });
+      if (debouncedQuery) params.set("q", debouncedQuery);
+
+      const response = await fetch(`/api/admin/users?${params.toString()}`, {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
       if (!response.ok) throw new Error("Không thể tải danh sách người dùng từ D1.");
-      setUsers(((await response.json()) as { users?: UserRow[] }).users ?? []);
+      const data = (await response.json()) as UsersApiResponse;
+      if (seq !== requestSeqRef.current) return;
+
+      setUsers(data.users ?? []);
+      if (data.summary) setSummary(data.summary);
+      if (data.pagination) {
+        setTotalFiltered(data.pagination.total);
+        setTotalPages(Math.max(1, data.pagination.totalPages));
+        if (data.pagination.page !== page) {
+          setPage(data.pagination.page);
+        }
+      }
+      setHasLoaded(true);
     } catch (e) {
+      if (seq !== requestSeqRef.current) return;
       setError(e instanceof Error ? e.message : "Không thể tải dữ liệu.");
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) setLoading(false);
     }
-  }, []);
+  }, [page, pageSize, filter, debouncedQuery]);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => { void load(); });
     return () => cancelAnimationFrame(frame);
   }, [load]);
+
+  const ensureNotifyOptionsLoaded = useCallback(async () => {
+    if (notifyOptions.length > 0 || loadingNotifyOptions) return;
+    setLoadingNotifyOptions(true);
+    try {
+      const response = await fetch("/api/admin/users?mode=options", {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!response.ok) return;
+      const data = (await response.json()) as { users?: NotifyUserOption[] };
+      const list = data.users ?? [];
+      setNotifyOptions(list);
+      setNotifyUserId((prev) => prev || list[0]?.id || "");
+    } finally {
+      setLoadingNotifyOptions(false);
+    }
+  }, [loadingNotifyOptions, notifyOptions.length]);
 
   const announce = (msg: string) => {
     setNotice(msg);
@@ -107,6 +211,7 @@ export default function ProductionUsersPanel() {
       });
       const resBody = await response.json().catch(() => null) as { error?: string } | null;
       if (!response.ok) throw new Error(resBody?.error ?? "Không thể cập nhật.");
+      setNotifyOptions([]);
       await load();
       announce(successMsg);
       return true;
@@ -162,8 +267,11 @@ export default function ProductionUsersPanel() {
   function openNotifyModal(user: UserRow | null) {
     setModalError("");
     setNotifyTarget("user");
-    setNotifyUserId(user?.id ?? users[0]?.id ?? "");
+    setNotifyUserId(user?.id ?? notifyOptions[0]?.id ?? users[0]?.id ?? "");
     setModal({ kind: "notify", user });
+    if (!user) {
+      void ensureNotifyOptionsLoaded();
+    }
   }
 
   async function submitSendNotification(event: FormEvent<HTMLFormElement>) {
@@ -210,7 +318,10 @@ export default function ProductionUsersPanel() {
       if (target === "all") {
         announce(`Đã gửi thông báo tới ${formatNumber(resBody?.sentCount ?? 0)} người dùng đang hoạt động.`);
       } else {
-        const picked = modal.user ?? users.find((u) => u.id === userId);
+        const picked =
+          modal.user
+          ?? notifyOptions.find((u) => u.id === userId)
+          ?? users.find((u) => u.id === userId);
         announce(`Đã gửi thông báo tới chuông của ${picked ? picked.email : "người dùng"}.`);
       }
     } catch (e) {
@@ -220,39 +331,43 @@ export default function ProductionUsersPanel() {
     }
   }
 
-  const normalized = query.trim().toLowerCase();
-  const filtered = users.filter((u) => {
-    if (filter === "active" && u.status !== "active") return false;
-    if (filter === "locked" && u.status !== "locked") return false;
-    if (filter === "admin" && u.role !== "admin") return false;
-    return `${u.name} ${u.email} ${u.id}`.toLowerCase().includes(normalized);
-  });
+  const currentPage = Math.min(page, totalPages);
+  const rangeStart = totalFiltered === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+  const rangeEnd = totalFiltered === 0 ? 0 : Math.min(currentPage * pageSize, totalFiltered);
+  const pageTokens = buildPageTokens(currentPage, totalPages);
+  const notifyList = notifyOptions.length > 0 ? notifyOptions : users;
 
-  const totalCoins = users.reduce((sum, u) => sum + Number(u.balance), 0);
-  const totalVnd = users.reduce((sum, u) => sum + Number(u.totalPaidVnd), 0);
-  const activeCount = users.filter((u) => u.status === "active").length;
+  function goToPage(nextPage: number) {
+    const clamped = Math.min(Math.max(1, nextPage), totalPages);
+    if (clamped === page) return;
+    setPage(clamped);
+    const rect = panelRef.current?.getBoundingClientRect();
+    if (rect && rect.top < 80) {
+      panelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
 
   return (
     <section style={{ display: "grid", gap: 18 }} aria-label="Người dùng Cloudflare D1">
       <div className={s.stats}>
         <article className={s.stat}>
           <div className={s.statTop}><span>Tổng tài khoản</span><Users size={17} aria-hidden="true" /></div>
-          <div className={s.statValue}>{formatNumber(users.length)}</div>
-          <span className={s.subtle}>{activeCount} đang hoạt động</span>
+          <div className={s.statValue}>{formatNumber(summary.totalUsers)}</div>
+          <span className={s.subtle}>{formatNumber(summary.activeCount)} đang hoạt động</span>
         </article>
         <article className={s.stat}>
           <div className={s.statTop}><span>Quản trị viên</span><Shield size={17} aria-hidden="true" /></div>
-          <div className={s.statValue}>{formatNumber(users.filter((u) => u.role === "admin").length)}</div>
+          <div className={s.statValue}>{formatNumber(summary.adminCount)}</div>
           <span className={s.subtle}>Đồng bộ trực tiếp D1</span>
         </article>
         <article className={s.stat}>
           <div className={s.statTop}><span>Tổng số dư coin</span><Wallet size={17} aria-hidden="true" /></div>
-          <div className={s.statValue}>{formatNumber(totalCoins)}</div>
+          <div className={s.statValue}>{formatNumber(summary.totalCoins)}</div>
           <span className={s.subtle}>Đang lưu hành trong ví</span>
         </article>
         <article className={s.stat}>
           <div className={s.statTop}><span>Tổng nạp VNĐ</span><Wallet size={17} aria-hidden="true" /></div>
-          <div className={s.statValue}>{formatMoney(totalVnd, "vn")}</div>
+          <div className={s.statValue}>{formatMoney(summary.totalVnd, "vn")}</div>
           <span className={s.subtle}>Từ đơn SePay đã xác nhận</span>
         </article>
       </div>
@@ -270,7 +385,15 @@ export default function ProductionUsersPanel() {
           />
         </div>
         <div className={s.actions}>
-          <select className={s.select} aria-label="Lọc trạng thái" value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
+          <select
+            className={s.select}
+            aria-label="Lọc trạng thái"
+            value={filter}
+            onChange={(e) => {
+              setFilter(e.target.value as typeof filter);
+              setPage(1);
+            }}
+          >
             <option value="all">Tất cả tài khoản</option>
             <option value="active">Đang hoạt động</option>
             <option value="locked">Đã khóa</option>
@@ -290,8 +413,8 @@ export default function ProductionUsersPanel() {
 
       {error && <p role="alert" className={s.formError}>{error}</p>}
 
-      <section className={s.panel}>
-        <div className={s.tableScroll}>
+      <section ref={panelRef} className={s.panel}>
+        <div className={`${s.tableScroll} ${loading && hasLoaded ? s.tableLoading : ""}`} aria-busy={loading}>
           <table className={s.table}>
             <thead>
               <tr>
@@ -306,7 +429,7 @@ export default function ProductionUsersPanel() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((user) => (
+              {users.map((user) => (
                 <tr key={user.id}>
                   <td>
                     <div className={s.userName}>
@@ -383,7 +506,71 @@ export default function ProductionUsersPanel() {
               ))}
             </tbody>
           </table>
-          {!loading && filtered.length === 0 && <div className={s.empty}>Không tìm thấy tài khoản phù hợp trên D1.</div>}
+          {!hasLoaded && loading && <div className={s.empty}>Đang tải danh sách người dùng…</div>}
+          {hasLoaded && !loading && users.length === 0 && (
+            <div className={s.empty}>Không tìm thấy tài khoản phù hợp trên D1.</div>
+          )}
+        </div>
+        <div className={s.pager}>
+          <div className={s.pagerInfo}>
+            <span>
+              {totalFiltered > 0
+                ? `Hiển thị ${formatNumber(rangeStart)}–${formatNumber(rangeEnd)} / ${formatNumber(totalFiltered)} tài khoản`
+                : "0 tài khoản"}
+            </span>
+            <label className={s.pagerSize}>
+              <span>Mỗi trang</span>
+              <select
+                className={s.pagerSelect}
+                aria-label="Số tài khoản mỗi trang"
+                value={pageSize}
+                disabled={loading}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value) as UserPageSize);
+                  setPage(1);
+                }}
+              >
+                {USER_PAGE_SIZE_OPTIONS.map((size) => (
+                  <option key={size} value={size}>{size}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <nav className={s.pagerControls} aria-label="Phân trang danh sách người dùng">
+            <button
+              type="button"
+              disabled={loading || currentPage <= 1}
+              aria-label="Trang trước"
+              onClick={() => goToPage(currentPage - 1)}
+            >
+              <ChevronLeft size={14} aria-hidden="true" />
+            </button>
+            {pageTokens.map((token, idx) =>
+              token === "ellipsis" ? (
+                <span key={`ellipsis-${idx}`} className={s.pagerEllipsis} aria-hidden="true">…</span>
+              ) : (
+                <button
+                  key={token}
+                  type="button"
+                  className={token === currentPage ? s.pagerActive : undefined}
+                  aria-current={token === currentPage ? "page" : undefined}
+                  aria-label={`Trang ${token}`}
+                  disabled={loading}
+                  onClick={() => goToPage(token)}
+                >
+                  {token}
+                </button>
+              ),
+            )}
+            <button
+              type="button"
+              disabled={loading || currentPage >= totalPages}
+              aria-label="Trang sau"
+              onClick={() => goToPage(currentPage + 1)}
+            >
+              <ChevronRight size={14} aria-hidden="true" />
+            </button>
+          </nav>
         </div>
       </section>
 
@@ -463,7 +650,7 @@ export default function ProductionUsersPanel() {
                       disabled={busy}
                     >
                       <option value="user">Một người dùng cụ thể</option>
-                      <option value="all">Tất cả người dùng đang hoạt động ({activeCount} tài khoản)</option>
+                      <option value="all">Tất cả người dùng đang hoạt động ({formatNumber(summary.activeCount)} tài khoản)</option>
                     </select>
                   </label>
                   {notifyTarget === "user" && (
@@ -473,10 +660,13 @@ export default function ProductionUsersPanel() {
                         className={s.select}
                         value={notifyUserId}
                         onChange={(e) => setNotifyUserId(e.target.value)}
-                        disabled={busy}
+                        disabled={busy || (loadingNotifyOptions && notifyOptions.length === 0)}
                         required
                       >
-                        {users.map((u) => (
+                        {loadingNotifyOptions && notifyOptions.length === 0 && (
+                          <option value="">Đang tải danh sách người dùng…</option>
+                        )}
+                        {notifyList.map((u) => (
                           <option key={u.id} value={u.id}>
                             {u.name} ({u.email}){u.status === "locked" ? " [Đã khóa]" : ""}
                           </option>

@@ -37,6 +37,7 @@ export interface SceneCanvasHandle {
   capture: (onProgress?: (progress: number) => void) => Promise<Blob>;
   zoom: (factor: number) => void;
   fov: (deltaDegrees: number) => void;
+  setFovVelocity: (direction: number) => void;
   reset: () => void;
   camera: (preset: MockupCameraPreset) => void;
   cameraAngles: (yawDeg: number, pitchDeg: number, fov?: number, animate?: boolean) => void;
@@ -89,6 +90,7 @@ const SceneCanvas = forwardRef<SceneCanvasHandle, Props>(function SceneCanvas(
   const runtimeRef = useRef<MockupRuntime | null>(null);
   const panKeysRef = useRef<Set<"w" | "a" | "s" | "d">>(new Set());
   const orbitKeysRef = useRef<Set<"left" | "right">>(new Set());
+  const fovKeysRef = useRef<Set<"up" | "down">>(new Set());
   const propsRef = useRef({ model, settings, artwork, sleeveArtwork, artworkEditing, onStatus, onQualityChange, qualityPreference, paintBackground, onHoverTarget, onPickTarget });
   const [readyVersion, setReadyVersion] = useState(0);
   const [status, setStatus] = useState("loading-model");
@@ -118,6 +120,7 @@ const SceneCanvas = forwardRef<SceneCanvasHandle, Props>(function SceneCanvas(
       },
       zoom: (factor) => runtimeRef.current?.zoom(factor),
       fov: (deltaDegrees) => runtimeRef.current?.adjustFov(deltaDegrees),
+      setFovVelocity: (direction) => runtimeRef.current?.setFovVelocity(direction),
       reset: () => runtimeRef.current?.resetView(),
       camera: (preset) => runtimeRef.current?.setCamera(preset),
       cameraAngles: (yawDeg, pitchDeg, fov, animate = true) => runtimeRef.current?.setCameraAngles(yawDeg, pitchDeg, fov, animate),
@@ -322,6 +325,12 @@ const SceneCanvas = forwardRef<SceneCanvasHandle, Props>(function SceneCanvas(
     return null;
   };
 
+  const resolveFovKey = (event: { code?: string; key: string }): "up" | "down" | null => {
+    if (event.code === "ArrowUp" || event.key === "ArrowUp") return "up";
+    if (event.code === "ArrowDown" || event.key === "ArrowDown") return "down";
+    return null;
+  };
+
   const syncPanVelocity = () => {
     const keys = panKeysRef.current;
     const horizontal = (keys.has("a") ? 1 : 0) - (keys.has("d") ? 1 : 0);
@@ -335,6 +344,12 @@ const SceneCanvas = forwardRef<SceneCanvasHandle, Props>(function SceneCanvas(
     runtimeRef.current?.setOrbitVelocity(yaw, 0);
   };
 
+  const syncFovVelocity = () => {
+    const keys = fovKeysRef.current;
+    const direction = (keys.has("down") ? 1 : 0) - (keys.has("up") ? 1 : 0);
+    runtimeRef.current?.setFovVelocity(direction);
+  };
+
   useEffect(() => {
     if (interaction === "drag-only") return;
     const clearHeldNavigation = () => {
@@ -345,6 +360,10 @@ const SceneCanvas = forwardRef<SceneCanvasHandle, Props>(function SceneCanvas(
       if (orbitKeysRef.current.size > 0) {
         orbitKeysRef.current.clear();
         runtimeRef.current?.setOrbitVelocity(0, 0);
+      }
+      if (fovKeysRef.current.size > 0) {
+        fovKeysRef.current.clear();
+        runtimeRef.current?.setFovVelocity(0);
       }
     };
     const onWindowKeyUp = (event: KeyboardEvent) => {
@@ -360,6 +379,12 @@ const SceneCanvas = forwardRef<SceneCanvasHandle, Props>(function SceneCanvas(
         const keys = orbitKeysRef.current;
         const yaw = (keys.has("right") ? 1 : 0) - (keys.has("left") ? 1 : 0);
         runtimeRef.current?.setOrbitVelocity(yaw, 0);
+      }
+      const fovKey = resolveFovKey(event);
+      if (fovKey && fovKeysRef.current.delete(fovKey)) {
+        const keys = fovKeysRef.current;
+        const direction = (keys.has("down") ? 1 : 0) - (keys.has("up") ? 1 : 0);
+        runtimeRef.current?.setFovVelocity(direction);
       }
     };
     const onVisibility = () => {
@@ -407,10 +432,17 @@ const SceneCanvas = forwardRef<SceneCanvasHandle, Props>(function SceneCanvas(
             }
             return;
           }
+          const fovKey = resolveFovKey(event);
+          if (fovKey) {
+            event.preventDefault();
+            if (!fovKeysRef.current.has(fovKey)) {
+              fovKeysRef.current.add(fovKey);
+              syncFovVelocity();
+            }
+            return;
+          }
           const key = event.key.toLowerCase();
           const map: Record<string, () => void> = {
-            ArrowUp: () => runtimeRef.current?.adjustFov(-2),
-            ArrowDown: () => runtimeRef.current?.adjustFov(2),
             "+": () => runtimeRef.current?.zoom(1.15),
             "=": () => runtimeRef.current?.zoom(1.15),
             "-": () => runtimeRef.current?.zoom(1 / 1.15),
@@ -433,6 +465,10 @@ const SceneCanvas = forwardRef<SceneCanvasHandle, Props>(function SceneCanvas(
           if (orbitKey && orbitKeysRef.current.delete(orbitKey)) {
             syncOrbitVelocity();
           }
+          const fovKey = resolveFovKey(event);
+          if (fovKey && fovKeysRef.current.delete(fovKey)) {
+            syncFovVelocity();
+          }
         }}
         onBlur={interaction === "drag-only" ? undefined : () => {
           if (panKeysRef.current.size > 0) {
@@ -442,6 +478,10 @@ const SceneCanvas = forwardRef<SceneCanvasHandle, Props>(function SceneCanvas(
           if (orbitKeysRef.current.size > 0) {
             orbitKeysRef.current.clear();
             syncOrbitVelocity();
+          }
+          if (fovKeysRef.current.size > 0) {
+            fovKeysRef.current.clear();
+            syncFovVelocity();
           }
         }}
       />

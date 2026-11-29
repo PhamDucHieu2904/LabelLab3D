@@ -18,6 +18,7 @@ function load(relative) {
 }
 const analytics = load('analytics.ts');
 const commerce = load('commerce.ts');
+const pagination = load('pagination.ts');
 const order = (id, createdAt, fields = {}) => ({
   id, createdAt, userId: 'sample-user', region: 'vn', amount: 10000, coins: 20,
   status: 'paid', reference: id, ...fields,
@@ -125,4 +126,52 @@ test('CSV quotes multiline names and prevents spreadsheet formulas without chang
   assert.ok(csv.includes('"Nguyễn ""A"", B\nC","20"'));
   assert.ok(csv.includes('"\'=HYPERLINK(""https://example.com"")","-20"'));
   for (const text of ['+1+1', '@SUM(A1)', '-2+3', '\t=1+1', '\r=1+1']) assert.ok(csv.includes(`"'${text}"`));
+});
+
+test('user pagination clamps out-of-range pages, empty sets and computes offsets accurately', () => {
+  assert.deepEqual(pagination.computePagination(0, 1, 10), {
+    page: 1, pageSize: 10, total: 0, totalPages: 1, offset: 0, from: 0, to: 0,
+  });
+  assert.deepEqual(pagination.computePagination(0, 5, 10), {
+    page: 1, pageSize: 10, total: 0, totalPages: 1, offset: 0, from: 0, to: 0,
+  });
+  assert.deepEqual(pagination.computePagination(25, 1, 10), {
+    page: 1, pageSize: 10, total: 25, totalPages: 3, offset: 0, from: 1, to: 10,
+  });
+  assert.deepEqual(pagination.computePagination(25, 3, 10), {
+    page: 3, pageSize: 10, total: 25, totalPages: 3, offset: 20, from: 21, to: 25,
+  });
+  assert.deepEqual(pagination.computePagination(25, 99, 10), {
+    page: 3, pageSize: 10, total: 25, totalPages: 3, offset: 20, from: 21, to: 25,
+  });
+  assert.deepEqual(pagination.computePagination(25, -2, 20), {
+    page: 1, pageSize: 20, total: 25, totalPages: 2, offset: 0, from: 1, to: 20,
+  });
+  assert.equal(pagination.parseUserPageSize('20'), 20);
+  assert.equal(pagination.parseUserPageSize('999'), 100);
+  assert.equal(pagination.parseUserPageSize('0'), 1);
+  assert.equal(pagination.parseUserPageSize('abc'), 10);
+});
+
+test('page tokens stay compact with ellipses for large page counts', () => {
+  assert.deepEqual(pagination.buildPageTokens(1, 1), [1]);
+  assert.deepEqual(pagination.buildPageTokens(3, 7), [1, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(pagination.buildPageTokens(1, 12), [1, 2, 3, 4, 5, 'ellipsis', 12]);
+  assert.deepEqual(pagination.buildPageTokens(4, 12), [1, 2, 3, 4, 5, 'ellipsis', 12]);
+  assert.deepEqual(pagination.buildPageTokens(6, 12), [1, 'ellipsis', 5, 6, 7, 'ellipsis', 12]);
+  assert.deepEqual(pagination.buildPageTokens(9, 12), [1, 'ellipsis', 8, 9, 10, 11, 12]);
+  assert.deepEqual(pagination.buildPageTokens(12, 12), [1, 'ellipsis', 8, 9, 10, 11, 12]);
+});
+
+test('Vietnamese user search handles Unicode casing and ASCII fallback without false diacritic matches', () => {
+  const user = { id: 'usr_abc123', name: 'Đoàn Nguyễn Phương Thảo', email: 'thao.nguyen@example.com' };
+  assert.equal(pagination.matchesUserSearch(user, ''), true);
+  assert.equal(pagination.matchesUserSearch(user, 'đoàn'), true);
+  assert.equal(pagination.matchesUserSearch(user, 'ĐOÀN'), true);
+  assert.equal(pagination.matchesUserSearch(user, 'doan nguyen'), true);
+  assert.equal(pagination.matchesUserSearch(user, 'thao'), true);
+  assert.equal(pagination.matchesUserSearch(user, 'thảo'), true);
+  assert.equal(pagination.matchesUserSearch(user, 'thạo'), false);
+  assert.equal(pagination.matchesUserSearch(user, 'usr_abc'), true);
+  assert.equal(pagination.matchesUserSearch(user, 'example.com'), true);
 });
