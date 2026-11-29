@@ -2,14 +2,21 @@ import type { Metadata } from "next";
 import ComingSoon from "@/components/labellab/ComingSoon";
 import LabellabApp from "@/components/labellab/LabellabApp";
 import DesktopViewport from "@/components/labellab/DesktopViewport";
+import { LocaleProvider } from "@/components/labellab/LocaleProvider";
+import { normalizeUiLocale } from "@/lib/i18n/locale";
 import { buildBreadcrumbJsonLd, buildPageMetadata, serializeJsonLd } from "@/lib/seo/site";
 import { shouldShowComingSoon } from "@/lib/server/launch-gate";
 import { readServerLocale } from "@/lib/server/locale";
 
 export const dynamic = "force-dynamic";
 
-export async function generateMetadata(): Promise<Metadata> {
-  const locale = await readServerLocale();
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<{ lang?: string }>;
+}): Promise<Metadata> {
+  const query = await searchParams;
+  const locale = await readServerLocale(query.lang);
   const en = locale === "en";
   return buildPageMetadata({
     title: en
@@ -20,19 +27,30 @@ export async function generateMetadata(): Promise<Metadata> {
       : "Bọc nhãn trực tiếp lên chai thủy tinh, lon nhôm, chai PET và hộp giấy CAD tham số 3D bằng WebGL. Xuất ảnh PNG tới 8K, khuôn bế 1:1 mm PDF/SVG/DXF và chia sẻ link duyệt mẫu 3D.",
     path: "/studio",
     locale,
+    explicitLang: query.lang,
+    includeHreflang: true,
   });
 }
 
-export default async function Studio() {
+export default async function Studio({
+  searchParams,
+}: {
+  searchParams: Promise<{ lang?: string }>;
+}) {
   if (await shouldShowComingSoon()) {
     return <ComingSoon />;
   }
-  const locale = await readServerLocale();
+  const query = await searchParams;
+  const locale = await readServerLocale(query.lang);
+  const explicitLocale = normalizeUiLocale(query.lang);
   const breadcrumbJsonLd = serializeJsonLd(
     buildBreadcrumbJsonLd([
       { name: locale === "en" ? "Home" : "Trang chủ", path: "/" },
       { name: "Mockup Studio 3D", path: "/studio" },
     ]),
+  );
+  const workspace = (
+    <DesktopViewport layout="studio"><LabellabApp /></DesktopViewport>
   );
   return (
     <>
@@ -40,7 +58,11 @@ export default async function Studio() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: breadcrumbJsonLd }}
       />
-      <DesktopViewport layout="studio"><LabellabApp /></DesktopViewport>
+      {explicitLocale ? (
+        <LocaleProvider initialLocale={explicitLocale}>{workspace}</LocaleProvider>
+      ) : (
+        workspace
+      )}
     </>
   );
 }

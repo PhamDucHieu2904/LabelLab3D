@@ -101,6 +101,14 @@ test('sitemap.ts lists all indexable pages with canonical https://hypermockup.co
 
   assert.ok(!urls.some((u) => u.includes('/admin') || u.includes('/payment') || u.includes('/s/')));
 
+  const homeEntry = entries.find((entry) => entry.url === 'https://hypermockup.com');
+  assert.equal(homeEntry?.alternates?.languages?.vi, 'https://hypermockup.com/?lang=vi');
+  assert.equal(homeEntry?.alternates?.languages?.en, 'https://hypermockup.com/?lang=en');
+
+  const studioEntry = entries.find((entry) => entry.url === 'https://hypermockup.com/studio');
+  assert.equal(studioEntry?.alternates?.languages?.vi, 'https://hypermockup.com/studio?lang=vi');
+  assert.equal(studioEntry?.alternates?.languages?.en, 'https://hypermockup.com/studio?lang=en');
+
   const aboutEntry = entries.find((entry) => entry.url === 'https://hypermockup.com/about');
   assert.equal(aboutEntry?.alternates?.languages?.vi, 'https://hypermockup.com/about?lang=vi');
   assert.equal(aboutEntry?.alternates?.languages?.en, 'https://hypermockup.com/about?lang=en');
@@ -121,11 +129,19 @@ test('Root metadata, bilingual page metadata, and JSON-LD builders emit valid SE
   try {
     const viMeta = seo.buildRootMetadata('vi');
     assert.equal(viMeta.metadataBase?.toString(), 'https://hypermockup.com/');
+    assert.equal(viMeta.alternates?.canonical, '/');
+    assert.equal(viMeta.alternates?.languages?.vi, '/?lang=vi');
+    assert.equal(viMeta.alternates?.languages?.en, '/?lang=en');
+    assert.equal(viMeta.alternates?.languages?.['x-default'], '/');
     assert.equal(viMeta.openGraph?.images?.[0]?.url, '/branding/og-hypermockup.jpg');
     assert.equal(viMeta.openGraph?.images?.[0]?.width, 1200);
     assert.equal(viMeta.openGraph?.images?.[0]?.height, 630);
     assert.equal(viMeta.twitter?.card, 'summary_large_image');
     assert.equal(viMeta.verification?.google, 'test-gsc-token-123');
+
+    const viExplicitMeta = seo.buildRootMetadata('vi', 'vi');
+    assert.equal(viExplicitMeta.alternates?.canonical, '/?lang=vi');
+    assert.equal(viExplicitMeta.openGraph?.url, 'https://hypermockup.com/?lang=vi');
 
     const enMeta = seo.buildRootMetadata('en');
     assert.equal(enMeta.openGraph?.locale, 'en_US');
@@ -163,15 +179,22 @@ test('Root metadata, bilingual page metadata, and JSON-LD builders emit valid SE
 test('Bot Shield allows Googlebot and social link previews on /studio and /manifest.webmanifest while blocking private routes', () => {
   botShield.resetBotShieldStateForTests();
   const googleUA = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
+  const gscInspectUA = 'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36 (compatible; Google-InspectionTool/1.0;)';
   const fbUA = 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)';
 
-  for (const publicPath of ['/', '/studio', '/about', '/contact', '/legal/terms', '/manifest.webmanifest']) {
+  for (const publicPath of ['/', '/studio', '/studio/', '/about', '/about/', '/contact', '/legal/terms', '/manifest.webmanifest']) {
     const g = botShield.evaluateIncomingRequest({ pathname: publicPath, method: 'GET', userAgent: googleUA, ip: '66.249.66.1' });
     assert.equal(g.allowed, true, `Googlebot allowed on ${publicPath}`);
+
+    const inspect = botShield.evaluateIncomingRequest({ pathname: publicPath, method: 'GET', userAgent: gscInspectUA, ip: '66.249.66.2' });
+    assert.equal(inspect.allowed, true, `Google-InspectionTool allowed on ${publicPath}`);
 
     const f = botShield.evaluateIncomingRequest({ pathname: publicPath, method: 'GET', userAgent: fbUA, ip: '173.252.87.10' });
     assert.equal(f.allowed, true, `Facebook preview allowed on ${publicPath}`);
   }
+
+  const googleSiteCfg = botShield.evaluateIncomingRequest({ pathname: '/api/site/config', method: 'GET', userAgent: googleUA, ip: '66.249.66.1' });
+  assert.equal(googleSiteCfg.allowed, true, 'Googlebot allowed on public /api/site/config during WRS hydration');
 
   for (const privatePath of ['/admin', '/api/account/me', '/s/QNb8a9setnGaI1c4']) {
     const g = botShield.evaluateIncomingRequest({ pathname: privatePath, method: 'GET', userAgent: googleUA, ip: '66.249.66.1' });

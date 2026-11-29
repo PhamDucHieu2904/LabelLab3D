@@ -2,10 +2,11 @@ import type { MetadataRoute } from "next";
 import { SEO_LAST_MODIFIED_ISO, SITE_URL } from "@/lib/seo/site";
 
 function bilingualAlternates(path: string) {
+  const base = path === "/" ? `${SITE_URL}/` : `${SITE_URL}${path}`;
   return {
     languages: {
-      vi: `${SITE_URL}${path}?lang=vi`,
-      en: `${SITE_URL}${path}?lang=en`,
+      vi: `${base}?lang=vi`,
+      en: `${base}?lang=en`,
     },
   };
 }
@@ -18,12 +19,14 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified,
       changeFrequency: "weekly",
       priority: 1,
+      alternates: bilingualAlternates("/"),
     },
     {
       url: `${SITE_URL}/studio`,
       lastModified,
       changeFrequency: "weekly",
       priority: 0.95,
+      alternates: bilingualAlternates("/studio"),
     },
     {
       url: `${SITE_URL}/about`,

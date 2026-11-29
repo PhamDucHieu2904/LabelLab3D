@@ -81,6 +81,8 @@ const BLOCKED_BOT_TOKENS = [
 
 const ALLOWED_SEARCH_BOT_TOKENS = [
   "googlebot",
+  "google-inspectiontool",
+  "googleother",
   "bingbot",
   "duckduckbot",
   "applebot",
@@ -175,8 +177,18 @@ function isSensitiveBurstPath(pathname: string): boolean {
   );
 }
 
+function normalizeSeoPathname(pathname: string): string {
+  if (!pathname || pathname === "/") return "/";
+  return pathname.replace(/\/+$/, "") || "/";
+}
+
 function isPublicSeoPath(pathname: string): boolean {
-  return PUBLIC_SEO_PATHS.has(pathname) || pathname.startsWith("/legal/");
+  const normalized = normalizeSeoPathname(pathname);
+  return PUBLIC_SEO_PATHS.has(normalized) || normalized.startsWith("/legal/");
+}
+
+function isPublicReadApiForSearchBot(pathname: string): boolean {
+  return normalizeSeoPathname(pathname) === "/api/site/config";
 }
 
 function evictOverflow(nowMs: number) {
@@ -263,7 +275,9 @@ export function evaluateIncomingRequest(input: BotShieldInput): BotShieldDecisio
   if (isAllowedSearchBot || isSocialPreviewBot) {
     const isReadMethod = input.method === "GET" || input.method === "HEAD";
     const routeAllowed =
-      isPublicSeoPath(pathname) || (isSocialPreviewBot && isSharePreviewPath(pathname));
+      isPublicSeoPath(pathname) ||
+      (isAllowedSearchBot && isPublicReadApiForSearchBot(pathname)) ||
+      (isSocialPreviewBot && isSharePreviewPath(pathname));
     if (routeAllowed && isReadMethod) {
       return { allowed: true, isKnownBot: true, category };
     }

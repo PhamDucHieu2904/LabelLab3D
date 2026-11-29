@@ -7,7 +7,7 @@ export const SITE_CONTACT_EMAIL = "hypermockup@gmail.com";
 export const OG_IMAGE_PATH = "/branding/og-hypermockup.jpg";
 export const OG_IMAGE_WIDTH = 1200;
 export const OG_IMAGE_HEIGHT = 630;
-export const SEO_LAST_MODIFIED_ISO = "2026-11-27T05:00:00.000Z";
+export const SEO_LAST_MODIFIED_ISO = "2026-11-29T03:00:00.000Z";
 
 export const INDEXABLE_ROBOTS: NonNullable<Metadata["robots"]> = {
   index: true,
@@ -56,8 +56,11 @@ export function buildOgImage(alt: string) {
   };
 }
 
-export function buildRootMetadata(locale: UiLocale): Metadata {
+export function buildRootMetadata(locale: UiLocale, explicitLang?: string): Metadata {
   const en = locale === "en";
+  const normalizedLang = explicitLang === "vi" || explicitLang === "en" ? explicitLang : null;
+  const canonical = normalizedLang ? `/?lang=${normalizedLang}` : "/";
+  const ogUrl = buildAbsoluteUrl(canonical);
   const defaultTitle = en
     ? "HyperMockup — Online 3D Packaging Mockup Studio & 1:1 mm CAD Dielines"
     : "HyperMockup — Tạo Mockup Bao Bì 3D & Dieline CAD 1:1 mm Online";
@@ -107,7 +110,12 @@ export function buildRootMetadata(locale: UiLocale): Metadata {
     publisher: SITE_NAME,
     category: "Design",
     alternates: {
-      canonical: "/",
+      canonical,
+      languages: {
+        vi: "/?lang=vi",
+        en: "/?lang=en",
+        "x-default": "/",
+      },
     },
     robots: INDEXABLE_ROBOTS,
     manifest: "/manifest.webmanifest",
@@ -124,7 +132,7 @@ export function buildRootMetadata(locale: UiLocale): Metadata {
     openGraph: {
       title: defaultTitle,
       description,
-      url: SITE_URL,
+      url: ogUrl,
       siteName: SITE_NAME,
       type: "website",
       locale: en ? "en_US" : "vi_VN",
