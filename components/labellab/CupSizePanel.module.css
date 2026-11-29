@@ -1,0 +1,216 @@
+.root {
+  --cup-ink: #fff;
+  --cup-muted: #fff0f4;
+  --cup-line: #ffffff42;
+  --cup-field: #76123236;
+  --cup-soft: #ffffff18;
+  --cup-active: #fff9ef;
+  --cup-active-ink: #772440;
+  --cup-active-muted: #9b4b65;
+  --cup-badge-bg: #ffffff26;
+  --cup-badge-ink: #fff;
+  --cup-dieline-bg: #ffffffeb;
+  color: var(--cup-ink);
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding-top: 2px;
+  font-size: 12px;
+}
+
+.root[data-theme="white"],
+.root[data-theme="studio"] {
+  --cup-ink: #34383e;
+  --cup-muted: #62656d;
+  --cup-line: #d9dce1;
+  --cup-field: #fff;
+  --cup-soft: #eff1f5;
+  --cup-active: #d7195c;
+  --cup-active-ink: #fff;
+  --cup-active-muted: #ffd8e6;
+  --cup-badge-bg: #d7195c16;
+  --cup-badge-ink: #b8154e;
+  --cup-dieline-bg: #fafbfc;
+}
+
+.root[data-theme="dark"] {
+  --cup-ink: #f4f5f7;
+  --cup-muted: #9fa4ad;
+  --cup-line: #32353d;
+  --cup-field: #1e2025;
+  --cup-soft: #2a2d34;
+  --cup-active: #ffffff;
+  --cup-active-ink: #111215;
+  --cup-active-muted: #4b505a;
+  --cup-badge-bg: #ffffff1c;
+  --cup-badge-ink: #f4f5f7;
+  --cup-dieline-bg: #ffffff;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--cup-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.sizeBtn {
+  display: grid;
+  gap: 3px;
+  align-content: start;
+  text-align: left;
+  padding: 9px 10px;
+  border: 1px solid var(--cup-line);
+  border-radius: 10px;
+  background: var(--cup-field);
+  color: var(--cup-ink);
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, transform 120ms ease, box-shadow 140ms ease;
+}
+
+.sizeBtn:hover:not(:disabled) {
+  background: var(--cup-soft);
+  transform: translateY(-1px);
+}
+
+.sizeBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.sizeBtn[aria-pressed="true"] {
+  background: var(--cup-active);
+  border-color: var(--cup-active);
+  color: var(--cup-active-ink);
+  box-shadow: 0 3px 10px #0000001c;
+}
+
+.sizeTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.sizeOz {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
+}
+
+.checkIcon {
+  flex-shrink: 0;
+}
+
+.popularDot {
+  font-size: 9px;
+  font-weight: 650;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--cup-badge-bg);
+  color: var(--cup-badge-ink);
+  white-space: nowrap;
+}
+
+.sizeBtn[aria-pressed="true"] .popularDot {
+  background: color-mix(in srgb, var(--cup-active-ink) 14%, transparent);
+  color: var(--cup-active-ink);
+}
+
+.sizeMl {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--cup-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sizeDims {
+  font-size: 10px;
+  color: var(--cup-muted);
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+}
+
+.sizeBtn[aria-pressed="true"] .sizeMl,
+.sizeBtn[aria-pressed="true"] .sizeDims {
+  color: var(--cup-active-muted);
+  opacity: 1;
+}
+
+.specCard {
+  display: grid;
+  gap: 10px;
+  padding: 11px;
+  border: 1px solid var(--cup-line);
+  border-radius: 12px;
+  background: var(--cup-field);
+}
+
+.specRow {
+  display: grid;
+  gap: 2px;
+}
+
+.specLabel {
+  font-size: 10px;
+  color: var(--cup-muted);
+}
+
+.specValue {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--cup-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.dielinePreview {
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--cup-dieline-bg);
+  border: 1px solid #00000014;
+}
+
+.dielinePreview img {
+  display: block;
+  width: 100%;
+  max-height: 76px;
+  object-fit: contain;
+}
+
+.labelCta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 35px;
+  padding: 7px 10px;
+  border: 1px solid var(--cup-line);
+  border-radius: 9px;
+  background: var(--cup-soft);
+  color: var(--cup-ink);
+  font-size: 11.5px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background 140ms ease, transform 120ms ease;
+}
+
+.labelCta:hover:not(:disabled) {
+  background: var(--cup-active);
+  border-color: var(--cup-active);
+  color: var(--cup-active-ink);
+}
+
+.labelCta:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

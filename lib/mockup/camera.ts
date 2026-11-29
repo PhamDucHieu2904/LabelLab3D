@@ -23,14 +23,11 @@ export function mockupCameraDirection(preset: MockupCameraPreset): THREE.Vector3
   return new THREE.Vector3(Math.sin(yaw) * Math.cos(elevation), Math.sin(elevation), Math.cos(yaw) * Math.cos(elevation));
 }
 
-/** Undo the exported model's centered pivot before applying the authored [0,1,0] focus. */
-export function authoredMockupCameraFocus(bounds: THREE.Box3, modelSrc: string): THREE.Vector3 {
-  const focus = bounds.getCenter(new THREE.Vector3());
-  // Export manifests use exportScale = 0.1; source Z is height.
-  if (/glass-290-basil/.test(modelSrc)) focus.y += (1 - 0.9023135900497437) * 0.1;
-  else if (/pet-500-(?:short|full)-label/.test(modelSrc)) focus.y += (1 - 1.0481757521629333) * 0.1;
-  else focus.y = bounds.min.y + 0.1;
-  return focus;
+/** Center camera focus on the product's measured bounding-box center so short cans,
+ * tall bottles, cups, and pouches all sit cleanly in the middle of the viewport. */
+export function authoredMockupCameraFocus(bounds: THREE.Box3, _modelSrc?: string): THREE.Vector3 {
+  void _modelSrc;
+  return bounds.getCenter(new THREE.Vector3());
 }
 
 /** Perspective fit in the actual view basis, valid at every azimuth/elevation. */
@@ -51,20 +48,19 @@ export function fitMockupCamera(bounds: THREE.Box3, direction: THREE.Vector3, as
   return Math.max(distance, bounds.getSize(new THREE.Vector3()).length() * 0.55, 0.001);
 }
 
-/** Keep newly imported assets inside authored view presets without changing legacy framing. */
+/** Frame every product centered on its measured bounds inside authored view presets,
+ * preserving relative physical scale while pulling back automatically for tall/wide items. */
 export function authoredMockupCameraFrame(
   bounds: THREE.Box3,
-  asset: { src: string; cameraFraming?: 'bounds' },
+  _asset: { src: string; cameraFraming?: 'bounds' },
   preset: Parameters<typeof studioCameraDestination>[0],
   aspect: number,
 ) {
+  void _asset;
   const authored = studioCameraDestination(preset);
   const direction = mockupCameraDirection(preset);
-  if (asset.cameraFraming !== 'bounds') {
-    return { distanceMetres: authored.distanceMetres, fieldOfView: authored.fieldOfView, target: authoredMockupCameraFocus(bounds, asset.src) };
-  }
   return {
-    distanceMetres: Math.max(authored.distanceMetres, fitMockupCamera(bounds, direction, aspect, authored.fieldOfView, 0.8)),
+    distanceMetres: Math.max(authored.distanceMetres, fitMockupCamera(bounds, direction, aspect, authored.fieldOfView, 0.78)),
     fieldOfView: authored.fieldOfView,
     target: bounds.getCenter(new THREE.Vector3()),
   };

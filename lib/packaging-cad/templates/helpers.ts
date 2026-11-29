@@ -76,6 +76,7 @@ export function finalizeSolvedDieline(input: {
       centroid: polygonCentroid(node.outline),
       uprightAngleDeg: node.uprightAngleDeg,
       printable: Boolean(node.printable),
+      ...(node.artworkHostPanelId ? { artworkHostPanelId: node.artworkHostPanelId } : {}),
       outline: node.outline,
       holes,
     });

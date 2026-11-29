@@ -519,3 +519,59 @@ test('share link expiry enforces a strict 30-day maximum and never allows infini
     /INVALID_INPUT/,
   );
 });
+
+test('share options default allowFullUnfold to false and persist explicit opt-in cleanly', async () => {
+  const load = createLoader();
+  const contracts = load(path.resolve(ROOT, 'lib/share/contracts.ts'));
+  const shares = load(path.resolve(ROOT, 'lib/server/shares.ts'));
+  const shareAssets = load(path.resolve(ROOT, 'lib/server/share-assets.ts'));
+  const prefs = load(path.resolve(ROOT, 'lib/labellab/preferences.ts'));
+  const registry = load(path.resolve(ROOT, 'lib/packaging-cad/templates/registry.ts'));
+
+  assert.equal(contracts.DEFAULT_SHARED_PROJECT_OPTIONS.allowFold, true);
+  assert.equal(contracts.DEFAULT_SHARED_PROJECT_OPTIONS.allowFullUnfold, false);
+
+  const { DB } = createSqliteD1();
+  const env = { DB, SHARE_UNLOCK_SECRET: 'fold-opt-secret' };
+  const hash1 = await shareAssets.sha256Hex(FAKE_WEBP_1);
+
+  const rscItem = {
+    id: 'item_rsc',
+    name: 'Master Carton',
+    kind: 'packaging',
+    subtitle: 'FEFCO 0201',
+    sortOrder: 0,
+    thumbnailHash: hash1,
+    payload: {
+      kind: 'packaging',
+      settings: prefs.DEFAULT_PREFERENCES,
+      packagingParams: registry.createDefaultPackagingParams('fefco-0201-rsc'),
+    },
+  };
+
+  // Omitting allowFullUnfold defaults to false (lid-only open/close for clients)
+  const createdDefault = await shares.createSharedProject(env, 'user_1', {
+    title: 'Client Carton Review',
+    items: [rscItem],
+    assets: [{ expectedHash: hash1, bytes: FAKE_WEBP_1 }],
+  });
+  assert.equal(createdDefault.options.allowFold, true);
+  assert.equal(createdDefault.options.allowFullUnfold, false);
+
+  // Explicitly enabling allowFullUnfold persists and is exposed publicly
+  const updatedEnabled = await shares.updateSharedProject(env, 'user_1', createdDefault.id, {
+    options: { allowFold: true, allowFullUnfold: true },
+  });
+  assert.equal(updatedEnabled.options.allowFullUnfold, true);
+
+  const pub = await shares.getPublicSharedProject(env, createdDefault.token, null, { recordView: false });
+  assert.equal(pub.state, 'ready');
+  assert.equal(pub.share.options.allowFullUnfold, true);
+
+  // Disabling allowFold automatically forces allowFullUnfold back to false
+  const updatedNoFold = await shares.updateSharedProject(env, 'user_1', createdDefault.id, {
+    options: { allowFold: false, allowFullUnfold: true },
+  });
+  assert.equal(updatedNoFold.options.allowFold, false);
+  assert.equal(updatedNoFold.options.allowFullUnfold, false);
+});

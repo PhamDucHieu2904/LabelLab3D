@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import SceneCanvas, { type SceneCanvasHandle } from "@/components/labellab/SceneCanvas";
 import MovingGrid from "@/components/labellab/MovingGrid";
+import FoldZoneSlider from "@/components/labellab/packaging/FoldZoneSlider";
 import { getLabModel } from "@/lib/labellab/catalog";
 import { createLocalArtwork, releaseLocalArtwork } from "@/lib/labellab/local-artwork";
 import { DEFAULT_PREFERENCES, type ScenePreferences } from "@/lib/labellab/preferences";
@@ -49,12 +50,18 @@ import {
   DEFAULT_PACKABLE_BOX_TEMPLATE_ID,
   isPackableRetailBoxTemplate,
 } from "@/lib/packaging-cad/pack-layout";
-import { createDefaultPackagingParams } from "@/lib/packaging-cad/templates/registry";
+import {
+  clampSharedFoldProgress,
+  createDefaultPackagingParams,
+  getTemplateLidOpenMinFold,
+  templateHasLidFoldZone,
+} from "@/lib/packaging-cad/templates/registry";
 import type { PackagingArtworkState, PanelDesignOverlay } from "@/lib/packaging-cad/types";
 import {
   collectPayloadAssetHashes,
   type PublicSharedProjectResponse,
   type SharedProjectItemPublic,
+  type SharedProjectOptions,
 } from "@/lib/share/contracts";
 import styles from "./SharedProjectViewer.module.css";
 
@@ -123,7 +130,13 @@ export default function SharedProjectViewer({ token, initialData }: Props) {
   const [showInfo, setShowInfo] = useState(false);
   const [panelCollapsed, setPanelCollapsed] = useState(false);
   const [foldProgress, setFoldProgress] = useState<number>(() =>
-    initialItem?.payload.kind === "packaging" ? initialItem.payload.packagingParams.foldProgress : 1,
+    initialItem?.payload.kind === "packaging"
+      ? clampSharedFoldProgress(
+          initialItem.payload.packagingParams.templateId,
+          initialItem.payload.packagingParams.foldProgress,
+          readyShare?.options,
+        )
+      : 1,
   );
   const [showDimensions, setShowDimensions] = useState<boolean>(() =>
     Boolean(initialItem?.payload.kind === "packaging" && initialItem.payload.packagingParams.showDimensions),
@@ -199,25 +212,35 @@ export default function SharedProjectViewer({ token, initialData }: Props) {
     [items, selectedItemId, initialSelectedId],
   );
 
-  const applyItemSelection = useCallback((item: SharedProjectItemPublic) => {
-    setSelectedItemId(item.id);
-    if (item.payload.kind === "packaging") {
-      setFoldProgress(item.payload.packagingParams.foldProgress);
-      setShowDimensions(Boolean(item.payload.packagingParams.showDimensions));
-      setAutoSpin(false);
-    } else {
-      const savedMode = item.payload.settings.sceneMode;
-      const savedStyle = item.payload.settings.style;
-      setBackdropChoice(
-        savedMode === "studio" || savedStyle === "white"
-          ? "studio"
-          : savedStyle === "dark"
-            ? "dark"
-            : "pink",
-      );
-      setAutoSpin(item.payload.settings.motion !== "off");
-    }
-  }, []);
+  const applyItemSelection = useCallback(
+    (item: SharedProjectItemPublic, optionsOverride?: SharedProjectOptions) => {
+      const opts = optionsOverride ?? readyShare?.options;
+      setSelectedItemId(item.id);
+      if (item.payload.kind === "packaging") {
+        setFoldProgress(
+          clampSharedFoldProgress(
+            item.payload.packagingParams.templateId,
+            item.payload.packagingParams.foldProgress,
+            opts,
+          ),
+        );
+        setShowDimensions(Boolean(item.payload.packagingParams.showDimensions));
+        setAutoSpin(false);
+      } else {
+        const savedMode = item.payload.settings.sceneMode;
+        const savedStyle = item.payload.settings.style;
+        setBackdropChoice(
+          savedMode === "studio" || savedStyle === "white"
+            ? "studio"
+            : savedStyle === "dark"
+              ? "dark"
+              : "pink",
+        );
+        setAutoSpin(item.payload.settings.motion !== "off");
+      }
+    },
+    [readyShare?.options],
+  );
 
   const beverageCount = useMemo(() => items.filter((i) => i.kind === "beverage").length, [items]);
   const packagingCount = useMemo(() => items.filter((i) => i.kind === "packaging").length, [items]);
@@ -282,6 +305,9 @@ export default function SharedProjectViewer({ token, initialData }: Props) {
     };
   }, []);
 
+  const allowFoldOption = readyShare?.options.allowFold;
+  const allowFullUnfoldOption = readyShare?.options.allowFullUnfold;
+
   // Build and dispose PackagingSubjectController cleanly whenever viewing a packaging item
   useEffect(() => {
     if (!activeItem || activeItem.payload.kind !== "packaging" || !assetsReady) {
@@ -334,8 +360,17 @@ export default function SharedProjectViewer({ token, initialData }: Props) {
     };
 
     const hydratedArtwork = hydrateSharedArtwork(payload.packagingArtwork);
+    const initialFold = clampSharedFoldProgress(
+      payload.packagingParams.templateId,
+      payload.packagingParams.foldProgress,
+      { allowFold: allowFoldOption, allowFullUnfold: allowFullUnfoldOption },
+    );
+    const effectivePackagingParams =
+      initialFold !== payload.packagingParams.foldProgress
+        ? { ...payload.packagingParams, foldProgress: initialFold }
+        : payload.packagingParams;
 
-    const subject = createPackagingSubject(payload.packagingParams, hydratedArtwork, {
+    const subject = createPackagingSubject(effectivePackagingParams, hydratedArtwork, {
       onNeedsRender: () => sceneRef.current?.requestFrame(),
       onBoundsChanged: () => sceneRef.current?.refreshProceduralBounds(false),
     });
@@ -394,6 +429,11 @@ export default function SharedProjectViewer({ token, initialData }: Props) {
                 bodyColor: s.bodyColor,
                 bodyMetalness: s.bodyMetalness,
                 bodyRoughness: s.bodyRoughness,
+                cupLidVisible: s.cupLidVisible,
+                sleeveVisible: s.sleeveVisible,
+                sleeveColor: s.sleeveColor,
+                sleeveMetalness: s.sleeveMetalness,
+                sleeveRoughness: s.sleeveRoughness,
               }
             : {}),
         };
@@ -413,7 +453,7 @@ export default function SharedProjectViewer({ token, initialData }: Props) {
       subject.dispose();
       packagingSubjectRef.current = null;
     };
-  }, [activeItem, assetUrls, assetsReady]);
+  }, [activeItem, assetUrls, assetsReady, allowFoldOption, allowFullUnfoldOption]);
 
   const packagingSubject =
     activeItem && activeItem.payload.kind === "packaging" && packagingEntry?.itemId === activeItem.id
@@ -460,7 +500,7 @@ export default function SharedProjectViewer({ token, initialData }: Props) {
       if (payload.state === "ready" && payload.items.length > 0) {
         const first =
           payload.items.find((i) => i.id === payload.share.options.defaultItemId) ?? payload.items[0];
-        applyItemSelection(first);
+        applyItemSelection(first, payload.share.options);
       }
       setPasscode("");
     } catch {
@@ -567,9 +607,23 @@ export default function SharedProjectViewer({ token, initialData }: Props) {
       ? assetUrls[activeItem.payload.labelHash]
       : undefined;
 
+  const packagingTemplateId =
+    activeItem.payload.kind === "packaging" ? activeItem.payload.packagingParams.templateId : null;
+  const lidOpenMinFold = packagingTemplateId ? getTemplateLidOpenMinFold(packagingTemplateId) : 1;
+  const hasLidZone = packagingTemplateId ? templateHasLidFoldZone(packagingTemplateId) : false;
+  const allowFullUnfold = Boolean(readyShare.options.allowFullUnfold);
+  const foldSliderMin = allowFullUnfold ? 0 : lidOpenMinFold;
+  const showFoldSlider = isPackaging && readyShare.options.allowFold && (allowFullUnfold || hasLidZone);
+  const showDimensionsToggle = isPackaging && readyShare.options.allowDimensions;
+  const effectiveFoldProgress = Math.max(foldSliderMin, Math.min(1, foldProgress));
+  const foldDisplayPct = allowFullUnfold
+    ? Math.round(effectiveFoldProgress * 100)
+    : Math.round(((effectiveFoldProgress - lidOpenMinFold) / Math.max(1e-4, 1 - lidOpenMinFold)) * 100);
+
   const handleFoldSlider = (next: number) => {
-    setFoldProgress(next);
-    packagingSubjectRef.current?.setFoldProgress(next);
+    const clamped = Math.max(foldSliderMin, Math.min(1, next));
+    setFoldProgress(clamped);
+    packagingSubjectRef.current?.setFoldProgress(clamped);
     sceneRef.current?.refreshProceduralBounds(false);
   };
 
@@ -728,20 +782,60 @@ export default function SharedProjectViewer({ token, initialData }: Props) {
 
           {/* Contextual Controls (Fold/Dimensions for CAD, Angles/Spin for Bottles, Zoom/Reset for all) */}
           <div className={`${styles.floatingControls} ${!panelCollapsed ? styles.floatingControlsWithPanel : ""}`}>
-            {isPackaging && readyShare.options.allowFold && (
+            {(showFoldSlider || showDimensionsToggle) && (
               <div className={styles.foldCard}>
-                <label className={styles.foldSliderLabel}>
-                  <span>Fold {Math.round(foldProgress * 100)}%</span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.01}
-                    value={foldProgress}
-                    onChange={(e) => handleFoldSlider(Number(e.target.value))}
-                  />
-                </label>
-                {readyShare.options.allowDimensions && (
+                {showFoldSlider && (
+                  <div className={styles.foldSliderLabel}>
+                    <button
+                      type="button"
+                      className={`${styles.foldTagBtn} ${
+                        foldDisplayPct <= 2
+                          ? allowFullUnfold
+                            ? styles.foldTagBtnBlue
+                            : styles.foldTagBtnCyan
+                          : ""
+                      }`}
+                      onClick={() => handleFoldSlider(foldSliderMin)}
+                      title={allowFullUnfold ? "Unfold flat" : "Open lid"}
+                    >
+                      {allowFullUnfold ? "Flat" : "Open"}
+                    </button>
+                    <FoldZoneSlider
+                      value={effectiveFoldProgress}
+                      min={foldSliderMin}
+                      max={1}
+                      step={0.005}
+                      lidOpenMinFold={lidOpenMinFold}
+                      tone={backdropChoice === "dark" ? "dark" : "light"}
+                      ariaLabel={
+                        allowFullUnfold
+                          ? "Fold progress from flat open to closed box"
+                          : "Open or close box lid"
+                      }
+                      fullZoneLabel="Unfold flat"
+                      lidZoneLabel="Open / close lid"
+                      showLegendOnHover={allowFullUnfold}
+                      className={styles.foldZoneSlider}
+                      onChange={handleFoldSlider}
+                    />
+                    <button
+                      type="button"
+                      className={`${styles.foldTagBtn} ${
+                        foldDisplayPct >= 98
+                          ? hasLidZone
+                            ? styles.foldTagBtnCyan
+                            : styles.foldTagBtnBlue
+                          : ""
+                      }`}
+                      onClick={() => handleFoldSlider(1)}
+                      title="Close box"
+                    >
+                      Close
+                    </button>
+                    <span className={styles.foldPct}>{foldDisplayPct}%</span>
+                  </div>
+                )}
+                {showDimensionsToggle && (
                   <button
                     type="button"
                     className={`${styles.miniToggle} ${showDimensions ? styles.miniToggleOn : ""}`}

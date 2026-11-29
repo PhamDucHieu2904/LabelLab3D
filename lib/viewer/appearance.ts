@@ -134,7 +134,11 @@ export function createAppearanceHandle(root: THREE.Object3D, asset: ProductAsset
         const edit = overrides[slot] ?? {};
         // Profiled water filters color in its volume shader, not twice through
         // both the PBR surface and scattering. Its surface tint stays calibrated.
-        const color = !liquidColorUpdates.has(material) && /^#[0-9a-f]{6}$/i.test(edit.color ?? '') ? edit.color! : base.color;
+        // Printed cup-sleeve or flexible-pouch artwork stays untinted white while blank foil takes its chosen color.
+        const preserveArtworkWhite = (slot === 'sleeve' || (slot === 'label' && asset.packaging === 'pouch')) && Boolean(material.map);
+        const color = preserveArtworkWhite
+          ? '#ffffff'
+          : (!liquidColorUpdates.has(material) && /^#[0-9a-f]{6}$/i.test(edit.color ?? '') ? edit.color! : base.color);
         material.color.set(color);
         material.metalness = Number.isFinite(edit.metalness) ? Math.max(0, Math.min(1, edit.metalness!)) : base.metalness;
         const nextRoughness = Number.isFinite(edit.roughness) ? Math.max(0, Math.min(1, edit.roughness!)) : base.roughness;
@@ -244,7 +248,10 @@ export function createAppearanceHandle(root: THREE.Object3D, asset: ProductAsset
           if (override.opacity !== undefined) material.transparent = override.opacity < 1;
           if (override.normalScale !== undefined) material.normalScale.setScalar(override.normalScale);
           if (printTexture && slot === labelSlot) { material.map = printTexture; material.color.set('#ffffff'); }
-          if (override.baseColorMap) material.map = await loadTexture(override.baseColorMap, true, sampler);
+          if (override.baseColorMap) {
+            material.map = await loadTexture(override.baseColorMap, true, sampler);
+            if (slot === 'sleeve' || (slot === 'label' && asset.packaging === 'pouch')) material.color.set('#ffffff');
+          }
           if (override.normalMap) material.normalMap = await loadTexture(override.normalMap, false, sampler);
           if (override.roughnessMap) material.roughnessMap = await loadTexture(override.roughnessMap, false, sampler);
           if (ring && material instanceof THREE.MeshPhysicalMaterial) {

@@ -1,0 +1,60 @@
+{
+  "id": "stick-pack-18g",
+  "src": "/models/pouches/stick-pack-18g.glb",
+  "poster": "/models/pouches/stick-pack-18g-poster.webp",
+  "bytes": 117672,
+  "sha256": "36e9fa915803f4093be33842dc2e679741e76518547f66679c10cf5e3c878ca9",
+  "dimensionsMm": {
+    "flatWidthMm": 35,
+    "perimeterMm": 70,
+    "heightMm": 154,
+    "sealHeightMm": 11.8
+  },
+  "materialSlots": {
+    "label": [
+      "StickPackFoil"
+    ]
+  },
+  "dieline": {
+    "widthMm": 70,
+    "heightMm": 154,
+    "guideSrc": "/assets/dielines/pouch-stick-18g.svg"
+  },
+  "compression": {
+    "extension": "KHR_draco_mesh_compression",
+    "encoder": "draco3dgltf 1.5.7",
+    "method": "edgebreaker",
+    "precisionBits": {
+      "POSITION": 18,
+      "NORMAL": 14,
+      "TEXCOORD_0": 16
+    },
+    "lossless": false,
+    "simplification": false,
+    "uncompressedBytes": 1545692,
+    "savedPercent": 92.39,
+    "triangles": 54228,
+    "topologyPreserved": true,
+    "maxPositionErrorMeters": 5.011398225920489e-7,
+    "maxNormalAngleDegrees": 0.011655454174029538,
+    "maxUvError": 0.00000762939453125,
+    "maxUvErrorAt4096px": 0.03125,
+    "sceneSha256": "a3d3c1d6513edd737d6d4f4e7fe2ee2b365ae2ccfa563e61a74458fc31dbc11a",
+    "decodedPositionHashes": [
+      "6d1f149f319a4b37f44c2c9c07112ab4d2914eda0ebbe25540597c5d7b881b52",
+      "a89754d8ccd056b4a265bae46d94ef4f3210d730377594d04958eebd85dce084"
+    ],
+    "decodedAttributeHashes": [
+      {
+        "POSITION": "6d1f149f319a4b37f44c2c9c07112ab4d2914eda0ebbe25540597c5d7b881b52",
+        "NORMAL": "28a911778883aecc7f2482cfbd1fcbbfede910ebcdf53cf6fba8904e039f62c3",
+        "TEXCOORD_0": "8f6f8c3a3dad8ade6acc3223f24418b7531a197bda0ae99be0ca194977a0e7be"
+      },
+      {
+        "POSITION": "a89754d8ccd056b4a265bae46d94ef4f3210d730377594d04958eebd85dce084",
+        "NORMAL": "e04cd6c2445389f12cef99d87bfac17fadcab24cae7e68726dfc35955b6f587e",
+        "TEXCOORD_0": "853aa32db98f83c58bd1b0bbd023a63e88aabd98c2bf5cee672f17f05316011d"
+      }
+    ]
+  }
+}

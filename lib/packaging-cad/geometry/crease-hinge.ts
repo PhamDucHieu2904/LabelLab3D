@@ -335,8 +335,9 @@ export function createCreaseFillet(options: {
       samplePt1[1] = clamp(p1[1] + perpY2 * offsetMm, blankBounds.minY, blankBounds.maxY);
       samplePt2[0] = clamp(p2[0] + perpX2 * offsetMm, blankBounds.minX, blankBounds.maxX);
       samplePt2[1] = clamp(p2[1] + perpY2 * offsetMm, blankBounds.minY, blankBounds.maxY);
-      const [u1, v1] = projectDielineUV(samplePt1, blankBounds, 'outside');
-      const [u2, v2] = projectDielineUV(samplePt2, blankBounds, 'outside');
+      const uvSide = foldDirection === 'inward' ? 'outside' : 'inside';
+      const [u1, v1] = projectDielineUV(samplePt1, blankBounds, uvSide);
+      const [u2, v2] = projectDielineUV(samplePt2, blankBounds, uvSide);
       uvs[i * 4 + 0] = u1;
       uvs[i * 4 + 1] = v1;
       uvs[i * 4 + 2] = u2;

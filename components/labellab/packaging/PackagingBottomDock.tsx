@@ -13,6 +13,7 @@ import {
   Tag,
 } from "lucide-react";
 import { useLocale } from "../LocaleProvider";
+import FoldZoneSlider from "./FoldZoneSlider";
 import styles from "./PackagingStudio.module.css";
 
 export type PackagingViewMode = "3d" | "split" | "2d";
@@ -35,6 +36,7 @@ export const PACKAGING_CAMERA_PRESETS: readonly PackagingCameraViewPreset[] = Ob
 
 interface Props {
   foldProgress: number;
+  lidOpenMinFold?: number;
   foldPlaying: boolean;
   viewMode: PackagingViewMode;
   showDimensions: boolean;
@@ -53,6 +55,7 @@ interface Props {
 
 export default function PackagingBottomDock({
   foldProgress,
+  lidOpenMinFold = 1,
   foldPlaying,
   viewMode,
   showDimensions,
@@ -71,6 +74,7 @@ export default function PackagingBottomDock({
   const { t } = useLocale();
   const vp = t.studio.viewport;
   const pct = Math.round(foldProgress * 100);
+  const hasLidZone = lidOpenMinFold > 0.02 && lidOpenMinFold < 0.99;
 
   return (
     <div className={styles.bottomDock} role="toolbar" aria-label="Packaging folding and view controls">
@@ -98,20 +102,25 @@ export default function PackagingBottomDock({
           >
             {vp.foldOpen}
           </button>
-          <input
-            type="range"
-            className={styles.foldSlider}
-            aria-label="Fold progress from flat open to closed box"
+          <FoldZoneSlider
+            value={foldProgress}
             min={0}
             max={1}
             step={0.005}
+            lidOpenMinFold={lidOpenMinFold}
             disabled={disabled}
-            value={foldProgress}
-            onChange={(e) => onFoldChange(Number(e.target.value))}
+            ariaLabel="Fold progress from flat open to closed box"
+            fullZoneLabel={vp.foldZoneFull}
+            lidZoneLabel={vp.foldZoneLid}
+            showLegendOnHover
+            className={styles.foldSlider}
+            onChange={onFoldChange}
           />
           <button
             type="button"
-            className={`${styles.foldTag} ${pct >= 98 ? styles.foldTagActive : ""}`}
+            className={`${styles.foldTag} ${
+              pct >= 98 ? (hasLidZone ? styles.foldTagActiveCyan : styles.foldTagActive) : ""
+            }`}
             disabled={disabled}
             onClick={() => onFoldChange(1)}
             title={vp.foldClose}

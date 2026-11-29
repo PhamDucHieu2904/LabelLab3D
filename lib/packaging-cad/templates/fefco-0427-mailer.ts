@@ -175,6 +175,7 @@ export const FEFCO_0427_MAILER_TEMPLATE: PackagingTemplateDefinition = {
   maxDimensions: { length: 800, width: 700, height: 240 },
   heroFold: 0.69,
   openPreviewFold: 0.66,
+  lidOpenMinFold: 0.62,
   features: {
     lockTabs: true,
     dustFlapTaper: true,

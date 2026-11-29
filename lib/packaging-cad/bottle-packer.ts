@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { LabModel } from '../labellab/catalog';
+import { morphPaperCupScene } from '../labellab/paper-cup-morph';
 import { publicUrl } from '../public-url';
 import { assetUrl, DEFAULT_VIEWER_PRESENTATION } from '../viewer-config';
 import {
@@ -27,7 +28,9 @@ import {
 import { preparePetRingGeometry } from '../viewer/pet-ring-geometry';
 import { computeRoughnessCoupledPhysicalFinish } from '../viewer/roughness-finish';
 import {
+  clampPackGrid,
   MM_TO_METRE,
+  PACK_MAX_TOTAL_ITEMS,
   type BottlePackConfig,
   type SolvedDieline,
 } from './types';
@@ -57,6 +60,13 @@ export interface BottlePackVisualSource {
   bodyColor?: string;
   bodyMetalness?: number;
   bodyRoughness?: number;
+  /** Optional paper cup lid & heat-sleeve edits. */
+  cupLidVisible?: boolean;
+  sleeveVisible?: boolean;
+  sleeveColor?: string;
+  sleeveMetalness?: number;
+  sleeveRoughness?: number;
+  customSleeveUrl?: string;
   /** Optional live or custom-project liquid color & optics edits. */
   liquidColor?: string;
   liquidCustomized?: boolean;
@@ -167,7 +177,7 @@ export function resolveBottleOpticalProfile(
   isMilkLiquid = false,
 ): BottleOpticalProfile {
   const id = model.id;
-  if (model.category === 'can' || model.category === 'pp') return 'opaque';
+  if (model.category === 'can' || model.category === 'pp' || model.category === 'cup' || model.category === 'pouch') return 'opaque';
   if (model.category === 'glass') {
     if (
       isMilkLiquid ||
@@ -1143,8 +1153,10 @@ export function createBottlePacker(callbacks?: {
     ownedTextures = [];
   };
 
+  const templateKeyFor = (model: LabModel) => `${model.id}::${model.asset.src}`;
+
   const loadTemplate = (model: LabModel): Promise<CachedBottleTemplate> => {
-    const key = model.asset.src;
+    const key = templateKeyFor(model);
     const existing = templateCache.get(key);
     if (existing) return existing;
 
@@ -1158,6 +1170,9 @@ export function createBottlePacker(callbacks?: {
         buffer,
         THREE.LoaderUtils.extractUrlBase(publicUrl(src)),
       );
+      if (model.asset.packaging === 'cup') {
+        morphPaperCupScene(gltf.scene, model.id);
+      }
 
       const wrapper = new THREE.Group();
       wrapper.add(gltf.scene);
@@ -1239,9 +1254,9 @@ export function createBottlePacker(callbacks?: {
         Number.isFinite(size.x) &&
         Number.isFinite(size.y) &&
         Number.isFinite(size.z) &&
-        size.x > 0.01 &&
-        size.y > 0.02 &&
-        size.z > 0.01;
+        size.x > 0.005 &&
+        size.y > 0.015 &&
+        size.z > 0.003;
       const footprintMm: BeverageFootprintMm = validBounds
         ? {
             diameterXMm: Math.round(size.x * 10000) / 10,
@@ -1338,13 +1353,13 @@ export function createBottlePacker(callbacks?: {
       group.visible = false;
       return;
     }
-    // Hide cleanly when flat unfolded (< 22%); smoothly materialize into place from 22% -> 52%.
+    // Hide cleanly when flat unfolded (< 22%); smoothly materialize into place from 22% -> 50%.
     if (currentFoldProgress < 0.22) {
       group.visible = false;
       return;
     }
     group.visible = true;
-    const t = easeInOutCubic((currentFoldProgress - 0.22) / 0.3);
+    const t = easeInOutCubic((currentFoldProgress - 0.22) / 0.28);
     const s = 0.01 + 0.99 * t;
     group.scale.set(s, s, s);
   };
@@ -1380,24 +1395,53 @@ export function createBottlePacker(callbacks?: {
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.anisotropy = 8;
         const extraOffset =
-          typeof visual.labelOffset === 'number' && Number.isFinite(visual.labelOffset)
-            ? visual.labelOffset / 100
-            : 0;
+          model.category === 'cup'
+            ? 0
+            : typeof visual.labelOffset === 'number' && Number.isFinite(visual.labelOffset)
+              ? visual.labelOffset / 100
+              : 0;
         tex.wrapS =
           model.asset.textureSamplers?.label?.wrapS === 'repeat' || Math.abs(extraOffset) > 1e-4
             ? THREE.RepeatWrapping
             : THREE.ClampToEdgeWrapping;
         tex.wrapT = THREE.ClampToEdgeWrapping;
         const baseOffset =
-          typeof slots.label?.textureOffsetX === 'number' && Number.isFinite(slots.label.textureOffsetX)
-            ? slots.label.textureOffsetX
-            : 0;
+          model.category === 'cup'
+            ? 0
+            : typeof slots.label?.textureOffsetX === 'number' && Number.isFinite(slots.label.textureOffsetX)
+              ? slots.label.textureOffsetX
+              : 0;
         tex.offset.x = baseOffset + extraOffset;
         tex.needsUpdate = true;
         createdTextures.push(tex);
         labelTexture = tex;
       } catch {
         labelTexture = null;
+      }
+    }
+
+    let sleeveTexture: THREE.Texture | null = null;
+    const sleeveUrl =
+      model.asset.materialSlots?.sleeve?.length
+        ? (visual.customSleeveUrl || slots.sleeve?.baseColorMap)
+        : undefined;
+    if (sleeveUrl) {
+      try {
+        const resolvedUrl =
+          sleeveUrl.startsWith('blob:') || sleeveUrl.startsWith('data:')
+            ? sleeveUrl
+            : publicUrl(sleeveUrl);
+        const tex = await textureLoader.loadAsync(resolvedUrl);
+        tex.flipY = false;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = 8;
+        tex.wrapS = THREE.ClampToEdgeWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+        tex.needsUpdate = true;
+        createdTextures.push(tex);
+        sleeveTexture = tex;
+      } catch {
+        sleeveTexture = null;
       }
     }
 
@@ -1440,6 +1484,7 @@ export function createBottlePacker(callbacks?: {
 
       if (slot === 'label') {
         const isCan = model.category === 'can';
+        const isPouch = model.category === 'pouch';
         // For glass bottles (2 mm wall refraction), keep label opaque so rear bottles seen
         // through a front bottle's clear glass neck show their REAL label (not naked liquid!).
         // For thick-volume PET bottles (12 mm liquid refraction), keep label in transparent queue
@@ -1448,37 +1493,41 @@ export function createBottlePacker(callbacks?: {
         const labelRough =
           typeof visual.labelRoughness === 'number' && Number.isFinite(visual.labelRoughness)
             ? visual.labelRoughness
-            : (slotSpec?.roughness ?? (isCan ? 0.15 : 0.26));
+            : (slotSpec?.roughness ?? (isCan ? 0.15 : isPouch ? 0.26 : 0.26));
         const labelMetal =
           typeof visual.labelMetalness === 'number' && Number.isFinite(visual.labelMetalness)
             ? visual.labelMetalness
-            : (slotSpec?.metalness ?? (isCan ? 0 : 0.02));
-        const canLabelCoupled = isCan
-          ? computeRoughnessCoupledPhysicalFinish(labelRough, {
-              roughness: slotSpec?.roughness ?? 0.15,
-              clearcoat: slotSpec?.clearcoat ?? 0.35,
-              clearcoatRoughness: 0.14,
-              specularIntensity: 1,
-              anisotropy: 0,
-            })
-          : null;
-        const mat = isCan && canLabelCoupled
+            : (slotSpec?.metalness ?? (isCan ? 0 : isPouch ? 0.08 : 0.02));
+        const blankLabelColor = isPouch
+          ? (safeHex(visual.bodyColor) ?? safeHex(slotSpec?.color) ?? '#f6f5f2')
+          : (safeHex(slotSpec?.color) ?? '#f8f7f3');
+        const glossLabelCoupled =
+          isCan || isPouch
+            ? computeRoughnessCoupledPhysicalFinish(labelRough, {
+                roughness: slotSpec?.roughness ?? (isPouch ? 0.26 : 0.15),
+                clearcoat: slotSpec?.clearcoat ?? (isPouch ? 0.3 : 0.35),
+                clearcoatRoughness: slotSpec?.clearcoatRoughness ?? (isPouch ? 0.2 : 0.14),
+                specularIntensity: 1,
+                anisotropy: 0,
+              })
+            : null;
+        const mat = (isCan || isPouch) && glossLabelCoupled
           ? new THREE.MeshPhysicalMaterial({
-              color: labelTexture ? '#ffffff' : (safeHex(slotSpec?.color) ?? '#f8f7f3'),
+              color: labelTexture ? '#ffffff' : blankLabelColor,
               map: labelTexture,
               roughness: labelRough,
               metalness: labelMetal,
-              clearcoat: canLabelCoupled.clearcoat,
-              clearcoatRoughness: canLabelCoupled.clearcoatRoughness,
-              specularIntensity: canLabelCoupled.specularIntensity,
-              envMapIntensity: 1.35,
-              polygonOffset: true,
+              clearcoat: glossLabelCoupled.clearcoat,
+              clearcoatRoughness: glossLabelCoupled.clearcoatRoughness,
+              specularIntensity: glossLabelCoupled.specularIntensity,
+              envMapIntensity: isPouch ? 1.25 : 1.35,
+              polygonOffset: !isPouch,
               // Zero slope-scale factor prevents edge-on label faces on lying bottles from punching through box walls.
               polygonOffsetFactor: 0,
-              polygonOffsetUnits: -2,
+              polygonOffsetUnits: isPouch ? 0 : -2,
             })
           : new THREE.MeshStandardMaterial({
-              color: labelTexture ? '#ffffff' : (safeHex(slotSpec?.color) ?? '#f8f7f3'),
+              color: labelTexture ? '#ffffff' : blankLabelColor,
               map: labelTexture,
               roughness: labelRough,
               metalness: labelMetal,
@@ -1495,12 +1544,41 @@ export function createBottlePacker(callbacks?: {
         attachPackedLabelHoverShader(
           mat,
           labelHoverUniforms,
-          isCan ? 'can' : deferLabelAfterTransmission ? 'pet' : 'std',
+          isPouch ? 'pouch' : isCan ? 'can' : deferLabelAfterTransmission ? 'pet' : 'std',
         );
         createdMaterials.push(mat);
         return {
           material: mat,
           renderOrder: deferLabelAfterTransmission ? 30 : isGlassBottle ? 3 : 10,
+          castShadow: true,
+          receiveShadow: true,
+        };
+      }
+
+      if (slot === 'sleeve' || slot === 'sleeveEdge') {
+        const sleeveHex = safeHex(visual.sleeveColor) ?? safeHex(slotSpec?.color) ?? '#c89f72';
+        const sleeveMetal =
+          typeof visual.sleeveMetalness === 'number' && Number.isFinite(visual.sleeveMetalness)
+            ? visual.sleeveMetalness
+            : (slotSpec?.metalness ?? 0);
+        const baseSleeveRough =
+          typeof visual.sleeveRoughness === 'number' && Number.isFinite(visual.sleeveRoughness)
+            ? visual.sleeveRoughness
+            : (slotSpec?.roughness ?? 0.8);
+        const sleeveRough =
+          slot === 'sleeveEdge' ? Math.min(1, baseSleeveRough + 0.04) : baseSleeveRough;
+        const useSleeveMap = slot === 'sleeve' && Boolean(sleeveTexture);
+        const mat = new THREE.MeshStandardMaterial({
+          color: useSleeveMap ? '#ffffff' : sleeveHex,
+          map: useSleeveMap ? sleeveTexture : null,
+          metalness: sleeveMetal,
+          roughness: sleeveRough,
+          envMapIntensity: 1.05,
+        });
+        createdMaterials.push(mat);
+        return {
+          material: mat,
+          renderOrder: 8,
           castShadow: true,
           receiveShadow: true,
         };
@@ -1671,7 +1749,8 @@ export function createBottlePacker(callbacks?: {
           safeHex(visual.capColor) ??
           safeHex(slotSpec?.color) ??
           (origStd ? `#${origStd.color.getHexString()}` : '#c4c8cc');
-        const isPlasticCap = model.category === 'pet' || model.category === 'pp';
+        const isPlasticCap =
+          model.category === 'pet' || model.category === 'pp' || model.category === 'cup';
         const capMetal =
           typeof visual.capMetalness === 'number' && Number.isFinite(visual.capMetalness)
             ? visual.capMetalness
@@ -1792,6 +1871,12 @@ export function createBottlePacker(callbacks?: {
       const slot =
         part.forcedSlot ?? resolveSemanticSlot(model, part.meshName, part.materialNames[0] ?? '');
 
+      // Respect paper-cup lid and sleeve visibility toggles from Studio / saved projects.
+      if (model.category === 'cup') {
+        if (visual.cupLidVisible === false && slot === 'cap') continue;
+        if (visual.sleeveVisible === false && (slot === 'sleeve' || slot === 'sleeveEdge')) continue;
+      }
+
       // For translucent PET bottles, insert an opaque BackSide volumetric reservoir
       // captured exclusively into Three's transmission pass before the transmissive front liquid!
       if (
@@ -1874,7 +1959,8 @@ export function createBottlePacker(callbacks?: {
         return;
       }
 
-      const maxSlots = Math.max(1, Math.min(24, Math.round(config.cols) * Math.round(config.rows)));
+      const { cols: clampedCols, rows: clampedRows } = clampPackGrid(config.cols, config.rows);
+      const maxSlots = Math.max(1, Math.min(PACK_MAX_TOTAL_ITEMS, clampedCols * clampedRows));
       const nextVisualKey = JSON.stringify([
         visualSource.model.id,
         visualSource.model.asset.src,
@@ -1896,16 +1982,23 @@ export function createBottlePacker(callbacks?: {
         visualSource.bodyColor ?? '',
         visualSource.bodyMetalness ?? '',
         visualSource.bodyRoughness ?? '',
+        visualSource.cupLidVisible ?? true,
+        visualSource.sleeveVisible ?? true,
+        visualSource.sleeveColor ?? '',
+        visualSource.sleeveMetalness ?? '',
+        visualSource.sleeveRoughness ?? '',
+        visualSource.customSleeveUrl ?? '',
       ]);
 
       // Fast path: same model & appearance and capacity fits — update instance matrices in < 0.1 ms!
+      const fastTemplateKey = templateKeyFor(visualSource.model);
       if (
         nextVisualKey === currentVisualKey &&
         activeInstanced.length > 0 &&
         activeInstanced[0].mesh.instanceMatrix.count >= maxSlots &&
-        loadedTemplates.has(visualSource.model.asset.src)
+        loadedTemplates.has(fastTemplateKey)
       ) {
-        const tpl = loadedTemplates.get(visualSource.model.asset.src)!;
+        const tpl = loadedTemplates.get(fastTemplateKey)!;
         currentFootprintMm = tpl.footprintMm;
         applySlotTransforms(solved, config, tpl.footprintMm, tpl.frontYaw);
         updateFoldVisibility(currentFoldProgress);
@@ -1935,7 +2028,11 @@ export function createBottlePacker(callbacks?: {
           ownedTextures = textures;
           currentFootprintMm = template.footprintMm;
 
-          const maxCapacity = 24;
+          // Bucketed capacity (24 / 48 / 72 / 96 / 120) so small grids stay lean and stepping '+' avoids reallocations.
+          const maxCapacity = Math.min(
+            PACK_MAX_TOTAL_ITEMS,
+            Math.max(24, Math.ceil(maxSlots / 24) * 24),
+          );
           for (const layer of layers) {
             const inst = new THREE.InstancedMesh(layer.geometry, layer.material, maxCapacity);
             inst.name = layer.name;
@@ -2004,12 +2101,24 @@ export function createBottlePacker(callbacks?: {
       const layout = computeBottlePackLayout(currentSolved, fp, currentConfig);
       if (!layout.slots.length) return box;
 
-      const rx = fp.diameterXMm * 0.5 * MM_TO_METRE;
-      const rz = (layout.horizontal ? fp.heightMm : fp.diameterZMm) * 0.5 * MM_TO_METRE;
       const h = (layout.horizontal ? fp.diameterZMm : fp.heightMm) * MM_TO_METRE;
       const corner = new THREE.Vector3();
 
       for (const slot of layout.slots) {
+        const cosA = layout.horizontal ? 1 : Math.abs(Math.cos(slot.yawRad));
+        const sinA = layout.horizontal ? 0 : Math.abs(Math.sin(slot.yawRad));
+        const rx =
+          (layout.horizontal
+            ? fp.diameterXMm
+            : fp.diameterXMm * cosA + fp.diameterZMm * sinA) *
+          0.5 *
+          MM_TO_METRE;
+        const rz =
+          (layout.horizontal
+            ? fp.heightMm
+            : fp.diameterXMm * sinA + fp.diameterZMm * cosA) *
+          0.5 *
+          MM_TO_METRE;
         const cx = slot.xMm * MM_TO_METRE;
         const cz = slot.zMm * MM_TO_METRE;
         for (const dx of [-rx, rx]) {

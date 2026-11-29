@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MM_TO_METRE, type Point2D } from '../types';
+import { clampPackGrid, MM_TO_METRE, type Point2D } from '../types';
 import { clampNum } from '../templates/helpers';
 import { ensureCCW, ensureCW, rectPoly, roundedRectPoly } from './polygon-ops';
 import type { BeverageFootprintMm, BottleSlotPoseMm } from '../pack-layout';
@@ -39,8 +39,7 @@ export interface HoneycombPartitionInput {
 export function buildHoneycombPartitionGeometry(
   input: HoneycombPartitionInput,
 ): THREE.BufferGeometry | null {
-  const cols = Math.max(1, Math.min(6, Math.round(input.cols)));
-  const rows = Math.max(1, Math.min(4, Math.round(input.rows)));
+  const { cols, rows } = clampPackGrid(input.cols, input.rows);
   if (cols <= 1 && rows <= 1) return null;
 
   const innerL = Math.max(40, input.innerL);

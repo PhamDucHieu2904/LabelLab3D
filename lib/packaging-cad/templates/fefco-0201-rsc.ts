@@ -42,6 +42,7 @@ export const FEFCO_0201_RSC_TEMPLATE: PackagingTemplateDefinition = {
   maxDimensions: { length: 1000, width: 800, height: 800 },
   heroFold: 0.89,
   openPreviewFold: 0.68,
+  lidOpenMinFold: 0.64,
   features: {
     lockTabs: false,
     dustFlapTaper: false,

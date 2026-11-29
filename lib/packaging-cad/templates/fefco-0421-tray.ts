@@ -40,6 +40,7 @@ export const FEFCO_0421_TRAY_TEMPLATE: PackagingTemplateDefinition = {
   maxDimensions: { length: 900, width: 700, height: 260 },
   heroFold: 1.0,
   openPreviewFold: 0.52,
+  lidOpenMinFold: 1.0,
   features: {
     lockTabs: true,
     dustFlapTaper: true,

@@ -378,7 +378,7 @@ export function createBoxPacker(callbacks?: {
       group.visible = false;
       return;
     }
-    const reveal = easeInOutCubic((lastFoldProgress - 0.32) / 0.34);
+    const reveal = easeInOutCubic((lastFoldProgress - 0.22) / 0.28);
     if (reveal <= 0.01) {
       group.visible = false;
       return;

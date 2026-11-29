@@ -1559,14 +1559,17 @@
 }
 
 .foldTagActive {
-  background: #2563eb;
+  background: #1d4ed8;
+  color: #ffffff;
+}
+
+.foldTagActiveCyan {
+  background: #0891b2;
   color: #ffffff;
 }
 
 .foldSlider {
-  width: 118px;
-  accent-color: #2563eb;
-  cursor: pointer;
+  width: 124px;
 }
 
 .foldPct {
@@ -1983,31 +1986,43 @@
 
 .comboStepper {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
+  align-items: stretch;
   gap: 4px;
-  padding: 3px 6px;
+  min-width: 0;
+  padding: 5px 7px;
   border-radius: 8px;
   border: 1px solid var(--pkg-line);
   background: var(--pkg-field);
-  font-size: 10.5px;
+  font-size: 10px;
 }
 
-.comboStepper span {
+.comboStepper span,
+.comboStepper label {
   color: var(--pkg-muted);
   font-weight: 600;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .comboStepperControls {
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 22px;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+  width: 100%;
 }
 
 .comboStepperControls button {
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 6px;
   border: 1px solid var(--pkg-line);
   background: var(--pkg-soft);
   color: var(--pkg-ink);
@@ -2017,10 +2032,43 @@
   cursor: pointer;
 }
 
+.comboStepperControls button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
 .comboStepperControls strong {
-  min-width: 14px;
+  min-width: 0;
   text-align: center;
   font-variant-numeric: tabular-nums;
+}
+
+.comboStepperInput {
+  width: 100%;
+  min-width: 0;
+  height: 22px;
+  padding: 0 2px;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--pkg-ink);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.comboStepperInput:hover:not(:disabled) {
+  border-color: var(--pkg-line);
+  background: var(--pkg-soft);
+}
+
+.comboStepperInput:focus {
+  border-color: #2563eb;
+  background: var(--pkg-field);
 }
 
 .comboFitOk {

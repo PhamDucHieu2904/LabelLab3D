@@ -6,6 +6,32 @@
 
 export const MM_TO_METRE = 0.001;
 
+/** Per-axis pack grid bounds and GPU-safe total instancing cap. */
+export const PACK_MAX_COLS = 24;
+export const PACK_MAX_ROWS = 24;
+export const PACK_MAX_TOTAL_ITEMS = 120;
+
+/**
+ * Clamp `(cols, rows)` into safe per-axis (`1..24`) and GPU-friendly total (`<= 120`) bounds.
+ * When `cols * rows` exceeds `PACK_MAX_TOTAL_ITEMS`, preserves `priority` axis and scales the other down.
+ */
+export function clampPackGrid(
+  rawCols: number,
+  rawRows: number,
+  priority: 'cols' | 'rows' = 'cols',
+): { cols: number; rows: number } {
+  let cols = Math.max(1, Math.min(PACK_MAX_COLS, Math.round(Number.isFinite(rawCols) ? rawCols : 1)));
+  let rows = Math.max(1, Math.min(PACK_MAX_ROWS, Math.round(Number.isFinite(rawRows) ? rawRows : 1)));
+  if (cols * rows > PACK_MAX_TOTAL_ITEMS) {
+    if (priority === 'rows') {
+      cols = Math.max(1, Math.floor(PACK_MAX_TOTAL_ITEMS / rows));
+    } else {
+      rows = Math.max(1, Math.floor(PACK_MAX_TOTAL_ITEMS / cols));
+    }
+  }
+  return { cols, rows };
+}
+
 /** 2D Cartesian point in millimetres: +X right, +Y back/up (maps to -Z in Three.js). */
 export type Point2D = readonly [number, number];
 
@@ -183,6 +209,13 @@ export interface HingeSpec {
   /** Staged kinematics window in [0, 1] so flaps never collide during folding. */
   stageStart: number;
   stageEnd: number;
+  /**
+   * Optional second return phase `[returnStageStart, returnStageEnd]` that folds this joint
+   * smoothly back from `targetAngleDeg` to `returnTargetAngleDeg` (default `0°`).
+   */
+  returnStageStart?: number;
+  returnStageEnd?: number;
+  returnTargetAngleDeg?: number;
   /** Extra outward/normal offset in mm applied at hinge to eliminate double-wall Z-fighting. */
   pivotOffsetMm?: number;
   /** Whether to generate a rounded crease fillet strip along the outer bend. */
@@ -267,6 +300,8 @@ export interface PanelNode2D {
   uprightAngleDeg: number;
   /** Whether this panel is highlighted as a primary printable surface in Quick Panel Designer. */
   printable?: boolean;
+  /** Optional parent panel ID whose Quick Panel Designer artwork & fill extend seamlessly onto this recessed tab. */
+  artworkHostPanelId?: string;
   hinge?: HingeSpec;
   /** Optional detached-blank kinematic motion (mutually exclusive with `hinge`). */
   assemblyMotion?: AssemblyMotionSpec;
@@ -299,6 +334,7 @@ export interface FlatPanelSummary {
   centroid: Point2D;
   uprightAngleDeg: number;
   printable: boolean;
+  artworkHostPanelId?: string;
   outline: Point2D[];
   holes: Point2D[][];
 }
@@ -373,6 +409,12 @@ export interface PackagingTemplateDefinition {
   readonly maxDimensions: DimensionTripleMm;
   readonly heroFold: number;
   readonly openPreviewFold: number;
+  /**
+   * Minimum `foldProgress` at which the box body & bottom are fully assembled and only the
+   * lid / opening flaps animate open ↔ closed (`[lidOpenMinFold, 1.0]` = cyan lid zone;
+   * `[0, lidOpenMinFold)` = blue full-unfold flat zone). Open-top trays with no lid use `1.0`.
+   */
+  readonly lidOpenMinFold: number;
   readonly features: PackagingFeatureSupport;
   readonly sizePresets: readonly PackagingSizePreset[];
   solve(params: PackagingParams, material: BoardMaterialPreset): SolvedDieline;

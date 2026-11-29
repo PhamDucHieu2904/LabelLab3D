@@ -148,7 +148,7 @@ test('model library families do not duplicate a model card for each variant', ()
   );
   assert.deepEqual([...new Set(modelIds)].sort(), LAB_MODELS.map(model => model.id).sort());
   assert.equal(new Set(modelIds).size, modelIds.length, 'each active child belongs to one packaging family');
-  assert.equal(LAB_MODEL_FAMILIES.length, 25);
+  assert.equal(LAB_MODEL_FAMILIES.length, 28);
   const glass280 = getLabModelFamily('glass-280-latte');
   assert.equal(getLabModelFamily('glass-280-short-latte'), glass280, 'both label types share one card');
   assert.deepEqual(getOrderedFamilyVariants(glass280).map(({ label, order, modelId }) => ({ label, order, modelId })), [
@@ -195,13 +195,13 @@ test('searches match variant names while preserving one packaging card and categ
 });
 
 test('all models use blank labels, unified category-volume names, grouped order, and lightweight WebP thumbnails', () => {
-  const categoryOrder = { glass: 0, can: 1, pet: 2, pp: 3 };
+  const categoryOrder = { glass: 0, can: 1, pet: 2, pp: 3, cup: 4, pouch: 5 };
   let lastCatRank = -1;
   for (const family of LAB_MODEL_FAMILIES) {
     const rank = categoryOrder[family.category];
     assert.ok(rank >= lastCatRank, `families must be grouped by category: ${family.name}`);
     lastCatRank = rank;
-    assert.match(family.name, /^(Glass|Can|PET|PP) - \d+(\.\d+)? (mL|L)( .+)?$/, `unified naming format: ${family.name}`);
+    assert.match(family.name, /^((Glass|Can|PET|PP) - \d+(\.\d+)? (mL|L)( .+)?|(Paper cup|Stick pack) \d+)$/, `unified naming format: ${family.name}`);
   }
   for (const model of LAB_MODELS) {
     assert.equal(model.appearance.slots?.label?.baseColorMap, undefined, `${model.id} must start with blank label`);

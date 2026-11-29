@@ -13,8 +13,11 @@ import {
   PACKAGING_TEMPLATES,
 } from './templates/registry';
 import {
+  clampPackGrid,
   DEFAULT_PACKABLE_BOX_TEMPLATE_ID,
   isPackableRetailBoxTemplate,
+  PACK_MAX_COLS,
+  PACK_MAX_ROWS,
 } from './pack-layout';
 
 export const PACKAGING_PREFERENCES_KEY = 'labellab.packaging.preferences.v1';
@@ -235,6 +238,10 @@ export function parseBottlePackConfig(
         ? Math.round(Math.max(0, Math.min(999999, rawJitterSeed)))
         : undefined;
 
+    const rawCols = Math.round(bounded(own('cols'), fallback.cols, 1, PACK_MAX_COLS));
+    const rawRows = Math.round(bounded(own('rows'), fallback.rows, 1, PACK_MAX_ROWS));
+    const { cols, rows } = clampPackGrid(rawCols, rawRows, 'cols');
+
     return {
       enabled: bool(own('enabled'), fallback.enabled),
       ...(itemKind ? { itemKind } : {}),
@@ -243,8 +250,8 @@ export function parseBottlePackConfig(
       ...(boxProjectId ? { boxProjectId } : {}),
       ...(boxTemplateId ? { boxTemplateId } : {}),
       ...(packLabelArtworkId ? { packLabelArtworkId } : {}),
-      cols: Math.round(bounded(own('cols'), fallback.cols, 1, 6)),
-      rows: Math.round(bounded(own('rows'), fallback.rows, 1, 4)),
+      cols,
+      rows,
       spacingMm: bounded(own('spacingMm'), fallback.spacingMm, 0, 16),
       wallPaddingMm: bounded(own('wallPaddingMm'), fallback.wallPaddingMm, 0, 16),
       facingYawDeg: bounded(own('facingYawDeg'), fallback.facingYawDeg, -180, 180),

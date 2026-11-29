@@ -6,6 +6,10 @@ export interface LiveMaterialValues {
   metalness?: number;
   roughness?: number;
   textureOffsetX?: number;
+  /** Optional coffee-cup lid visibility (default true). */
+  visible?: boolean;
+  /** Optional coffee-cup lid sip-hole scale (0.15 .. 1.40, default 1). */
+  lidHoleSize?: number;
   /** Optional, opt-in beverage volume controls. Missing optics retain authored shaders. */
   liquidOptics?: LiveLiquidOptics;
   sparkling?: number;

@@ -1,21 +1,24 @@
 "use client";
 
 import { useState, type CSSProperties, type ReactNode } from "react";
-import { Check, ChevronDown, Circle, Droplets, Layers3, RotateCcw, Sticker } from "lucide-react";
+import { Check, ChevronDown, Circle, Droplets, Layers3, RectangleHorizontal, RotateCcw, Sticker } from "lucide-react";
 import { getModelMaterialDefaults, type LabModel } from "@/lib/labellab/catalog";
 import { getLiquidPresetSettings, getLiquidType, LIQUID_TYPES } from "@/lib/labellab/liquid-presets";
 import type { ScenePreferences } from "@/lib/labellab/preferences";
 import { useLocale } from "./LocaleProvider";
 import styles from "./PropertiesPanel.module.css";
 
-export type PropertiesPart = "liquid" | "cap" | "body" | "label";
+export type PropertiesPart = "liquid" | "cap" | "body" | "label" | "sleeve";
 interface Props {
   model: LabModel;
   settings: ScenePreferences;
   onChange: (patch: Partial<ScenePreferences>) => void;
   artwork?: ReactNode;
+  sleeveArtwork?: ReactNode;
   /** Controlled active part when driven by the split left sidebar rail. */
   activePart?: PropertiesPart;
+  /** Keep ArtworkLibrary mounted for 3D click-to-edit while another sibling panel (e.g. Cup Size) is visible. */
+  hidden?: boolean;
 }
 
 /** Native sliders share bounded settings with optional direct numeric entry. */
@@ -75,20 +78,22 @@ function PropertyColor({ id, label, value, onChange }: { id: string; label: stri
   </div>;
 }
 
-export default function PropertiesPanel({ model, settings, onChange, artwork, activePart: controlledPart }: Props) {
+export default function PropertiesPanel({ model, settings, onChange, artwork, sleeveArtwork, activePart: controlledPart, hidden = false }: Props) {
   const { t } = useLocale();
   const p = t.studio.properties;
   const hasLiquid = Boolean(model.asset.materialSlots?.liquid?.length);
   const hasCap = Boolean(model.asset.materialSlots?.cap?.length || model.asset.materialSlots?.tab?.length);
   const hasBody = Boolean(model.asset.materialSlots?.body?.length);
   const hasLabel = Boolean(model.asset.materialSlots?.label?.length);
+  const hasSleeve = Boolean(model.asset.materialSlots?.sleeve?.length);
   const [internalPart, setInternalPart] = useState<PropertiesPart>(hasLiquid ? "liquid" : "body");
   const isControlled = controlledPart !== undefined;
   const parts = [
     { id: "label" as const, label: t.studio.rail.label, icon: Sticker, available: hasLabel },
+    { id: "sleeve" as const, label: t.studio.rail.cupSleeve, icon: RectangleHorizontal, available: hasSleeve },
     { id: "liquid" as const, label: t.studio.rail.liquid, icon: Droplets, available: hasLiquid },
-    { id: "cap" as const, label: model.category === "can" ? t.studio.rail.top : t.studio.rail.cap, icon: Circle, available: hasCap },
-    { id: "body" as const, label: model.category === "can" ? t.studio.rail.body : t.studio.rail.bottle, icon: Layers3, available: hasBody },
+    { id: "cap" as const, label: model.category === "can" ? t.studio.rail.top : model.category === "cup" ? t.studio.rail.cupLid : t.studio.rail.cap, icon: Circle, available: hasCap },
+    { id: "body" as const, label: model.category === "can" ? t.studio.rail.body : model.category === "cup" ? t.studio.rail.cupBody : t.studio.rail.bottle, icon: Layers3, available: hasBody },
   ].filter((item) => item.available);
   const requestedPart = controlledPart ?? internalPart;
   const activePart = parts.find((item) => item.id === requestedPart) ?? parts[0];
@@ -106,14 +111,16 @@ export default function PropertiesPanel({ model, settings, onChange, artwork, ac
       liquidIor: defaults.liquidIor, liquidCustomized: defaults.liquidCustomized,
       liquidSparkling: defaults.liquidSparkling,
     });
-    if (selected === "cap") onChange({ capColor: defaults.capColor, capMetalness: defaults.capMetalness, capRoughness: defaults.capRoughness });
+    if (selected === "cap") onChange({ capColor: defaults.capColor, capMetalness: defaults.capMetalness, capRoughness: defaults.capRoughness, ...(model.category === "cup" ? { cupLidVisible: defaults.cupLidVisible, cupLidHoleSize: defaults.cupLidHoleSize } : {}) });
+    if (selected === "sleeve") onChange({ sleeveVisible: defaults.sleeveVisible, sleeveColor: defaults.sleeveColor, sleeveMetalness: defaults.sleeveMetalness, sleeveRoughness: defaults.sleeveRoughness });
     if (selected === "body") onChange({ bodyColor: defaults.bodyColor, bodyMetalness: defaults.bodyMetalness, bodyRoughness: defaults.bodyRoughness });
-    if (selected === "label") onChange({ labelOffset: defaults.labelOffset, roughness: defaults.roughness, metalness: defaults.metalness });
+    if (selected === "label") onChange({ labelOffset: defaults.labelOffset, roughness: defaults.roughness, metalness: defaults.metalness, ...(model.category === "pouch" ? { bodyColor: defaults.bodyColor } : {}) });
   };
-  // Keep ArtworkLibrary mounted in the tree even when another part is active so direct 3D
-  // clicks on the bottle/can label always trigger the artwork editor modal seamlessly.
+  // Keep ArtworkLibrary instances mounted in the tree even when another part is active so direct 3D
+  // clicks on the bottle/cup label or cup sleeve always trigger the artwork editor modal seamlessly.
   const showArtworkInline = !isControlled || selected === "label";
-  return <section className={styles.root} data-tool-section="materials" data-theme={settings.sceneMode === "studio" ? "studio" : settings.style}>
+  const showSleeveArtworkInline = hasSleeve && selected === "sleeve" && settings.sleeveVisible;
+  return <section className={styles.root} data-tool-section="materials" data-theme={settings.sceneMode === "studio" ? "studio" : settings.style} style={hidden ? { display: "none" } : undefined}>
     <div style={showArtworkInline ? undefined : { display: "none" }}>
       {artwork}
       {hasLabel && <div className={styles.artworkOffset}>
@@ -130,10 +137,44 @@ export default function PropertiesPanel({ model, settings, onChange, artwork, ac
       </div>
     )}
     <div className={`${styles.sectionHeading} ${isControlled && selected !== "label" ? styles.sectionHeadingFlush : ""}`}>
-      <div><h3>{selected === "liquid" ? p.liquidAppearance : selected === "cap" ? model.category === "can" ? p.topAndTab : p.capFinish : selected === "body" ? p.surfaceFinish : p.labelFinish}</h3>
+      <div><h3>{selected === "liquid" ? p.liquidAppearance : selected === "cap" ? model.category === "can" ? p.topAndTab : p.capFinish : selected === "sleeve" ? p.sleeveFinish : selected === "body" ? p.surfaceFinish : p.labelFinish}</h3>
         {selected !== "liquid" && <p>{selected === "label" ? p.textureReflection : p.fineTuneLight}</p>}</div>
       <button type="button" className={styles.reset} onClick={reset} aria-label={p.restoreModelDefaults} title={p.restoreModelDefaults}><RotateCcw size={14} aria-hidden="true" /></button>
     </div>
+    {selected === "sleeve" && (
+      <label className={styles.checkboxRow} htmlFor="cup-sleeve-visible">
+        <span className={styles.checkboxControl}>
+          <input
+            id="cup-sleeve-visible"
+            type="checkbox"
+            checked={settings.sleeveVisible}
+            onChange={(event) => onChange({ sleeveVisible: event.target.checked })}
+          />
+          <span className={styles.checkboxBox} aria-hidden="true">
+            {settings.sleeveVisible && <Check size={12} strokeWidth={3} />}
+          </span>
+        </span>
+        <span className={styles.checkboxLabel}>{p.showCupSleeve}</span>
+      </label>
+    )}
+    {hasSleeve && (
+      <div style={showSleeveArtworkInline ? { marginBottom: 14 } : { display: "none" }}>
+        {sleeveArtwork}
+      </div>
+    )}
+    {selected === "sleeve" && (
+      !settings.sleeveVisible ? (
+        <p className={styles.help}>{p.cupSleeveHiddenHint}</p>
+      ) : <>
+        <div className={styles.divider} />
+        <PropertyColor id="sleeve-color" label={p.sleeveColor} value={settings.sleeveColor} onChange={(sleeveColor) => onChange({ sleeveColor })} />
+        <div className={styles.controlGrid}>
+          <PropertyNumber id="sleeve-metalness" label={p.metallic} value={settings.sleeveMetalness} onChange={(sleeveMetalness) => onChange({ sleeveMetalness })} />
+          <PropertyNumber id="sleeve-roughness" label={p.roughness} value={settings.sleeveRoughness} onChange={(sleeveRoughness) => onChange({ sleeveRoughness })} />
+        </div>
+        <p className={styles.help}>{p.helpSleeve}</p>
+      </>
+    )}
     {selected === "liquid" && <>
       <label className={styles.typeField} htmlFor="liquid-type"><span>{p.liquidType}</span>
         <span className={styles.selectWrap}><Droplets size={15} aria-hidden="true" /><select id="liquid-type" value={liquid.id} onChange={(event) => onChange(getLiquidPresetSettings(event.target.value))}>
@@ -170,12 +211,47 @@ export default function PropertiesPanel({ model, settings, onChange, artwork, ac
       </details>
     </>}
     {selected === "cap" && <>
-      <PropertyColor id="cap-color" label={model.category === "can" ? p.topColor : p.capColor} value={settings.capColor} onChange={(capColor) => onChange({ capColor })} />
-      <div className={styles.controlGrid}>
-        <PropertyNumber id="cap-metalness" label={p.metallic} value={settings.capMetalness} onChange={(capMetalness) => onChange({ capMetalness })} />
-        <PropertyNumber id="cap-roughness" label={p.roughness} value={settings.capRoughness} onChange={(capRoughness) => onChange({ capRoughness })} />
-      </div>
-      <p className={styles.help}>{p.helpCap}</p>
+      {model.category === "cup" && (
+        <label className={styles.checkboxRow} htmlFor="cup-lid-visible">
+          <span className={styles.checkboxControl}>
+            <input
+              id="cup-lid-visible"
+              type="checkbox"
+              checked={settings.cupLidVisible}
+              onChange={(event) => onChange({ cupLidVisible: event.target.checked })}
+            />
+            <span className={styles.checkboxBox} aria-hidden="true">
+              {settings.cupLidVisible && <Check size={12} strokeWidth={3} />}
+            </span>
+          </span>
+          <span className={styles.checkboxLabel}>{p.showCupLid}</span>
+        </label>
+      )}
+      {model.category === "cup" && !settings.cupLidVisible ? (
+        <p className={styles.help}>{p.cupLidHiddenHint}</p>
+      ) : <>
+        <PropertyColor id="cap-color" label={model.category === "can" ? p.topColor : p.capColor} value={settings.capColor} onChange={(capColor) => onChange({ capColor })} />
+        <div className={styles.controlGrid}>
+          <PropertyNumber id="cap-metalness" label={p.metallic} value={settings.capMetalness} onChange={(capMetalness) => onChange({ capMetalness })} />
+          <PropertyNumber id="cap-roughness" label={p.roughness} value={settings.capRoughness} onChange={(capRoughness) => onChange({ capRoughness })} />
+        </div>
+        {model.category === "cup" && <>
+          <div className={styles.divider} />
+          <PropertyNumber
+            id="cup-lid-hole-size"
+            label={p.lidHoleSize}
+            hint={p.lidHoleSizeHint}
+            min={0.15}
+            max={1.4}
+            step={0.01}
+            scale={100}
+            unit="%"
+            value={settings.cupLidHoleSize}
+            onChange={(cupLidHoleSize) => onChange({ cupLidHoleSize })}
+          />
+        </>}
+        <p className={styles.help}>{p.helpCap}</p>
+      </>}
     </>}
     {selected === "body" && <>
       <PropertyColor id="body-color" label={p.bodyColor} value={settings.bodyColor} onChange={(bodyColor) => onChange({ bodyColor })} />
@@ -186,6 +262,9 @@ export default function PropertiesPanel({ model, settings, onChange, artwork, ac
       <p className={styles.help}>{p.helpBody}</p>
     </>}
     {selected === "label" && <>
+      {model.category === "pouch" && (
+        <PropertyColor id="pouch-color" label={p.pouchColor} value={settings.bodyColor} onChange={(bodyColor) => onChange({ bodyColor })} />
+      )}
       <div className={styles.controlGrid}>
         <PropertyNumber id="label-metalness" label={p.metallic} value={settings.metalness} onChange={(metalness) => onChange({ metalness })} />
         <PropertyNumber id="label-roughness" label={p.roughness} value={settings.roughness} onChange={(roughness) => onChange({ roughness })} />

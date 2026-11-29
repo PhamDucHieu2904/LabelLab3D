@@ -42,10 +42,11 @@ function computeSymmetricTabCentersX(
 }
 
 /**
- * Build the Front Wall outline with optional 0, 1, 2, or 3 rounded positive-lock tabs
- * rising cleanly along its top rim (matching the exact green-marked lock-tab area on ECMA A21).
+ * Build the Front Wall outline with optional 0, 1, 2, or 3 downward rectangular recesses along its
+ * top rim to house the double-creased hinged positive-lock tabs (Part 2 cut vertically down into
+ * Front Wall + Part 1 protruding above the top rim with rounded top corners).
  */
-function buildFrontWallWithLockTabs(input: {
+function buildFrontWallWithLockRecesses(input: {
   xRightR: number;
   xFrontR: number;
   xFrontCap: number;
@@ -55,7 +56,7 @@ function buildFrontWallWithLockTabs(input: {
   yGlueMax: number;
   tabCenters2D: number[];
   tabWidthMm: number;
-  tabHeightMm: number;
+  baseRecessDepthMm: number;
 }): Point2D[] {
   const {
     xRightR,
@@ -66,7 +67,7 @@ function buildFrontWallWithLockTabs(input: {
     yGlueMin,
     yGlueMax,
     tabWidthMm,
-    tabHeightMm,
+    baseRecessDepthMm,
   } = input;
 
   const pts: Point2D[] = [
@@ -79,38 +80,53 @@ function buildFrontWallWithLockTabs(input: {
     [xFrontCap, yTop],
   ];
 
-  // Traverse top edge from right (xFrontCap) back to left (xRightR) in CCW order.
-  const sortedTabs = [...input.tabCenters2D].sort((a, b) => b - a);
-  const halfW = tabWidthMm * 0.5;
-  const tipInset = clampNum(tabWidthMm * 0.08, 0.8, 2.2);
-  const r = clampNum(Math.min(tabHeightMm * 0.42, (tabWidthMm - 2 * tipInset) * 0.36), 1.4, 3.4);
-  const arcSegs = 4;
+  if (input.tabCenters2D.length > 0 && baseRecessDepthMm > 0.5) {
+    // Traverse top edge from right (xFrontCap) back to left (xRightR) in CCW order,
+    // dipping down to yTabBot to form the two vertical slit cuts on each side of Part 2.
+    const sortedTabs = [...input.tabCenters2D].sort((a, b) => b - a);
+    const halfW = tabWidthMm * 0.5;
+    const yTabBot = yTop - baseRecessDepthMm;
 
-  for (const cx of sortedTabs) {
-    const xBaseR = Math.min(xFrontCap - 1.5, cx + halfW);
-    const xBaseL = Math.max(xRightR + 1.5, cx - halfW);
-    if (xBaseR - xBaseL < 5) continue;
-
-    const xTopR = xBaseR - tipInset;
-    const xTopL = xBaseL + tipInset;
-    const yTip = yTop + tabHeightMm;
-    const cy = yTip - r;
-
-    pts.push([xBaseR, yTop]);
-    // Right rounded corner arc (0 -> pi/2)
-    for (let i = 0; i <= arcSegs; i++) {
-      const a = (Math.PI * 0.5 * i) / arcSegs;
-      pts.push([xTopR - r + Math.cos(a) * r, cy + Math.sin(a) * r]);
+    for (const cx of sortedTabs) {
+      const xR = Math.min(xFrontCap - 1.5, cx + halfW);
+      const xL = Math.max(xRightR + 1.5, cx - halfW);
+      if (xR - xL < 5) continue;
+      pts.push([xR, yTop], [xR, yTabBot], [xL, yTabBot], [xL, yTop]);
     }
-    // Left rounded corner arc (pi/2 -> pi)
-    for (let i = 0; i <= arcSegs; i++) {
-      const a = Math.PI * 0.5 + (Math.PI * 0.5 * i) / arcSegs;
-      pts.push([xTopL + r + Math.cos(a) * r, cy + Math.sin(a) * r]);
-    }
-    pts.push([xBaseL, yTop]);
   }
 
   pts.push([xRightR, yTop]);
+  return ensureCCW(pts);
+}
+
+/**
+ * Build Part 1 of the double-creased lock tab: straight vertical sides rising from the top-rim
+ * crease (`yBot`), curving smoothly into rounded top-left & top-right corners along `yTop`.
+ */
+function buildLockTabTopPoly(input: {
+  xMin: number;
+  xMax: number;
+  yBot: number;
+  yTop: number;
+}): Point2D[] {
+  const { xMin, xMax, yBot, yTop } = input;
+  const span = Math.max(4, xMax - xMin);
+  const h = Math.max(3, yTop - yBot);
+  const r = clampNum(Math.min(h * 0.44, span * 0.24), 1.6, 4.5);
+  const cy = yTop - r;
+  const arcSegs = 5;
+
+  const pts: Point2D[] = [[xMin, yBot], [xMax, yBot]];
+  // Top-right rounded corner arc (0 -> pi/2)
+  for (let i = 0; i <= arcSegs; i++) {
+    const a = (Math.PI * 0.5 * i) / arcSegs;
+    pts.push([xMax - r + Math.cos(a) * r, cy + Math.sin(a) * r]);
+  }
+  // Top-left rounded corner arc (pi/2 -> pi)
+  for (let i = 0; i <= arcSegs; i++) {
+    const a = Math.PI * 0.5 + (Math.PI * 0.5 * i) / arcSegs;
+    pts.push([xMin + r + Math.cos(a) * r, cy + Math.sin(a) * r]);
+  }
   return ensureCCW(pts);
 }
 
@@ -432,8 +448,9 @@ export const ECMA_A21_SNAP_LOCK_TEMPLATE: PackagingTemplateDefinition = {
   defaultDimensions: { length: 126, width: 66, height: 167 },
   minDimensions: { length: 50, width: 36, height: 60 },
   maxDimensions: { length: 420, width: 320, height: 480 },
-  heroFold: 0.84,
-  openPreviewFold: 0.64,
+  heroFold: 0.78,
+  openPreviewFold: 0.62,
+  lidOpenMinFold: 0.58,
   features: {
     lockTabs: false,
     frontRimLockTabs: true,
@@ -510,12 +527,21 @@ export const ECMA_A21_SNAP_LOCK_TEMPLATE: PackagingTemplateDefinition = {
     const Wreq = clampNum(rawParams.widthMm, 36, 320);
     const Hreq = clampNum(rawParams.heightMm, 60, 480);
 
+    const rawTabCount = rawParams.frontLockTabCount;
+    const tabCount: 0 | 1 | 2 | 3 =
+      rawTabCount === 0 || rawTabCount === 1 || rawTabCount === 2 || rawTabCount === 3
+        ? rawTabCount
+        : 1;
+    const hasFrontLockTabs = tabCount > 0;
+
     // Bottom 1-2-3 stackup (3 layers): bottom-front-flap (outermost) < base (middle) < bottom side hooks (innermost).
-    // Top Tuck stackup (2 layers): top dust flaps (innermost) < top-lid (outermost).
-    // => heightStackTotal = 3 * outerStep + 2 * t = 5*t + 3*gap.
+    // Top Tuck stackup:
+    //   • 0 lock tabs (2 layers): top dust flaps < top-lid (`heightStackTotal = 3 * outerStep + 2 * t`).
+    //   • 1–3 double-creased lock tabs (3 layers): top dust flaps < folded Part 1 lock tab (inside tuck slot) < top-lid
+    //     (`heightStackTotal = 4 * outerStep + 2 * t`), guaranteeing zero collision on every surface!
     const outerStep = t + gap;
     const lengthStackTotal = 3 * t + gap;
-    const heightStackTotal = 3 * outerStep + 2 * t;
+    const heightStackTotal = (hasFrontLockTabs ? 4 : 3) * outerStep + 2 * t;
 
     let Linner: number;
     let Winner: number;
@@ -543,14 +569,16 @@ export const ECMA_A21_SNAP_LOCK_TEMPLATE: PackagingTemplateDefinition = {
     const Lback = Linner + outerStep;
 
     // Vertical Y bands on flat 2D sheet (relative to y = 0 = Back Wall bottom crease):
-    //   • Back Wall (base tongue + top lid):        y ∈ [0, Hback]               (Hback = Hinner + 2*outerStep)
-    //   • Left/Right Walls (inner dust & 1-2-3):    y ∈ [outerStep, Hback - outerStep] (exact interior Hinner)
-    //   • Front Wall (outer U-fork base & top rim): y ∈ [-outerStep, Hback + t]  (flush with closed Top Lid top)
-    const Hback = Hinner + 2 * outerStep;
+    //   • Back Wall (base tongue + top lid):        y ∈ [0, Hback]
+    //   • Left/Right Walls (inner dust & 1-2-3):    y ∈ [outerStep, ySideTop] (exact interior Hinner)
+    //   • Front Wall (outer U-fork base & top rim): y ∈ [-outerStep, yFrontTop]
+    //     When lock tabs are active, yFrontTop = Hback - outerStep aligns Part 1's 90° inward fold
+    //     strictly inside the tuck slot window (`gap` below Top Lid, `gap` above Top Dust Flaps).
+    const Hback = Hinner + (hasFrontLockTabs ? 3 : 2) * outerStep;
     const ySideBot = outerStep;
-    const ySideTop = Hback - outerStep;
+    const ySideTop = Hback - (hasFrontLockTabs ? 2 : 1) * outerStep;
     const yFrontBot = -outerStep;
-    const yFrontTop = Hback + t;
+    const yFrontTop = hasFrontLockTabs ? Hback - outerStep : Hback + t;
 
     // Top tuck-lid & asymmetric dust flap proportions matching ECMA A21 reference dieline
     const lidDepth = Math.max(20, Winner - outerStep);
@@ -581,20 +609,22 @@ export const ECMA_A21_SNAP_LOCK_TEMPLATE: PackagingTemplateDefinition = {
     const glueSpanY = Math.max(12, yGlueMax - yGlueMin);
     const glueTaper = clampNum(Math.min(10, glueTabW * 0.42, glueSpanY * 0.12), 2, 12);
 
-    // Customizable 0 / 1 / 2 / 3 Front Rim Positive-Lock Tabs + matching Top-Lid Crease Lock Slots
-    const rawTabCount = rawParams.frontLockTabCount;
-    const tabCount: 0 | 1 | 2 | 3 =
-      rawTabCount === 0 || rawTabCount === 1 || rawTabCount === 2 || rawTabCount === 3
-        ? rawTabCount
-        : 1;
+    // Customizable 0 / 1 / 2 / 3 Double-Creased Front Rim Positive-Lock Tabs + matching Tuck Slots
     const { centersX: worldTabCentersX, tabWidthMm } = computeSymmetricTabCentersX(
       Linner,
       tabCount,
       rawParams.lockTabWidthMm || 22,
     );
-    const frontTabHeightMm = tabCount > 0 ? clampNum(Math.min(7.5, Winner * 0.13), 4.5, 8.5) : 0;
-    const lidSlotWidthMm = tabCount > 0 ? tabWidthMm + Math.max(1.0, gap * 4) : 0;
-    const lidSlotDepthMm = tabCount > 0 ? clampNum(t * 2.0 + gap, 0.9, 2.2) : 0;
+    const lockTopHeightMm = hasFrontLockTabs ? clampNum(Math.min(8.5, Winner * 0.14), 5.5, 9.5) : 0;
+    const lockBaseHeightMm = hasFrontLockTabs
+      ? clampNum(lockTopHeightMm * 0.92, 5.5, Math.min(9.5, Hinner * 0.14))
+      : 0;
+    const slitKerf = Math.min(0.26, Math.max(0.15, gap * 0.6));
+    const lidSlotWidthMm = hasFrontLockTabs ? tabWidthMm + Math.max(1.2, gap * 4) : 0;
+    const lidSlotDepthMm = hasFrontLockTabs ? clampNum(t * 2.0 + gap, 1.0, 2.2) : 0;
+    const tuckSlotDepthMm = hasFrontLockTabs
+      ? clampNum(outerStep + t * 0.8 + gap, 1.25, Math.min(6.0, tuckLen * 0.38))
+      : 0;
 
     // Exact 3D X-alignment mapping: world X = cxWorld <-> Back/Lid x_2D = cxWorld <-> Front x_2D = xRightR + Linner/2 - cxWorld
     const frontTabCenters2D = worldTabCentersX.map((cx) => xRightR + Linner * 0.5 - cx);
@@ -622,14 +652,15 @@ export const ECMA_A21_SNAP_LOCK_TEMPLATE: PackagingTemplateDefinition = {
     const frontFilms: Point2D[][] = [];
     if (rawParams.windowCutout) {
       const margin = Math.max(12, t * 12);
+      const topMargin = hasFrontLockTabs ? Math.max(margin, lockBaseHeightMm + 4) : margin;
       const maxWinW = Math.max(16, Linner - margin * 2);
-      const maxWinH = Math.max(16, Hinner - margin * 2);
+      const maxWinH = Math.max(16, Hinner - margin - topMargin);
       if (maxWinW >= 20 && maxWinH >= 20) {
         const winW = clampNum(rawParams.windowWidthMm, 18, maxWinW);
         const winH = clampNum(rawParams.windowHeightMm, 18, maxWinH);
         const winR = clampNum(rawParams.windowRadiusMm, 0, Math.min(winW, winH) * 0.45);
         const cx = (xRightR + xFrontR) * 0.5;
-        const cy = (ySideBot + ySideTop) * 0.5;
+        const cy = (ySideBot + ySideTop - (topMargin - margin)) * 0.5;
         frontHoles.push(roundedRectPoly(cx - winW * 0.5, cy - winH * 0.5, cx + winW * 0.5, cy + winH * 0.5, winR, 6, true));
         if (rawParams.windowFilm) {
           frontFilms.push(roundedRectPoly(cx - winW * 0.5 - 2, cy - winH * 0.5 - 2, cx + winW * 0.5 + 2, cy + winH * 0.5 + 2, winR, 6, false));
@@ -666,7 +697,82 @@ export const ECMA_A21_SNAP_LOCK_TEMPLATE: PackagingTemplateDefinition = {
       children: [],
     };
 
-    // --- PANEL 1: FRONT WALL + 0..3 RIM LOCK TABS + GLUE TAB + 1-2-3 U-FORK BOTTOM FLAP ---
+    // --- DOUBLE-CREASED FRONT LOCK TABS (Part 2 recessed in Front Wall + Part 1 rounded top) ---
+    // Animation after Top Lid & Tuck Flap finish closing (`0.84`):
+    //  1. Part 2 tilts wide OUTWARD (`0° -> 82°` during `0.84 -> 0.91`).
+    //  2. Part 1 folds INWARD in the opposite direction (`0° -> 90°` during `0.86 -> 0.92`).
+    //  3. Part 2 folds back flat to `0°` (`0.92 -> 1.00`), guiding Part 1 straight into the tuck slot!
+    const frontLockTabNodes: PanelNode2D[] = [];
+    if (hasFrontLockTabs) {
+      const halfW = tabWidthMm * 0.5;
+      const yTabBot = yFrontTop - lockBaseHeightMm;
+      frontTabCenters2D.forEach((cx, idx) => {
+        const xR = Math.min(xFrontCap - 1.5, cx + halfW);
+        const xL = Math.max(xRightR + 1.5, cx - halfW);
+        if (xR - xL < 5) return;
+        const xInnerL = xL + slitKerf;
+        const xInnerR = xR - slitKerf;
+        const tabNum = idx + 1;
+
+        const part1Top: PanelNode2D = {
+          id: `front-lock-tab-${tabNum}`,
+          label: `Front Lock Tab ${tabNum} (Tip)`,
+          shortCode: `LK${tabNum}-1`,
+          faceRole: 'tab',
+          partGroup: 'locks',
+          printable: false,
+          uprightAngleDeg: 0,
+          outline: buildLockTabTopPoly({
+            xMin: xInnerL,
+            xMax: xInnerR,
+            yBot: yFrontTop,
+            yTop: yFrontTop + lockTopHeightMm,
+          }),
+          hinge: {
+            p1: [xInnerL, yFrontTop],
+            p2: [xInnerR, yFrontTop],
+            foldDirection: 'inward',
+            targetAngleDeg: 124,
+            stageStart: 0.855,
+            stageEnd: 0.92,
+            returnStageStart: 0.955,
+            returnStageEnd: 1.0,
+            returnTargetAngleDeg: 90,
+            renderCreaseFillet: true,
+          },
+          children: [],
+        };
+
+        const part2Base: PanelNode2D = {
+          id: `front-lock-base-${tabNum}`,
+          label: `Front Lock Tab ${tabNum} (Hinge)`,
+          shortCode: `LK${tabNum}-2`,
+          faceRole: 'tab',
+          partGroup: 'locks',
+          printable: false,
+          artworkHostPanelId: 'front-wall',
+          uprightAngleDeg: 0,
+          outline: rectPoly(xInnerL, yTabBot, xInnerR, yFrontTop),
+          hinge: {
+            p1: [xInnerL, yTabBot],
+            p2: [xInnerR, yTabBot],
+            foldDirection: 'outward',
+            targetAngleDeg: 82,
+            stageStart: 0.84,
+            stageEnd: 0.91,
+            returnStageStart: 0.92,
+            returnStageEnd: 1.0,
+            returnTargetAngleDeg: 0,
+            renderCreaseFillet: true,
+          },
+          children: [part1Top],
+        };
+
+        frontLockTabNodes.push(part2Base);
+      });
+    }
+
+    // --- PANEL 1: FRONT WALL + 0..3 DOUBLE-CREASED LOCK TABS + GLUE TAB + 1-2-3 U-FORK BOTTOM FLAP ---
     const frontWall: PanelNode2D = {
       id: 'front-wall',
       label: 'Front Panel',
@@ -675,7 +781,7 @@ export const ECMA_A21_SNAP_LOCK_TEMPLATE: PackagingTemplateDefinition = {
       partGroup: 'length',
       printable: true,
       uprightAngleDeg: 0,
-      outline: buildFrontWallWithLockTabs({
+      outline: buildFrontWallWithLockRecesses({
         xRightR,
         xFrontR,
         xFrontCap,
@@ -685,7 +791,7 @@ export const ECMA_A21_SNAP_LOCK_TEMPLATE: PackagingTemplateDefinition = {
         yGlueMax,
         tabCenters2D: frontTabCenters2D,
         tabWidthMm,
-        tabHeightMm: frontTabHeightMm,
+        baseRecessDepthMm: lockBaseHeightMm,
       }),
       holes: frontHoles,
       windowFilms: frontFilms,
@@ -699,6 +805,7 @@ export const ECMA_A21_SNAP_LOCK_TEMPLATE: PackagingTemplateDefinition = {
       },
       children: [
         glueTab,
+        ...frontLockTabNodes,
         {
           id: 'bottom-front-flap',
           label: 'Bottom Snap-Lock Fork Flap',
@@ -796,7 +903,7 @@ export const ECMA_A21_SNAP_LOCK_TEMPLATE: PackagingTemplateDefinition = {
             foldDirection: 'inward',
             targetAngleDeg: 90,
             stageStart: 0.58,
-            stageEnd: 0.72,
+            stageEnd: 0.67,
             renderCreaseFillet: true,
           },
           children: [],
@@ -872,7 +979,7 @@ export const ECMA_A21_SNAP_LOCK_TEMPLATE: PackagingTemplateDefinition = {
             foldDirection: 'inward',
             targetAngleDeg: 90,
             stageStart: 0.58,
-            stageEnd: 0.72,
+            stageEnd: 0.67,
             renderCreaseFillet: true,
           },
           children: [],
@@ -885,6 +992,16 @@ export const ECMA_A21_SNAP_LOCK_TEMPLATE: PackagingTemplateDefinition = {
     const lidXMin = xBackL + slotRelief;
     const lidXMax = xBackR - slotRelief;
     const tuckInset = clampNum(t * 2 + 1.8, 2.0, 4.5);
+
+    // Pre-bend Top Tuck Flap slightly past 90° inward while Top Lid swings down so the tuck
+    // tip stays strictly INSIDE Front Wall at every intermediate angle (zero front-wall clipping!),
+    // then relax smoothly back to exact 90° as Top Lid seats flush at fold = 0.84.
+    const minPreBendCos = -(tuckLen / (2 * Math.max(10, lidDepth))) - 0.14;
+    const tuckPreBendDeg = clampNum(
+      Math.ceil((Math.acos(Math.max(-0.55, minPreBendCos)) * 180) / Math.PI),
+      104,
+      122,
+    );
 
     const topTuckFlap: PanelNode2D = {
       id: 'top-tuck-flap',
@@ -902,15 +1019,18 @@ export const ECMA_A21_SNAP_LOCK_TEMPLATE: PackagingTemplateDefinition = {
         slitInsetMm: tuckInset,
         slotCenters2D: lidSlotCenters2D,
         slotWidthMm: lidSlotWidthMm,
-        slotDepthMm: lidSlotDepthMm * 0.65,
+        slotDepthMm: tuckSlotDepthMm,
       }),
       hinge: {
         p1: [lidXMin + tuckInset, yLidCrease],
         p2: [lidXMax - tuckInset, yLidCrease],
         foldDirection: 'inward',
-        targetAngleDeg: 90,
-        stageStart: 0.84,
-        stageEnd: 1.0,
+        targetAngleDeg: tuckPreBendDeg,
+        stageStart: 0.64,
+        stageEnd: 0.73,
+        returnStageStart: 0.79,
+        returnStageEnd: 0.845,
+        returnTargetAngleDeg: 90,
         renderCreaseFillet: true,
       },
       children: [],
@@ -939,7 +1059,7 @@ export const ECMA_A21_SNAP_LOCK_TEMPLATE: PackagingTemplateDefinition = {
         foldDirection: 'inward',
         targetAngleDeg: 90,
         stageStart: 0.72,
-        stageEnd: 0.9,
+        stageEnd: 0.84,
         renderCreaseFillet: true,
       },
       children: [topTuckFlap],

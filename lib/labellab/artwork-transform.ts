@@ -49,6 +49,45 @@ export const ARTWORK_DIELINES: Readonly<Partial<Record<string, ArtworkDieline>>>
   'pp-1000-2': { width: 272, height: 237, unit: 'mm' },
   'pp-1250': { width: 300, height: 227, unit: 'mm' },
   'pp-2000': { width: 356, height: 242, unit: 'mm' },
+
+  // Paper coffee cups (conical fan dieline guides, 4 oz -> 22 oz)
+  'cup-paper-4oz': { width: 185.7, height: 71.7, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-4oz.svg' },
+  'cup-paper-6oz': { width: 217.3, height: 89.6, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-6oz.svg' },
+  'cup-paper-8oz': { width: 241.6, height: 106, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-8oz.svg' },
+  'cup-paper-9oz': { width: 235.8, height: 107, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-9oz.svg' },
+  'cup-paper-10oz': { width: 252.3, height: 114.1, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-10oz.svg' },
+  'cup-paper-12oz': { width: 271.4, height: 126.5, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-12oz.svg' },
+  'cup-paper-14oz': { width: 272.6, height: 133.2, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-14oz.svg' },
+  'cup-paper-16oz': { width: 274.4, height: 146.1, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-16oz.svg' },
+  'cup-paper-20oz': { width: 276, height: 167, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-20oz.svg' },
+  'cup-paper-22oz': { width: 277.4, height: 172.5, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-22oz.svg' },
+
+  // Paper coffee cups style 2 (ergonomic sloped lid, conical fan dieline guides, 4 oz -> 22 oz)
+  'cup-paper-2-4oz': { width: 186.5, height: 72.6, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-2-4oz.svg' },
+  'cup-paper-2-6oz': { width: 218.1, height: 90.5, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-2-6oz.svg' },
+  'cup-paper-2-8oz': { width: 242.4, height: 106.9, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-2-8oz.svg' },
+  'cup-paper-2-9oz': { width: 236.6, height: 108, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-2-9oz.svg' },
+  'cup-paper-2-10oz': { width: 253.2, height: 115.1, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-2-10oz.svg' },
+  'cup-paper-2-12oz': { width: 272.2, height: 127.5, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-2-12oz.svg' },
+  'cup-paper-2-14oz': { width: 273.4, height: 134.2, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-2-14oz.svg' },
+  'cup-paper-2-16oz': { width: 275.1, height: 147.2, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-2-16oz.svg' },
+  'cup-paper-2-20oz': { width: 276.6, height: 168, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-2-20oz.svg' },
+  'cup-paper-2-22oz': { width: 277.9, height: 173.6, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-2-22oz.svg' },
+
+  // Paper coffee cup style 2 sleeves (heat-insulating cup sleeve conical fan dielines, 4 oz -> 22 oz)
+  'cup-paper-2-4oz:sleeve': { width: 182.2, height: 49.7, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-2-4oz-sleeve.svg' },
+  'cup-paper-2-6oz:sleeve': { width: 211, height: 59.9, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-2-6oz-sleeve.svg' },
+  'cup-paper-2-8oz:sleeve': { width: 231.8, height: 69.7, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-2-8oz-sleeve.svg' },
+  'cup-paper-2-9oz:sleeve': { width: 225.9, height: 69.8, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-2-9oz-sleeve.svg' },
+  'cup-paper-2-10oz:sleeve': { width: 239.2, height: 75.4, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-2-10oz-sleeve.svg' },
+  'cup-paper-2-12oz:sleeve': { width: 256.4, height: 82.4, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-2-12oz-sleeve.svg' },
+  'cup-paper-2-14oz:sleeve': { width: 257.4, height: 85.3, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-2-14oz-sleeve.svg' },
+  'cup-paper-2-16oz:sleeve': { width: 258.8, height: 91.2, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-2-16oz-sleeve.svg' },
+  'cup-paper-2-20oz:sleeve': { width: 259, height: 101.3, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-2-20oz-sleeve.svg' },
+  'cup-paper-2-22oz:sleeve': { width: 262.8, height: 103.4, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-2-22oz-sleeve.svg' },
+
+  // Flexible pouches & coffee stick packs (1:1 mm flat rectangular film roll dieline)
+  'pouch-stick-18g': { width: 70, height: 154, unit: 'mm', guideSrc: '/assets/dielines/pouch-stick-18g.svg' },
 };
 
 /** Dielines recorded for models that are not in the catalog yet. */

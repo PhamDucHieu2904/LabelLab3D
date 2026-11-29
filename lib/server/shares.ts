@@ -212,8 +212,10 @@ function sanitizeOptions(raw: unknown): SharedProjectOptions {
     typeof obj.defaultItemId === "string" && obj.defaultItemId.trim()
       ? obj.defaultItemId.trim().slice(0, 100)
       : undefined;
+  const allowFold = obj.allowFold !== false;
   return {
-    allowFold: obj.allowFold !== false,
+    allowFold,
+    allowFullUnfold: allowFold && obj.allowFullUnfold === true,
     allowDimensions: obj.allowDimensions !== false,
     allowBgSwitch: obj.allowBgSwitch !== false,
     ...(defaultItemId ? { defaultItemId } : {}),

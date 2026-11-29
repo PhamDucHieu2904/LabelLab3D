@@ -18,6 +18,9 @@ const {
   createDefaultPackagingParams,
   solvePackagingTemplate,
   filterPackagingTemplates,
+  getTemplateLidOpenMinFold,
+  templateHasLidFoldZone,
+  clampSharedFoldProgress,
 } = loadSource(path.join(root, 'lib/packaging-cad/templates/registry'));
 
 const {
@@ -33,6 +36,7 @@ const {
 } = loadSource(path.join(root, 'lib/packaging-cad/preferences'));
 
 const {
+  clampPackGrid,
   getBeverageFootprintMm,
   computeAutoFitBoxDimensions,
   computeBottlePackLayout,
@@ -42,6 +46,9 @@ const {
   getRetailBoxFootprintMm,
   snapPackedBoxYawDeg,
   PACK_GRID_PRESETS,
+  PACK_MAX_COLS,
+  PACK_MAX_ROWS,
+  PACK_MAX_TOTAL_ITEMS,
 } = loadSource(path.join(root, 'lib/packaging-cad/pack-layout'));
 
 const {
@@ -105,10 +112,11 @@ const {
   createPackagingTextureComposer,
 } = loadSource(path.join(root, 'lib/packaging-cad/artwork-composer'));
 
-test('multi-domain registry exposes beverage, packaging and future apparel slot cleanly', () => {
-  assert.equal(STUDIO_DOMAINS.length, 3);
+test('multi-domain registry exposes beverage, packaging, cups-pouches and future apparel slot cleanly', () => {
+  assert.equal(STUDIO_DOMAINS.length, 4);
   assert.equal(getStudioDomain('beverage').id, 'beverage');
   assert.equal(getStudioDomain('packaging').id, 'packaging');
+  assert.equal(getStudioDomain('cups-pouches').id, 'cups-pouches');
   assert.equal(getStudioDomain('packaging').capabilities.parametricDimensions, true);
   assert.equal(getStudioDomain('packaging').capabilities.foldingKinematics, true);
   // Unavailable apparel falls back safely to beverage until launched.
@@ -337,7 +345,7 @@ test('two-piece Lid & Base rigid box kinematics hover and seat flush accurately'
 });
 
 test('Pack Your Bottles layout solver computes exact auto-fit dimensions, cell alignment, and sanitizes config', () => {
-  assert.ok(PACK_GRID_PRESETS.length >= 6);
+  assert.equal(PACK_GRID_PRESETS.length, 4);
   const can330 = getBeverageFootprintMm('can-mango', 330);
   assert.ok(can330.diameterXMm > 60 && can330.heightMm > 110);
 
@@ -420,10 +428,20 @@ test('Pack Your Bottles layout solver computes exact auto-fit dimensions, cell a
     'can-mango',
   );
   assert.equal(sanitizedPack.modelId, 'can-mango');
-  assert.equal(sanitizedPack.cols, 6);
+  assert.equal(sanitizedPack.cols, PACK_MAX_COLS);
   assert.equal(sanitizedPack.rows, 1);
   assert.equal(sanitizedPack.spacingMm, 16);
   assert.equal(sanitizedPack.facingYawDeg, 180);
+
+  // Total item cap (120) scales down the secondary axis cleanly when both axes are extreme
+  const cappedBoth = parseBottlePackConfig(
+    { enabled: true, modelId: 'can-mango', cols: 99, rows: 99 },
+    validModels,
+    'can-mango',
+  );
+  assert.equal(cappedBoth.cols, PACK_MAX_COLS);
+  assert.equal(cappedBoth.rows, Math.floor(PACK_MAX_TOTAL_ITEMS / PACK_MAX_COLS));
+  assert.ok(cappedBoth.cols * cappedBoth.rows <= PACK_MAX_TOTAL_ITEMS);
 
   // Full unconstrained 360° random rotation when organicJitter is enabled
   const jitterA = computeBottlePackLayout(fittedTraySolved, can330, {
@@ -1736,15 +1754,24 @@ test('ECMA A21 Tuck-Top Snap-Lock Carton (1-2-3 Bottom) nests zero-collision bot
   const solved2 = solvePackagingTemplate({ ...params, frontLockTabCount: 2 });
   const solved3 = solvePackagingTemplate({ ...params, frontLockTabCount: 3 });
 
-  assert.equal(solved1.flatPanels.length, 13, 'ECMA A21 has 4 walls + glue tab + 4 1-2-3 bottom flaps + 2 dust flaps + top lid + tuck flap');
+  assert.equal(solved0.flatPanels.length, 13, 'ECMA A21 with 0 lock tabs has 13 base panels');
+  assert.equal(solved1.flatPanels.length, 15, 'ECMA A21 with 1 lock tab adds Part 2 + Part 1 panels');
+  assert.equal(solved2.flatPanels.length, 17, 'ECMA A21 with 2 lock tabs adds 4 hinged tab panels');
+  assert.equal(solved3.flatPanels.length, 19, 'ECMA A21 with 3 lock tabs adds 6 hinged tab panels');
 
-  // Verify 0 / 1 / 2 / 3 front rim lock tabs progressively add rounded tabs to Front Wall & matching slots to Top Lid!
+  // Verify 0 / 1 / 2 / 3 double-creased front lock tabs carve downward recesses into Front Wall,
+  // add 2 creases per tab (Part 2 outward + Part 1 inward), and carve matching slots on Top Lid!
   const frontOutlineLen = (s) => s.flatPanels.find((p) => p.id === 'front-wall').outline.length;
   const lidOutlineLen = (s) => s.flatPanels.find((p) => p.id === 'top-lid').outline.length;
+  const lockCreaseCount = (s) => s.creaseSegments.filter((c) => c.panelId.startsWith('front-lock-')).length;
   assert.equal(lidOutlineLen(solved0), 4, '0 lock tabs keeps Top Lid crease clean straight rectangle');
-  assert.ok(frontOutlineLen(solved1) > frontOutlineLen(solved0), '1 lock tab adds tab vertices to Front Wall');
-  assert.ok(frontOutlineLen(solved2) > frontOutlineLen(solved1), '2 lock tabs adds 2nd tab to Front Wall');
-  assert.ok(frontOutlineLen(solved3) > frontOutlineLen(solved2), '3 lock tabs adds 3rd tab to Front Wall');
+  assert.equal(lockCreaseCount(solved0), 0);
+  assert.equal(lockCreaseCount(solved1), 2, '1 lock tab adds 2 horizontal creases (Part 2 + Part 1)');
+  assert.equal(lockCreaseCount(solved2), 4, '2 lock tabs add 4 horizontal creases');
+  assert.equal(lockCreaseCount(solved3), 6, '3 lock tabs add 6 horizontal creases');
+  assert.ok(frontOutlineLen(solved1) > frontOutlineLen(solved0), '1 lock tab carves downward recess in Front Wall');
+  assert.ok(frontOutlineLen(solved2) > frontOutlineLen(solved1), '2 lock tabs carve 2nd recess in Front Wall');
+  assert.ok(frontOutlineLen(solved3) > frontOutlineLen(solved2), '3 lock tabs carve 3rd recess in Front Wall');
   assert.equal(lidOutlineLen(solved1), 8, '1 lock tab carves 1 matching slot along Top Lid crease');
   assert.equal(lidOutlineLen(solved2), 12, '2 lock tabs carve 2 matching slots along Top Lid crease');
   assert.equal(lidOutlineLen(solved3), 16, '3 lock tabs carve 3 matching slots along Top Lid crease');
@@ -1798,22 +1825,100 @@ test('ECMA A21 Tuck-Top Snap-Lock Carton (1-2-3 Bottom) nests zero-collision bot
   assert.ok(Math.abs(cavityH - solved0.innerMm.height) < 0.05, `interior cavity height exact (${cavityH.toFixed(3)}mm)`);
   assert.ok(glueBox0.min.x > leftBox0.max.x && glueBox0.max.x * 1000 <= -solved0.innerMm.length * 0.5 + 0.05, 'glue tab clear of cavity');
 
-  // With 3 front rim lock tabs: tabs rise cleanly above the closed Top Lid surface!
+  // With 3 double-creased front rim lock tabs: verify complete 2-phase animation into the tuck slot!
   const rig3 = buildPackagingRig(solved3, materials);
-  rig3.setFoldProgress(1);
-  const frontBox3 = worldBox(rig3, 'front-wall');
-  const lidBox3 = worldBox(rig3, 'top-lid');
+
+  // Beat A (fold = 0.84): Top Lid & Top Tuck Flap are already closed; Part 2 & Part 1 are still flat at 0°!
+  rig3.setFoldProgress(0.84);
+  const frontAt84 = worldBox(rig3, 'front-wall');
+  const lidAt84 = worldBox(rig3, 'top-lid');
+  const part2At84 = worldBox(rig3, 'front-lock-base-1');
+  const part1At84 = worldBox(rig3, 'front-lock-tab-1');
   assert.ok(
-    (frontBox3.max.y - lidBox3.max.y) * 1000 >= 4.0,
-    `3 front rim lock tabs protrude cleanly above closed top lid (+${((frontBox3.max.y - lidBox3.max.y) * 1000).toFixed(2)}mm)`,
+    Math.abs(part2At84.max.z - frontAt84.max.z) * 1000 < 0.05,
+    'Part 2 remains flush with Front Wall while Top Lid closes (fold=0.84)',
+  );
+  assert.ok(
+    part1At84.max.y > lidAt84.max.y + 0.004,
+    'Part 1 stands upright above Top Lid before lock tab animation starts (fold=0.84)',
   );
 
-  // Hero showcase (fold = 0.84): bottom 1-2-3 locked flat while top lid is open ajar!
-  rig3.setFoldProgress(0.84);
+  // Beat B (fold = 0.915): Part 2 tilts WIDE OUTWARD (~82°) while Part 1 folds INWARD (90°) in opposite direction!
+  rig3.setFoldProgress(0.915);
+  const part2Outward = worldBox(rig3, 'front-lock-base-1');
+  const part1Folded = worldBox(rig3, 'front-lock-tab-1');
+  assert.ok(
+    (part2Outward.max.z - frontAt84.max.z) * 1000 >= 5.0,
+    `Part 2 tilts wide outward past Front Wall (+${((part2Outward.max.z - frontAt84.max.z) * 1000).toFixed(2)}mm)`,
+  );
+  assert.ok(
+    part1Folded.max.z > frontAt84.max.z + 0.004,
+    'Part 1 rides outward on Part 2 while folding 90° in opposite direction',
+  );
+
+  // Beat C (fold = 1.00): Part 2 folds back FLUSH to 0° and Part 1 slides cleanly INTO the tuck slot under Top Lid!
+  rig3.setFoldProgress(1);
+  const size3 = rig3.measureBounds().getSize(new THREE.Vector3());
+  assert.ok(Math.abs(size3.x * 1000 - solved3.outerMm.length) < 0.05, '3-tab closed length exact');
+  assert.ok(Math.abs(size3.z * 1000 - solved3.outerMm.width) < 0.05, '3-tab closed width exact');
+  assert.ok(Math.abs(size3.y * 1000 - solved3.outerMm.height) < 0.05, '3-tab closed height exact (no protruding tabs)');
+
+  const frontBox3 = worldBox(rig3, 'front-wall');
+  const lidBox3 = worldBox(rig3, 'top-lid');
+  const tuckBox3 = worldBox(rig3, 'top-tuck-flap');
+  const dustLeftBox3 = worldBox(rig3, 'top-left-flap');
+  const part2Closed = worldBox(rig3, 'front-lock-base-1');
+  const part1Closed = worldBox(rig3, 'front-lock-tab-1');
+  const botLeftBox3 = worldBox(rig3, 'bottom-left-flap');
+  const cavityH3 = (dustLeftBox3.min.y - botLeftBox3.max.y) * 1000;
+  assert.ok(Math.abs(cavityH3 - solved3.innerMm.height) < 0.05, `3-tab interior cavity height exact (${cavityH3.toFixed(3)}mm)`);
+  assert.ok(
+    Math.abs(part2Closed.max.z - frontBox3.max.z) * 1000 < 0.05 &&
+      Math.abs(part2Closed.min.z - frontBox3.min.z) * 1000 < 0.05,
+    'Part 2 folds back 100% flush with Front Wall at fold=1.0',
+  );
+  assert.ok(part1Closed.max.y < lidBox3.min.y, 'Part 1 tucks strictly beneath Top Lid with zero collision');
+  assert.ok(part1Closed.min.y > dustLeftBox3.max.y, 'Part 1 sits strictly above top dust flaps with zero collision');
+  assert.ok(part1Closed.min.z < tuckBox3.min.z, 'Part 1 passes cleanly through the tuck slot into the box interior');
+
+  // Verify Top Tuck Flap stays strictly INSIDE Front Wall across every intermediate frame (zero front-wall clipping!)
+  for (let step = 64; step <= 85; step++) {
+    const f = step / 100;
+    rig3.setFoldProgress(f);
+    const fw = worldBox(rig3, 'front-wall');
+    const tuck = worldBox(rig3, 'top-tuck-flap');
+    assert.ok(
+      tuck.max.z < fw.min.z,
+      `Top Tuck Flap clears Front Wall cleanly at fold=${f.toFixed(2)} (${((tuck.max.z - fw.min.z) * 1000).toFixed(2)}mm)`,
+    );
+  }
+
+  // Verify Part 1 slides strictly UNDER Top Lid during Part 2's return sweep (0.92 -> 1.00) with zero lid clipping!
+  for (let step = 92; step <= 100; step++) {
+    const f = step / 100;
+    rig3.setFoldProgress(f);
+    const lid = worldBox(rig3, 'top-lid');
+    const p1 = worldBox(rig3, 'front-lock-tab-1');
+    assert.ok(
+      p1.max.y < lid.min.y,
+      `Part 1 clears Top Lid underside cleanly during return sweep at fold=${f.toFixed(2)}`,
+    );
+  }
+
+  // Verify Top Tuck Flap finishes folding BEFORE Top Lid closes (natural tuck-in order)
+  const tuckJoint = rig3.joints.find((j) => j.panelId === 'top-tuck-flap');
+  const lidJoint = rig3.joints.find((j) => j.panelId === 'top-lid');
+  assert.ok(
+    tuckJoint.stageStart < lidJoint.stageStart && tuckJoint.stageEnd < lidJoint.stageEnd,
+    'Top Tuck Flap folds 90° inward before Top Lid closes down',
+  );
+
+  // Hero showcase (fold = 0.78): bottom 1-2-3 locked flat, tuck flap curled 90°, top lid open ajar!
+  rig3.setFoldProgress(0.78);
   const openBotFork = worldBox(rig3, 'bottom-front-flap');
   const openLid = worldBox(rig3, 'top-lid');
-  assert.ok(Math.abs(openBotFork.min.y - botForkBox.min.y) * 1000 < 0.05, '1-2-3 bottom stays locked at heroFold=0.84');
-  assert.ok(openLid.max.y > lidBox3.max.y + 0.015, 'top lid opens cleanly ajar at heroFold=0.84');
+  assert.ok(Math.abs(openBotFork.min.y - botForkBox.min.y) * 1000 < 0.05, '1-2-3 bottom stays locked at heroFold=0.78');
+  assert.ok(openLid.max.y > lidBox3.max.y + 0.015, 'top lid opens cleanly ajar at heroFold=0.78');
 
   // Packable inside FEFCO 0421 Display Tray as a Tier-2 retail box!
   const a21Fp = getRetailBoxFootprintMm(solved1.params);
@@ -1823,4 +1928,270 @@ test('ECMA A21 Tuck-Top Snap-Lock Carton (1-2-3 Bottom) nests zero-collision bot
   rig3.dispose();
   rig0.dispose();
   materials.dispose();
+});
+
+test('all packaging templates define accurate lidOpenMinFold thresholds and shared fold clamping', () => {
+  const expectedThresholds = {
+    'fefco-0201-rsc': 0.64,
+    'fefco-0201e-beer-case': 0.5,
+    'fefco-0427-mailer': 0.62,
+    'ecma-a10-seal-end': 0.62,
+    'ecma-a21-snap-lock': 0.58,
+    'rigid-lid-base': 0.72,
+    'fefco-0421-tray': 1.0,
+  };
+
+  for (const tpl of PACKAGING_TEMPLATES) {
+    assert.equal(
+      getTemplateLidOpenMinFold(tpl.id),
+      expectedThresholds[tpl.id],
+      `${tpl.id} lidOpenMinFold matches body-assembly completion threshold`,
+    );
+    const hasLid = tpl.id !== 'fefco-0421-tray';
+    assert.equal(templateHasLidFoldZone(tpl.id), hasLid, `${tpl.id} lid fold zone flag`);
+
+    // Verify rig body & bottom joints are 100% assembled at lidOpenMinFold for every lidded template
+    if (hasLid) {
+      const solved = solvePackagingTemplate(createDefaultPackagingParams(tpl.id));
+      const materials = createPackagingMaterialSet(solved.params, solved.material);
+      const rig = buildPackagingRig(solved, materials);
+      const threshold = getTemplateLidOpenMinFold(tpl.id);
+      for (const joint of rig.joints) {
+        const isLidOrSideEndFlap =
+          joint.partGroup === 'lid' ||
+          joint.panelId.includes('lid-') ||
+          joint.panelId.startsWith('front-lock-') ||
+          (tpl.id === 'fefco-0201e-beer-case' && joint.panelId.includes('-dust'));
+        if (!isLidOrSideEndFlap) {
+          assert.ok(
+            joint.stageEnd <= threshold + 1e-6,
+            `${tpl.id} body joint ${joint.panelId} finishes by lidOpenMinFold (${joint.stageEnd} <= ${threshold})`,
+          );
+        }
+      }
+      for (const track of rig.assemblyTracks) {
+        assert.ok(
+          track.motion.stageEnd <= threshold + 1e-6,
+          `${tpl.id} assembly track ${track.panelId} completes alignment by lidOpenMinFold`,
+        );
+      }
+      rig.dispose();
+      materials.dispose();
+    }
+  }
+
+  // Clamping behavior for shared viewer:
+  // 1. Default (allowFold=true, allowFullUnfold=false): restricts RSC to [0.64, 1.0]
+  assert.equal(
+    clampSharedFoldProgress('fefco-0201-rsc', 0.2, { allowFold: true, allowFullUnfold: false }),
+    0.64,
+  );
+  assert.equal(
+    clampSharedFoldProgress('fefco-0201-rsc', 0.85, { allowFold: true, allowFullUnfold: false }),
+    0.85,
+  );
+  // 2. Open-top tray with allowFullUnfold=false stays assembled at 1.0
+  assert.equal(
+    clampSharedFoldProgress('fefco-0421-tray', 0.3, { allowFold: true, allowFullUnfold: false }),
+    1.0,
+  );
+  // 3. Full unfold enabled allows dragging all the way to 0.0
+  assert.equal(
+    clampSharedFoldProgress('fefco-0201-rsc', 0.15, { allowFold: true, allowFullUnfold: true }),
+    0.15,
+  );
+  // 4. Fold disabled preserves exact saved state
+  assert.equal(
+    clampSharedFoldProgress('fefco-0201-rsc', 0.25, { allowFold: false, allowFullUnfold: false }),
+    0.25,
+  );
+});
+
+test('Packaging catalog includes paper cups & coffee stick packs with accurate footprints and non-circular layout', () => {
+  const fs = require('node:fs');
+
+  // 1. Coffee stick pack (pouch-stick-18g) exact GLB footprint (34.9 × 13.7 × 154 mm)
+  const stickFp = getBeverageFootprintMm('pouch-stick-18g', 18);
+  assert.ok(Math.abs(stickFp.diameterXMm - 34.9) < 0.2, `stick width ~34.9 mm, got ${stickFp.diameterXMm}`);
+  assert.ok(Math.abs(stickFp.diameterZMm - 13.7) < 0.2, `stick thickness ~13.7 mm, got ${stickFp.diameterZMm}`);
+  assert.ok(Math.abs(stickFp.heightMm - 154.0) < 0.2, `stick height ~154 mm, got ${stickFp.heightMm}`);
+
+  // 2. Paper cup footprints (classic & sleeved ergo families)
+  const cup12 = getBeverageFootprintMm('cup-paper-12oz', 360);
+  const cup2_16 = getBeverageFootprintMm('cup-paper-2-16oz', 480);
+  assert.ok(cup12.diameterXMm >= 90 && cup12.diameterXMm <= 102 && cup12.heightMm >= 115 && cup12.heightMm <= 135);
+  assert.ok(cup2_16.heightMm > cup12.heightMm, '16 oz cup is taller than 12 oz cup');
+
+  // 3. Standing coffee stick packs inside ECMA A21 Snap-Lock Carton (4×4 = 16 sticks)
+  const fit0 = computeAutoFitBoxDimensions({
+    templateId: 'ecma-a21-snap-lock',
+    itemMm: stickFp,
+    config: { cols: 4, rows: 4, spacingMm: 2, wallPaddingMm: 2, facingYawDeg: 0 },
+    thicknessMm: 0.45,
+  });
+  const fit90 = computeAutoFitBoxDimensions({
+    templateId: 'ecma-a21-snap-lock',
+    itemMm: stickFp,
+    config: { cols: 4, rows: 4, spacingMm: 2, wallPaddingMm: 2, facingYawDeg: 90 },
+    thicknessMm: 0.45,
+  });
+  assert.ok(fit0.lengthMm > fit0.widthMm + 50, `at 0° 4×4 stick box is wider in L (${fit0.lengthMm}) than W (${fit0.widthMm})`);
+  assert.ok(fit90.widthMm > fit90.lengthMm + 50, `at 90° 4×4 stick box swaps to deeper W (${fit90.widthMm}) than L (${fit90.lengthMm})`);
+
+  const solvedStickBox = solvePackagingTemplate({
+    ...createDefaultPackagingParams('ecma-a21-snap-lock'),
+    dimensionMode: 'inner',
+    lengthMm: fit0.lengthMm,
+    widthMm: fit0.widthMm,
+    heightMm: fit0.heightMm,
+  });
+  const stickLayout = computeBottlePackLayout(solvedStickBox, stickFp, {
+    ...createDefaultBottlePackConfig('pouch-stick-18g'),
+    enabled: true,
+    cols: 4,
+    rows: 4,
+    spacingMm: 2,
+    wallPaddingMm: 2,
+    organicJitter: true,
+    jitterSeed: 3,
+  });
+  assert.equal(stickLayout.itemCount, 16);
+  assert.equal(stickLayout.fitsAll, true);
+  assert.equal(stickLayout.horizontal, false);
+  for (const slot of stickLayout.slots) {
+    const deg = ((slot.yawRad * 180) / Math.PI) % 180;
+    const distToFlat = Math.min(Math.abs(deg), Math.abs(Math.abs(deg) - 180));
+    assert.ok(distToFlat <= 2.1, `standing flat stick pack jitter stays within 0°/180° ±2°, got ${distToFlat.toFixed(2)}°`);
+  }
+
+  // 4. Lying coffee stick packs in FEFCO 0427 Mailer snap flat to broad face (0° / 180°)
+  const mailerFit = computeAutoFitBoxDimensions({
+    templateId: 'fefco-0427-mailer',
+    itemMm: stickFp,
+    config: { cols: 3, rows: 1, spacingMm: 2, wallPaddingMm: 4 },
+    thicknessMm: 1.5,
+  });
+  const solvedMailer = solvePackagingTemplate({
+    ...createDefaultPackagingParams('fefco-0427-mailer'),
+    dimensionMode: 'inner',
+    lengthMm: mailerFit.lengthMm,
+    widthMm: mailerFit.widthMm,
+    heightMm: mailerFit.heightMm,
+  });
+  const mailerLayout = computeBottlePackLayout(solvedMailer, stickFp, {
+    ...createDefaultBottlePackConfig('pouch-stick-18g'),
+    enabled: true,
+    cols: 3,
+    rows: 1,
+    spacingMm: 2,
+    wallPaddingMm: 4,
+    facingYawDeg: 45,
+    organicJitter: true,
+  });
+  assert.equal(mailerLayout.horizontal, true);
+  assert.equal(mailerLayout.fitsAll, true);
+  for (const slot of mailerLayout.slots) {
+    const deg = Math.abs((slot.yawRad * 180) / Math.PI) % 180;
+    assert.ok(deg < 1e-4 || Math.abs(deg - 180) < 1e-4, `horizontal stick pack rests flat on broad face, got ${deg.toFixed(2)}°`);
+  }
+
+  // 5. Optical profile classifies both cup and pouch as opaque
+  assert.equal(resolveBottleOpticalProfile({ id: 'cup-paper-12oz', category: 'cup' }), 'opaque');
+  assert.equal(resolveBottleOpticalProfile({ id: 'pouch-stick-18g', category: 'pouch' }), 'opaque');
+
+  // 6. PackagingInspector catalog dropdown exposes all 6 LAB_MODELS categories (no silent fallback)
+  const inspectorSrc = fs.readFileSync(
+    path.join(root, 'components/labellab/packaging/PackagingInspector.tsx'),
+    'utf8',
+  );
+  for (const cat of ['can', 'glass', 'pet', 'pp', 'cup', 'pouch']) {
+    assert.ok(
+      inspectorSrc.includes(`category: "${cat}"`),
+      `PackagingInspector packModelGroups must include category "${cat}"`,
+    );
+  }
+});
+
+test('Expanded pack grid supports 30-can trays, 2x10/3x10 coffee stick boxes, and enforces 24x24 / 120-item safety cap', () => {
+  // Quick presets stay compact (1 single row of the 4 most common packs: 6, 8, 12, 24)
+  assert.deepEqual(
+    PACK_GRID_PRESETS.map((p) => `${p.cols}x${p.rows}`),
+    ['3x2', '4x2', '4x3', '6x4'],
+  );
+
+  // clampPackGrid respects per-axis limits and priority axis under the 120-item cap
+  assert.deepEqual(clampPackGrid(6, 5), { cols: 6, rows: 5 });
+  assert.deepEqual(clampPackGrid(2, 10), { cols: 2, rows: 10 });
+  assert.deepEqual(clampPackGrid(3, 10), { cols: 3, rows: 10 });
+  assert.deepEqual(clampPackGrid(10, 20, 'cols'), { cols: 10, rows: 12 });
+  assert.deepEqual(clampPackGrid(10, 20, 'rows'), { cols: 6, rows: 20 });
+  assert.deepEqual(clampPackGrid(30, 1, 'cols'), { cols: PACK_MAX_COLS, rows: 1 });
+  assert.deepEqual(clampPackGrid(1, 30, 'rows'), { cols: 1, rows: PACK_MAX_ROWS });
+
+  // 30-can tray (6×5) auto-fits cleanly in FEFCO 0421 Display Tray
+  const can330 = getBeverageFootprintMm('can-330', 330);
+  const tray30Fit = computeAutoFitBoxDimensions({
+    templateId: 'fefco-0421-tray',
+    itemMm: can330,
+    config: { cols: 6, rows: 5, spacingMm: 2, wallPaddingMm: 2 },
+    thicknessMm: 1.5,
+  });
+  assert.equal(tray30Fit.clamped, false, '30-can 6×5 tray fits well within FEFCO 0421 maxDimensions');
+  const solvedTray30 = solvePackagingTemplate({
+    ...createDefaultPackagingParams('fefco-0421-tray'),
+    dimensionMode: 'inner',
+    lengthMm: tray30Fit.lengthMm,
+    widthMm: tray30Fit.widthMm,
+    heightMm: tray30Fit.heightMm,
+  });
+  const layoutTray30 = computeBottlePackLayout(solvedTray30, can330, {
+    ...createDefaultBottlePackConfig('can-330'),
+    enabled: true,
+    cols: 6,
+    rows: 5,
+    spacingMm: 2,
+    wallPaddingMm: 2,
+  });
+  assert.equal(layoutTray30.itemCount, 30);
+  assert.equal(layoutTray30.fitsAll, true);
+
+  // 30-stick coffee box (3×10) fits cleanly inside ECMA A21 Snap-Lock Carton
+  const stickFp = getBeverageFootprintMm('pouch-stick-18g', 18);
+  const stick30Fit = computeAutoFitBoxDimensions({
+    templateId: 'ecma-a21-snap-lock',
+    itemMm: stickFp,
+    config: { cols: 3, rows: 10, spacingMm: 2, wallPaddingMm: 2 },
+    thicknessMm: 0.45,
+  });
+  assert.equal(stick30Fit.clamped, false, '3×10 coffee stick box fits cleanly inside ECMA A21');
+  const solvedStick30 = solvePackagingTemplate({
+    ...createDefaultPackagingParams('ecma-a21-snap-lock'),
+    dimensionMode: 'inner',
+    lengthMm: stick30Fit.lengthMm,
+    widthMm: stick30Fit.widthMm,
+    heightMm: stick30Fit.heightMm,
+  });
+  const layoutStick30 = computeBottlePackLayout(solvedStick30, stickFp, {
+    ...createDefaultBottlePackConfig('pouch-stick-18g'),
+    enabled: true,
+    cols: 3,
+    rows: 10,
+    spacingMm: 2,
+    wallPaddingMm: 2,
+  });
+  assert.equal(layoutStick30.itemCount, 30);
+  assert.equal(layoutStick30.fitsAll, true);
+
+  // Honeycomb dividers build valid geometry for 30-cell (6×5) RSC carton
+  const div30 = buildHoneycombPartitionGeometry({
+    innerL: 430,
+    innerW: 360,
+    innerH: 130,
+    cols: 6,
+    rows: 5,
+    dividerThicknessMm: 3,
+    itemHeightMm: 115,
+  });
+  assert.ok(div30 && div30.getAttribute('position').count > 0, '6×5 honeycomb dividers build valid geometry');
+  div30.dispose();
 });

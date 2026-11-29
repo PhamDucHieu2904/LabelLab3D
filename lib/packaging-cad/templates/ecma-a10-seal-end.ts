@@ -128,6 +128,7 @@ export const ECMA_A10_SEAL_END_TEMPLATE: PackagingTemplateDefinition = {
   maxDimensions: { length: 500, width: 450, height: 500 },
   heroFold: 0.9,
   openPreviewFold: 0.66,
+  lidOpenMinFold: 0.62,
   features: {
     lockTabs: false,
     dustFlapTaper: false,

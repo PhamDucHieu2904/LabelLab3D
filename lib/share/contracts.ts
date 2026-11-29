@@ -21,6 +21,8 @@ export type ShareExpiryPreset = '1d' | '7d' | '14d' | '30d';
 
 export interface SharedProjectOptions {
   allowFold: boolean;
+  /** When false (default), viewers can only slide in the cyan lid open/close zone without unfolding the box flat. */
+  allowFullUnfold: boolean;
   allowDimensions: boolean;
   allowBgSwitch: boolean;
   defaultItemId?: string;
@@ -28,6 +30,7 @@ export interface SharedProjectOptions {
 
 export const DEFAULT_SHARED_PROJECT_OPTIONS: SharedProjectOptions = Object.freeze({
   allowFold: true,
+  allowFullUnfold: false,
   allowDimensions: true,
   allowBgSwitch: true,
 });

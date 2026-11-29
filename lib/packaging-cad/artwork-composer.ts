@@ -453,12 +453,18 @@ export function createPackagingTextureComposer(): PackagingTextureComposer {
 
         ctx.save();
         ctx.beginPath();
-        panel.outline.forEach((pt, idx) => {
-          const [x, y] = map2DToCanvas(pt, solved, width, height, side);
-          if (idx === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        });
-        ctx.closePath();
+        const tracePanelClip = (outline: readonly Point2D[]) => {
+          outline.forEach((pt, idx) => {
+            const [x, y] = map2DToCanvas(pt, solved, width, height, side);
+            if (idx === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          ctx.closePath();
+        };
+        tracePanelClip(panel.outline);
+        for (const sub of solved.flatPanels) {
+          if (sub.artworkHostPanelId === panel.id) tracePanelClip(sub.outline);
+        }
         ctx.clip();
 
         if (overlay.fillColor) {
@@ -675,12 +681,18 @@ export function createPackagingTextureComposer(): PackagingTextureComposer {
 
           ctx.save();
           ctx.beginPath();
-          panel.outline.forEach((pt, idx) => {
-            const [x, y] = map2DToCanvas(pt, solved, width, height, 'outside');
-            if (idx === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-          });
-          ctx.closePath();
+          const traceMaskClip = (outline: readonly Point2D[]) => {
+            outline.forEach((pt, idx) => {
+              const [x, y] = map2DToCanvas(pt, solved, width, height, 'outside');
+              if (idx === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            });
+            ctx.closePath();
+          };
+          traceMaskClip(panel.outline);
+          for (const sub of solved.flatPanels) {
+            if (sub.artworkHostPanelId === panel.id) traceMaskClip(sub.outline);
+          }
           ctx.clip();
 
           const boundsCenter: Point2D = [

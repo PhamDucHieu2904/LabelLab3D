@@ -57,6 +57,7 @@ interface Props {
   onQualityChange?: (report: QualityRuntimeReport) => void;
   settings: ScenePreferences;
   artwork?: string;
+  sleeveArtwork?: string;
   artworkEditing?: boolean;
   deferSelection?: boolean;
   onStatus: (status: MockupStatus) => void;
@@ -80,7 +81,7 @@ function applyMotion(
 }
 
 const SceneCanvas = forwardRef<SceneCanvasHandle, Props>(function SceneCanvas(
-  { model, proceduralSubject = null, subjectName, qualityPreference, onQualityChange, settings, artwork, artworkEditing = false, deferSelection = false, onStatus, renderCanvasRef, interaction = "studio", displayScale = 1, paintBackground, onHoverTarget, onPickTarget },
+  { model, proceduralSubject = null, subjectName, qualityPreference, onQualityChange, settings, artwork, sleeveArtwork, artworkEditing = false, deferSelection = false, onStatus, renderCanvasRef, interaction = "studio", displayScale = 1, paintBackground, onHoverTarget, onPickTarget },
   ref,
 ) {
   const outerRef = useRef<HTMLDivElement>(null);
@@ -88,13 +89,13 @@ const SceneCanvas = forwardRef<SceneCanvasHandle, Props>(function SceneCanvas(
   const runtimeRef = useRef<MockupRuntime | null>(null);
   const panKeysRef = useRef<Set<"w" | "a" | "s" | "d">>(new Set());
   const orbitKeysRef = useRef<Set<"left" | "right">>(new Set());
-  const propsRef = useRef({ model, settings, artwork, artworkEditing, onStatus, onQualityChange, qualityPreference, paintBackground, onHoverTarget, onPickTarget });
+  const propsRef = useRef({ model, settings, artwork, sleeveArtwork, artworkEditing, onStatus, onQualityChange, qualityPreference, paintBackground, onHoverTarget, onPickTarget });
   const [readyVersion, setReadyVersion] = useState(0);
   const [status, setStatus] = useState("loading-model");
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   useEffect(() => {
-    propsRef.current = { model, settings, artwork, artworkEditing, onStatus, onQualityChange, qualityPreference, paintBackground, onHoverTarget, onPickTarget };
+    propsRef.current = { model, settings, artwork, sleeveArtwork, artworkEditing, onStatus, onQualityChange, qualityPreference, paintBackground, onHoverTarget, onPickTarget };
   });
 
   useImperativeHandle(
@@ -225,18 +226,22 @@ const SceneCanvas = forwardRef<SceneCanvasHandle, Props>(function SceneCanvas(
       runtime.setProceduralSubject(proceduralSubject);
       return;
     }
-    const appearance = artwork
+    const hasCustomMaps = Boolean(artwork || (sleeveArtwork && model.asset.materialSlots?.sleeve?.length));
+    const appearance = hasCustomMaps
       ? {
           ...model.appearance,
-          id: `${model.id}:artwork:${artwork}`,
+          id: `${model.id}:artwork:${artwork ?? ""}:sleeve:${sleeveArtwork ?? ""}`,
           slots: {
             ...model.appearance.slots,
-            label: { ...model.appearance.slots?.label, baseColorMap: artwork },
+            ...(artwork ? { label: { ...model.appearance.slots?.label, baseColorMap: artwork } } : {}),
+            ...(sleeveArtwork && model.asset.materialSlots?.sleeve?.length
+              ? { sleeve: { ...model.appearance.slots?.sleeve, baseColorMap: sleeveArtwork } }
+              : {}),
           },
         }
       : model.appearance;
     runtime.select(model.asset, appearance, model.frontYaw);
-  }, [model, proceduralSubject, artwork, deferSelection, readyVersion]);
+  }, [model, proceduralSubject, artwork, sleeveArtwork, deferSelection, readyVersion]);
 
   useEffect(() => {
     const runtime = runtimeRef.current;

@@ -1,4 +1,5 @@
 import { BATCH_MATERIAL_DEFAULTS } from './bottle-batch';
+import { PAPER_CUP_MATERIAL_DEFAULTS, PAPER_CUP_MODEL_IDS } from './paper-cups';
 import {
   DEFAULT_ENVIRONMENT_PRESET_ID,
   DEFAULT_SPOT_LIGHT,
@@ -21,6 +22,12 @@ export interface ScenePreferences {
   bodyColor: string;
   capMetalness: number;
   capRoughness: number;
+  cupLidVisible: boolean;
+  cupLidHoleSize: number;
+  sleeveVisible: boolean;
+  sleeveColor: string;
+  sleeveMetalness: number;
+  sleeveRoughness: number;
   bodyMetalness: number;
   bodyRoughness: number;
   liquidType: string;
@@ -58,6 +65,12 @@ export const DEFAULT_PREFERENCES: Readonly<ScenePreferences> = Object.freeze({
   bodyColor: "#ffffff",
   capMetalness: 1,
   capRoughness: 0.388,
+  cupLidVisible: true,
+  cupLidHoleSize: 1,
+  sleeveVisible: true,
+  sleeveColor: "#c89f72",
+  sleeveMetalness: 0,
+  sleeveRoughness: 0.8,
   bodyMetalness: 0,
   bodyRoughness: 0.042,
   liquidType: "basil-seed",
@@ -144,7 +157,7 @@ export const LIQUID_OPTICAL_DEFAULTS: Readonly<Record<LiquidTypeId, Readonly<Liq
 
 /** Material-only snapshots retain each model's edits without copying scene/export choices. */
 export const MATERIAL_PREFERENCE_KEYS = [
-  "liquidColor", "capColor", "bodyColor", "capMetalness", "capRoughness", "bodyMetalness", "bodyRoughness",
+  "liquidColor", "capColor", "bodyColor", "capMetalness", "capRoughness", "cupLidVisible", "cupLidHoleSize", "sleeveVisible", "sleeveColor", "sleeveMetalness", "sleeveRoughness", "bodyMetalness", "bodyRoughness",
   "liquidType", "liquidCustomized", "liquidClarity", "liquidDensity", "liquidTurbidity",
   "liquidBrightness", "liquidScattering", "liquidRoughness", "liquidIor", "liquidSparkling",
   "labelOffset", "roughness", "metalness",
@@ -156,6 +169,7 @@ export function pickMaterialPreferences(settings: ScenePreferences): MaterialPre
 export type PreferencesStorage = Pick<Storage, "getItem" | "setItem">;
 const modelIds = [
   ...Object.keys(BATCH_MATERIAL_DEFAULTS),
+  ...PAPER_CUP_MODEL_IDS,
   "basil-strawberry",
   "can-mango",
   "pet-aloe",
@@ -181,6 +195,7 @@ const modelIds = [
   "can-250-slim",
   "can-320",
   "can-500",
+  "pouch-stick-18g",
 ];
 const color = (value: unknown, fallback: string) =>
   typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
@@ -210,9 +225,10 @@ export function parsePreferences(value: unknown): ScenePreferences {
     const grid = own("grid"),
       highlight = own("highlight");
     const selectedModelId = typeof modelId === "string" && modelIds.includes(modelId) ? modelId : defaults.modelId;
-    const batch = BATCH_MATERIAL_DEFAULTS[selectedModelId];
+    const batch = BATCH_MATERIAL_DEFAULTS[selectedModelId] ?? PAPER_CUP_MATERIAL_DEFAULTS[selectedModelId];
     const pet = selectedModelId.startsWith("pet-");
     const can = selectedModelId.startsWith("can-");
+    const pouchStick = selectedModelId === "pouch-stick-18g";
     const coffeeGlass = selectedModelId === "glass-280-latte" || selectedModelId === "glass-280-short-latte";
     const shortCoffeeGlass = selectedModelId === "glass-280-short-latte";
     const glass290Chia = selectedModelId === "glass-290-chia" || selectedModelId === "glass-290-pullcap-chia";
@@ -252,9 +268,15 @@ export function parsePreferences(value: unknown): ScenePreferences {
       background: color(own("background"), defaults.background),
       liquidColor: color(own("liquidColor"), batch?.liquidColor ?? (glass290Chia || pullcapBasil ? "#f14e78" : glass290Milk ? "#fff5e4" : coffeeGlass ? "#B88C69" : selectedModelId === "pet-330-energy" ? "#FFD600" : juicePet ? "#E8B64F" : newNata ? "#ff4430" : fullAloe ? "#ffb52e" : defaults.liquidColor)),
       capColor: color(own("capColor"), batch?.capColor ?? (shortCoffeeGlass ? "#000000" : screwcap290 || coffeeGlass || pullcap ? "#c0c0c0" : juicePet || newNata || fullAloe || selectedModelId === "pet-330-energy" ? "#ffffff" : defaults.capColor)),
-      bodyColor: color(own("bodyColor"), defaults.bodyColor),
+      bodyColor: color(own("bodyColor"), batch?.bodyColor ?? (pouchStick ? "#f6f5f2" : defaults.bodyColor)),
       capMetalness: bounded(own("capMetalness"), glass290 ? 1 : nativeCapMetalness, 0, 1),
       capRoughness: bounded(own("capRoughness"), glass290 ? .388 : nativeCapRoughness, 0, 1),
+      cupLidVisible: typeof own("cupLidVisible") === "boolean" ? (own("cupLidVisible") as boolean) : (batch?.cupLidVisible ?? defaults.cupLidVisible),
+      cupLidHoleSize: bounded(own("cupLidHoleSize"), batch?.cupLidHoleSize ?? defaults.cupLidHoleSize, 0.15, 1.4),
+      sleeveVisible: typeof own("sleeveVisible") === "boolean" ? (own("sleeveVisible") as boolean) : (batch?.sleeveVisible ?? defaults.sleeveVisible),
+      sleeveColor: color(own("sleeveColor"), batch?.sleeveColor ?? defaults.sleeveColor),
+      sleeveMetalness: bounded(own("sleeveMetalness"), batch?.sleeveMetalness ?? defaults.sleeveMetalness, 0, 1),
+      sleeveRoughness: bounded(own("sleeveRoughness"), batch?.sleeveRoughness ?? defaults.sleeveRoughness, 0, 1),
       bodyMetalness: bounded(own("bodyMetalness"), nativeBodyMetalness, 0, 1),
       bodyRoughness: bounded(own("bodyRoughness"), glass290 ? .042 : nativeBodyRoughness, 0, 1),
       liquidType: selectedLiquidType,
@@ -268,8 +290,8 @@ export function parsePreferences(value: unknown): ScenePreferences {
       liquidRoughness: bounded(own("liquidRoughness"), liquidDefaults.liquidRoughness, 0, 1),
       liquidIor: bounded(own("liquidIor"), liquidDefaults.liquidIor, 1, 1.6),
       labelOffset: bounded(own("labelOffset"), defaults.labelOffset, -100, 100),
-      roughness: bounded(own("roughness"), batch?.roughness ?? (can || fullAloe ? 0.15 : defaults.roughness), 0, 1),
-      metalness: bounded(own("metalness"), can ? 0 : defaults.metalness, 0, 1),
+      roughness: bounded(own("roughness"), batch?.roughness ?? (pouchStick ? 0.26 : can || fullAloe ? 0.15 : defaults.roughness), 0, 1),
+      metalness: bounded(own("metalness"), pouchStick ? 0.08 : can ? 0 : defaults.metalness, 0, 1),
       frame:
         frame === "square" || frame === "portrait" || frame === "landscape" || frame === "story"
           ? frame

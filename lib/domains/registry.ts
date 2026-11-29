@@ -1,4 +1,4 @@
-export type StudioDomainId = 'beverage' | 'packaging' | 'apparel';
+export type StudioDomainId = 'beverage' | 'packaging' | 'cups-pouches' | 'apparel';
 
 export interface StudioDomainMeta {
   readonly id: StudioDomainId;
@@ -31,6 +31,20 @@ export const STUDIO_DOMAINS: readonly StudioDomainMeta[] = Object.freeze([
       foldingKinematics: false,
       dielineVectorExport: false,
       multiZoneArtwork: false,
+    },
+  },
+  {
+    id: 'cups-pouches',
+    label: 'Cups & Pouches',
+    shortLabel: 'Cups & Pouches',
+    description: 'Paper coffee cups (4–22 oz with sleeves & lids) and flexible pouches / stick packs.',
+    available: true,
+    defaultSceneMode: 'website',
+    capabilities: {
+      parametricDimensions: false,
+      foldingKinematics: false,
+      dielineVectorExport: false,
+      multiZoneArtwork: true,
     },
   },
   {
@@ -67,7 +81,11 @@ export const STUDIO_DOMAINS: readonly StudioDomainMeta[] = Object.freeze([
 export const STUDIO_DOMAIN_STORAGE_KEY = 'labellab.studio.domain.v1';
 
 export function isStudioDomainId(value: unknown): value is StudioDomainId {
-  return value === 'beverage' || value === 'packaging' || value === 'apparel';
+  return value === 'beverage' || value === 'packaging' || value === 'cups-pouches' || value === 'apparel';
+}
+
+export function domainForModelCategory(category?: string | null): 'beverage' | 'cups-pouches' {
+  return category === 'cup' || category === 'pouch' ? 'cups-pouches' : 'beverage';
 }
 
 export function getStudioDomain(id?: string | null): StudioDomainMeta {

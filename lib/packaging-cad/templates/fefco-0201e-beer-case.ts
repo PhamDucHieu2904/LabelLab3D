@@ -148,6 +148,7 @@ export const FEFCO_0201E_BEER_CASE_TEMPLATE: PackagingTemplateDefinition = {
   maxDimensions: { length: 900, width: 700, height: 500 },
   heroFold: 0.91,
   openPreviewFold: 0.72,
+  lidOpenMinFold: 0.5,
   features: {
     lockTabs: false,
     dustFlapTaper: true,

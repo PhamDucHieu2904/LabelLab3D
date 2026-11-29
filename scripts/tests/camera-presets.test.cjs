@@ -98,24 +98,51 @@ cameraModule._compile(ts.transpileModule(fs.readFileSync(cameraFile, 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText, cameraFile);
 
-test('new bottle bounds framing keeps the entire PET1L and PET320 Full in every authored view', () => {
+test('authored camera framing centers all cans and bottles cleanly without bottom droop or clipping', () => {
   assert.equal(typeof cameraModule.exports.authoredMockupCameraFrame, 'function');
-  for (const [height,width] of [[.264833,.076898],[.149808,.064294]]) {
-    const bounds = new THREE.Box3(new THREE.Vector3(-width/2,-height/2,-width/2),new THREE.Vector3(width/2,height/2,width/2));
-    for (const aspect of [1,4/5,9/16,16/9]) for (const preset of presets) {
-      const frame = cameraModule.exports.authoredMockupCameraFrame(bounds, {src:'/new.glb',cameraFraming:'bounds'}, preset.id, aspect);
-      assert.ok(frame.target.distanceTo(bounds.getCenter(new THREE.Vector3())) < 1e-12);
-      const direction = cameraModule.exports.mockupCameraDirection(preset.id);
-      const camera = new THREE.PerspectiveCamera(frame.fieldOfView,aspect,.0001,100);
-      camera.position.copy(frame.target).addScaledVector(direction,frame.distanceMetres);
-      camera.lookAt(frame.target); camera.updateMatrixWorld();
-      for(const x of [bounds.min.x,bounds.max.x]) for(const y of [bounds.min.y,bounds.max.y]) for(const z of [bounds.min.z,bounds.max.z]) {
-        const p = new THREE.Vector3(x,y,z).project(camera);
-        assert.ok(Math.abs(p.x)<=.801 && Math.abs(p.y)<=.801, `${preset.id}: product clipped (${p.x},${p.y})`);
+  const samples = [
+    ['can-250-short', 0.091, 0.066, undefined],
+    ['can-180', 0.1098, 0.0534, undefined],
+    ['can-330', 0.1149, 0.0658, undefined],
+    ['pet-500-aloe', 0.2088, 0.0586, undefined],
+    ['pet-320-full', 0.149808, 0.064294, 'bounds'],
+    ['pet-1000', 0.264833, 0.076898, 'bounds'],
+  ];
+  for (const [label, height, width, cameraFraming] of samples) {
+    const bounds = new THREE.Box3(
+      new THREE.Vector3(-width / 2, -height / 2, -width / 2),
+      new THREE.Vector3(width / 2, height / 2, width / 2),
+    );
+    const center = bounds.getCenter(new THREE.Vector3());
+    for (const aspect of [1, 4 / 5, 9 / 16, 16 / 9]) {
+      for (const preset of presets) {
+        const asset = cameraFraming ? { src: `/${label}.glb`, cameraFraming } : { src: `/${label}.glb` };
+        const frame = cameraModule.exports.authoredMockupCameraFrame(bounds, asset, preset.id, aspect);
+        assert.ok(frame.target.distanceTo(center) < 1e-12, `${label} ${preset.id} target must equal bounds center`);
+        const direction = cameraModule.exports.mockupCameraDirection(preset.id);
+        const camera = new THREE.PerspectiveCamera(frame.fieldOfView, aspect, 0.0001, 100);
+        camera.position.copy(frame.target).addScaledVector(direction, frame.distanceMetres);
+        camera.lookAt(frame.target);
+        camera.updateMatrixWorld();
+        let minNdcY = Infinity;
+        let maxNdcY = -Infinity;
+        for (const x of [bounds.min.x, bounds.max.x]) {
+          for (const y of [bounds.min.y, bounds.max.y]) {
+            for (const z of [bounds.min.z, bounds.max.z]) {
+              const p = new THREE.Vector3(x, y, z).project(camera);
+              assert.ok(Math.abs(p.x) <= 0.785 && Math.abs(p.y) <= 0.785, `${label} ${preset.id}: product clipped (${p.x},${p.y})`);
+              if (p.y < minNdcY) minNdcY = p.y;
+              if (p.y > maxNdcY) maxNdcY = p.y;
+            }
+          }
+        }
+        // In level front views (view-1 / view-2), product stays dead-center vertically (top margin == bottom margin)
+        if (preset.id === 'view-1' || preset.id === 'view-2') {
+          near(minNdcY + maxNdcY, 0, 1e-4);
+        }
       }
     }
-    const legacy = cameraModule.exports.authoredMockupCameraFrame(bounds, {src:'/legacy.glb'}, 'view-1',1);
-    assert.equal(legacy.distanceMetres,destination('view-1').distanceMetres);
-    near(legacy.target.y,bounds.min.y+.1);
+    const focus = cameraModule.exports.authoredMockupCameraFocus(bounds, `/${label}.glb`);
+    assert.ok(focus.distanceTo(center) < 1e-12, `${label} authoredMockupCameraFocus centers on bounds`);
   }
 });

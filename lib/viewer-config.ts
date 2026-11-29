@@ -1,6 +1,6 @@
 import { isLocalArtwork } from './labellab/local-artwork';
 /** Serializable contracts shared by the storefront viewer and a future admin. */
-export type PackagingKind = 'can' | 'pet' | 'pp' | 'glass' | 'pouch' | 'other';
+export type PackagingKind = 'can' | 'pet' | 'pp' | 'glass' | 'cup' | 'pouch' | 'other';
 export type Vector3Tuple = [number, number, number];
 export type ViewerToneMapping = 'neutral' | 'agx' | 'aces';
 export interface TextureSampler {

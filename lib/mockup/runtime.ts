@@ -22,7 +22,7 @@ import { createEnergyDrinkBubbles, type EnergyBubbleEffect } from '../viewer/ene
 import { setBottleBackdrop } from '../viewer/bottle-backdrop';
 import { setBasilHighBackdrop } from '../viewer/basil-bottle-materials';
 import { isBasilHighAsset, basilHighPresentation } from '../viewer/basil-presentation';
-import { authoredMockupCameraFocus, authoredMockupCameraFrame, fitMockupCamera, mockupCameraDirection, mockupOrbitBounds, mockupShowcaseBounds, normalizeMockupAspect } from './camera';
+import { authoredMockupCameraFrame, fitMockupCamera, mockupCameraDirection, mockupOrbitBounds, mockupShowcaseBounds, normalizeMockupAspect } from './camera';
 import { STUDIO_CAMERA_SMOOTH_TIME, studioCameraDestination, smoothDamp, smoothDampAngle, type StudioCameraPresetId } from './camera-presets';
 import { updateMockupProductDepthRange } from './depth-range';
 import {
@@ -41,6 +41,7 @@ import { createRefractiveBackdrop, type RefractiveBackdropRegion } from './refra
 import { createExportRefractionSession } from './export-refraction';
 import { createRefractionAtlas, projectedRefractionRect } from './refraction-atlas';
 import { mockupModelKey, mockupSelectionKey } from './selection';
+import { applyCupLidHoleSize, applyCupLidVisibility, applyCupSleeveVisibility, morphPaperCupScene } from '../labellab/paper-cup-morph';
 import { createStudioGround } from '../labellab/studio-ground';
 import { measureProductBounds } from '../viewer/framing';
 import { renderPaperBackingCapture, disposePaperBackingCapture } from '../viewer/paper-backing-capture';
@@ -1304,12 +1305,12 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
       : camera.position.clone().sub(controls.target).normalize();
     const tilted = animation.mode === 'showcase' || Math.abs(product.rotation.x) + Math.abs(product.rotation.z) > 0.00001;
     const bounds = tilted ? mockupShowcaseBounds(subjectBounds, animation.mode === 'showcase' ? rest : product.quaternion) : mockupOrbitBounds(subjectBounds);
-    const authoredFrame = authored && active && active.asset.cameraFraming === 'bounds'
+    const authoredFrame = authored && active
       ? authoredMockupCameraFrame(active.bounds, active.asset, preset as StudioCameraPresetId, aspect) : undefined;
-    const nextDistance = authoredFrame?.distanceMetres ?? (authored ? authored.distanceMetres : fitMockupCamera(bounds, direction, aspect, targetFov, isProcedural ? 0.72 : 0.8));
+    const nextDistance = authoredFrame?.distanceMetres ?? (authored ? authored.distanceMetres : fitMockupCamera(bounds, direction, aspect, targetFov, isProcedural ? 0.72 : 0.78));
     const ratio = preset ? 1 : camera.position.distanceTo(controls.target) / Math.max(fitDistance, 0.0001);
     fitDistance = nextDistance;
-    const nextTarget = authoredFrame?.target ?? (authored && active ? authoredMockupCameraFocus(active.bounds, active.asset.src) : subjectBounds.getCenter(new THREE.Vector3()));
+    const nextTarget = authoredFrame?.target ?? subjectBounds.getCenter(new THREE.Vector3());
     const nextPosition = nextTarget.clone().addScaledVector(direction, nextDistance * Math.min(6, Math.max(0.45, ratio)));
     controls.minDistance = Math.max(subjectRadius * 0.65, nextDistance * 0.25);
     controls.maxDistance = nextDistance * 6;
@@ -1574,16 +1575,25 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
     if (lower.includes('back')) return false;
     return lower.includes('label') || lower.includes('lable');
   };
-  const applySingleLabelHover = (hovered: boolean): boolean => {
-    if (!hovered || !active) return restoreSingleLabelHover();
-    let changed = false;
+  const isSingleCupSleeveSlot = (mesh: THREE.Mesh, mat: THREE.Material | undefined, asset: ProductAsset): boolean => {
+    if (!mat || !mat.visible || mat.opacity <= 0 || mat.side === THREE.BackSide) return false;
+    const sleeveNames = asset.materialSlots?.sleeve ?? [];
+    return sleeveNames.includes(mat.name) || sleeveNames.includes(mesh.name);
+  };
+  const applySingleLabelHover = (hoveredSlot: 'label' | 'sleeve' | null): boolean => {
+    const restored = restoreSingleLabelHover();
+    if (!hoveredSlot || !active) return restored;
+    let changed = restored;
     const asset = active.asset;
     active.root.traverseVisible((node) => {
       if (!(node instanceof THREE.Mesh)) return;
       const mats = Array.isArray(node.material) ? node.material : [node.material];
       for (const mat of mats) {
         if (!(mat instanceof THREE.MeshStandardMaterial)) continue;
-        if (!isSingleBottleLabelSlot(node, mat, asset)) continue;
+        const matches = hoveredSlot === 'sleeve'
+          ? isSingleCupSleeveSlot(node, mat, asset)
+          : isSingleBottleLabelSlot(node, mat, asset);
+        if (!matches) continue;
         if (!savedSingleLabelMaterials.has(mat)) {
           savedSingleLabelMaterials.set(mat, {
             color: mat.color.clone(),
@@ -1606,7 +1616,7 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
       return a.templateId === b.templateId && a.panelId === b.panelId && a.surface === b.surface;
     }
     if (a.kind === 'bottle-label' && b.kind === 'bottle-label') {
-      return a.modelId === b.modelId && a.instanceId === b.instanceId;
+      return a.modelId === b.modelId && a.instanceId === b.instanceId && (a.slot ?? 'label') === (b.slot ?? 'label');
     }
     return false;
   };
@@ -1629,7 +1639,8 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
       restoreSingleLabelHover();
       procedural.subject.setHoverTarget?.(next);
     } else if (active) {
-      const changed = applySingleLabelHover(next?.kind === 'bottle-label');
+      const hoveredSlot = next?.kind === 'bottle-label' ? (next.slot ?? 'label') : null;
+      const changed = applySingleLabelHover(hoveredSlot);
       if (changed) requestRender();
     } else {
       restoreSingleLabelHover();
@@ -1672,12 +1683,23 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
         const mesh = hit.object as THREE.Mesh;
         const mat = hitMat(hit);
         if (!mat || !mat.visible || mat.opacity <= 0 || mat.side === THREE.BackSide) continue;
+        if (isSingleCupSleeveSlot(mesh, mat, asset)) {
+          return {
+            kind: 'bottle-label',
+            modelId: asset.id,
+            instanceId: 1,
+            label: 'Cup Sleeve',
+            slot: 'sleeve',
+            packCount: 1,
+          };
+        }
         if (isSingleBottleLabelSlot(mesh, mat, asset)) {
           return {
             kind: 'bottle-label',
             modelId: asset.id,
             instanceId: 0,
             label: 'Bottle Label',
+            slot: 'label',
             packCount: 1,
           };
         }
@@ -1797,6 +1819,9 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
           const unwanted: THREE.Object3D[] = [];
           gltf.scene.traverse(node => { if (node instanceof THREE.Light || node instanceof THREE.Camera) unwanted.push(node); });
           unwanted.forEach(node => node.removeFromParent());
+          if (asset.packaging === 'cup') {
+            morphPaperCupScene(gltf.scene, asset.id);
+          }
           const content = new THREE.Group(); content.add(gltf.scene);
           if (asset.orientation) content.rotation.set(...asset.orientation);
           content.updateMatrixWorld(true);
@@ -1835,6 +1860,11 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
         const previousYaw = candidate.root.rotation.y;
         candidate.asset = asset; candidate.root.rotation.y = desired!.frontYaw; candidate.committedAppearance = appearance;
         candidate.pool.setLiveOverrides?.(materialOverrides);
+        if (candidate.asset.packaging === 'cup') {
+          applyCupLidVisibility(candidate.content, materialOverrides.cap?.visible !== false);
+          applyCupLidHoleSize(candidate.content, materialOverrides.cap?.lidHoleSize ?? 1);
+          applyCupSleeveVisibility(candidate.content, materialOverrides.sleeve?.visible !== false);
+        }
         candidate.bubbles?.set(materialOverrides);
         host.dataset.sparklingCount = String(candidate.bubbles?.mesh.count ?? 0);
         // Bounds belong to the upright model, not its currently animated parent.
@@ -2350,13 +2380,18 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
     },
     setMaterialOverrides(overrides = {}) {
       if (disposed || captureGate.busy) return;
-      const hadSingleLabelHover = activeHoverTarget?.kind === 'bottle-label' && Boolean(active);
-      if (hadSingleLabelHover) restoreSingleLabelHover();
+      const hoveredSlot = activeHoverTarget?.kind === 'bottle-label' && active ? (activeHoverTarget.slot ?? 'label') : null;
+      if (hoveredSlot) restoreSingleLabelHover();
       materialOverrides = overrides;
       if (readyRevision === revision) active?.pool.setLiveOverrides?.(overrides);
+      if (readyRevision === revision && active?.asset.packaging === 'cup') {
+        applyCupLidVisibility(active.content, overrides.cap?.visible !== false);
+        applyCupLidHoleSize(active.content, overrides.cap?.lidHoleSize ?? 1);
+        applyCupSleeveVisibility(active.content, overrides.sleeve?.visible !== false);
+      }
       if (readyRevision === revision) active?.bubbles?.set(overrides);
       if (readyRevision === revision) host.dataset.sparklingCount = String(active?.bubbles?.mesh.count ?? 0);
-      if (hadSingleLabelHover) applySingleLabelHover(true);
+      if (hoveredSlot) applySingleLabelHover(hoveredSlot);
       requestRender();
     },
     setCamera: manualCamera,

@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import type { InteractivePickTarget, ProceduralSubject } from '../mockup/contracts';
-import type {
-  BottlePackConfig,
-  PackagingArtworkState,
-  PackagingParams,
-  PackagingPartGroup,
-  SolvedDieline,
+import {
+  clampPackGrid,
+  type BottlePackConfig,
+  type PackagingArtworkState,
+  type PackagingParams,
+  type PackagingPartGroup,
+  type SolvedDieline,
 } from './types';
 import { solvePackagingTemplate } from './templates/registry';
 import { createPackagingMaterialSet } from './materials/corrugated-materials';
@@ -171,8 +172,7 @@ export function createPackagingSubject(
       return;
     }
 
-    const cols = Math.max(1, Math.min(6, Math.round(cfg.cols)));
-    const rows = Math.max(1, Math.min(4, Math.round(cfg.rows)));
+    const { cols, rows } = clampPackGrid(cfg.cols, cfg.rows);
     const measuredFp =
       bottlePacker.getMeasuredFootprintMm() ??
       getBeverageFootprintMm(cfg.modelId, currentBottleVisual?.model.asset.volumeMl);
@@ -531,10 +531,12 @@ export function createPackagingSubject(
         return Boolean(obj.userData.isInteractiveLabel);
       };
 
-      const packCount =
-        currentBottleConfig?.enabled
-          ? Math.max(1, Math.min(24, Math.round(currentBottleConfig.cols) * Math.round(currentBottleConfig.rows)))
-          : 1;
+      const packCount = currentBottleConfig?.enabled
+        ? (() => {
+            const g = clampPackGrid(currentBottleConfig.cols, currentBottleConfig.rows);
+            return g.cols * g.rows;
+          })()
+        : 1;
 
       for (let i = 0; i < hits.length; i++) {
         const hit = hits[i];
@@ -585,7 +587,10 @@ export function createPackagingSubject(
           const matIdx = hit.face?.materialIndex ?? -1;
           if (matIdx !== 0 && matIdx !== 1) return null; // Cut edge blocks without selecting face.
           const surface: 'outside' | 'inside' = matIdx === 0 ? 'outside' : 'inside';
-          const panel = solved.flatPanels.find((p) => p.id === panelId);
+          const rawPanel = solved.flatPanels.find((p) => p.id === panelId);
+          const panel = rawPanel?.artworkHostPanelId
+            ? solved.flatPanels.find((p) => p.id === rawPanel.artworkHostPanelId)
+            : rawPanel;
           if (!panel || !isInteractivePackagingPanel(panel)) return null;
           const { widthMm, heightMm } = getPanelUprightSizeMm(panel);
           return {

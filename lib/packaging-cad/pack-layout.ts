@@ -1,9 +1,14 @@
-import type {
-  BottlePackConfig,
-  DimensionTripleMm,
-  PackagingParams,
-  SolvedDieline,
+import {
+  clampPackGrid,
+  PACK_MAX_COLS,
+  PACK_MAX_ROWS,
+  PACK_MAX_TOTAL_ITEMS,
+  type BottlePackConfig,
+  type DimensionTripleMm,
+  type PackagingParams,
+  type SolvedDieline,
 } from './types';
+export { clampPackGrid, PACK_MAX_COLS, PACK_MAX_ROWS, PACK_MAX_TOTAL_ITEMS };
 import {
   getPackagingTemplate,
   PACKAGING_TEMPLATES,
@@ -11,6 +16,7 @@ import {
 } from './templates/registry';
 import { clampNum } from './templates/helpers';
 import { getHoneycombDividerThicknessMm } from './geometry/partition-builder';
+import { getPaperCupSpec } from '../labellab/paper-cups';
 
 export interface BeverageFootprintMm {
   readonly diameterXMm: number;
@@ -49,10 +55,6 @@ export interface PackGridPreset {
 }
 
 export const PACK_GRID_PRESETS: readonly PackGridPreset[] = Object.freeze([
-  { id: '1x1', label: '1×1', cols: 1, rows: 1 },
-  { id: '2x1', label: '2×1', cols: 2, rows: 1 },
-  { id: '3x1', label: '3×1', cols: 3, rows: 1 },
-  { id: '2x2', label: '4-Pk', cols: 2, rows: 2 },
   { id: '3x2', label: '6-Pk', cols: 3, rows: 2 },
   { id: '4x2', label: '8-Pk', cols: 4, rows: 2 },
   { id: '4x3', label: '12-Pk', cols: 4, rows: 3 },
@@ -101,6 +103,9 @@ export const KNOWN_BEVERAGE_FOOTPRINTS_MM: Readonly<Record<string, BeverageFootp
   'pp-1000-2': { diameterXMm: 80.0, diameterZMm: 80.0, heightMm: 248.0 },
   'pp-1250': { diameterXMm: 86.0, diameterZMm: 86.0, heightMm: 264.0 },
   'pp-2000': { diameterXMm: 102.0, diameterZMm: 102.0, heightMm: 294.0 },
+
+  // Flexible pouches & coffee stick packs (measured directly from stick-pack-18g.glb)
+  'pouch-stick-18g': { diameterXMm: 34.9, diameterZMm: 13.7, heightMm: 154.0 },
 });
 
 const OPEN_TOP_TEMPLATES = new Set(['fefco-0421-tray']);
@@ -177,6 +182,35 @@ export function isQuarterTurnYawDeg(rawDeg: number): boolean {
 }
 
 /**
+ * Compute axis-aligned X/Z footprint spans (mm) for an upright item rotated by `yawDeg`.
+ * Circular items keep their exact diameter; rectangular retail boxes swap on ±90°;
+ * non-circular primary items (such as 35×14 mm coffee stick packs) rotate their envelope cleanly.
+ */
+function resolveVerticalItemFootprintXZ(
+  itemMm: BeverageFootprintMm,
+  yawDeg: number,
+  isBox: boolean,
+): { spanX: number; spanZ: number } {
+  if (isBox) {
+    const swapXZ = isQuarterTurnYawDeg(yawDeg);
+    return {
+      spanX: swapXZ ? itemMm.diameterZMm : itemMm.diameterXMm,
+      spanZ: swapXZ ? itemMm.diameterXMm : itemMm.diameterZMm,
+    };
+  }
+  if (Math.abs(itemMm.diameterXMm - itemMm.diameterZMm) > 2) {
+    const rad = ((Number.isFinite(yawDeg) ? yawDeg : 0) * Math.PI) / 180;
+    const cosA = Math.abs(Math.cos(rad));
+    const sinA = Math.abs(Math.sin(rad));
+    return {
+      spanX: itemMm.diameterXMm * cosA + itemMm.diameterZMm * sinA,
+      spanZ: itemMm.diameterXMm * sinA + itemMm.diameterZMm * cosA,
+    };
+  }
+  return { spanX: itemMm.diameterXMm, spanZ: itemMm.diameterZMm };
+}
+
+/**
  * Square flat-sided bottle models that physically rest flat on one of their 4 faces (0°/90°/180°/-90°)
  * when laid horizontally inside a flat mailer box, instead of balancing awkwardly on a 45° corner edge.
  */
@@ -216,6 +250,12 @@ export function snapHorizontalRestingYawRad(
 export function getBeverageFootprintMm(modelId: string, volumeMl?: number): BeverageFootprintMm {
   const known = KNOWN_BEVERAGE_FOOTPRINTS_MM[modelId];
   if (known) return known;
+  const cup = getPaperCupSpec(modelId);
+  if (cup) {
+    const lidDia = Math.round(cup.topDiameterMm * 1.055);
+    const totalH = Math.round(cup.heightMm + 12 * (0.72 + 0.28 * (cup.topDiameterMm / 90)));
+    return { diameterXMm: lidDia, diameterZMm: lidDia, heightMm: totalH };
+  }
   const vol = volumeMl && Number.isFinite(volumeMl) ? volumeMl : 330;
   if (vol <= 200) return { diameterXMm: 54, diameterZMm: 54, heightMm: 112 };
   if (vol <= 350) return { diameterXMm: 63, diameterZMm: 63, heightMm: 155 };
@@ -261,8 +301,7 @@ export function computeAutoFitBoxDimensions(input: {
   clamped: boolean;
 } {
   const tpl = getPackagingTemplate(input.templateId);
-  const cols = Math.max(1, Math.min(6, Math.round(input.config.cols)));
-  const rows = Math.max(1, Math.min(4, Math.round(input.config.rows)));
+  const { cols, rows } = clampPackGrid(input.config.cols, input.config.rows);
   const isBox = input.config.itemKind === 'box' && canPackRetailBoxes(tpl.id);
   const horizontal = !isBox && isHorizontalPackTemplate(tpl.id);
   const hasHoneycomb =
@@ -290,13 +329,15 @@ export function computeAutoFitBoxDimensions(input: {
     rows > 1 ? Math.max(honeycombDivGap, insertRowGap) : 0,
   );
 
-  // Swap X/Z spans when a rectangular retail box is rotated ±90°.
-  const swapXZ = isBox && isQuarterTurnYawDeg(input.config.facingYawDeg ?? 0);
-  const baseX = swapXZ ? input.itemMm.diameterZMm : input.itemMm.diameterXMm;
-  const baseZ = swapXZ ? input.itemMm.diameterXMm : input.itemMm.diameterZMm;
+  // Rotate X/Z spans for upright rectangular retail boxes (±90°) or non-circular items (e.g. stick packs).
+  const { spanX: baseX, spanZ: baseZ } = resolveVerticalItemFootprintXZ(
+    input.itemMm,
+    input.config.facingYawDeg ?? 0,
+    isBox,
+  );
 
-  // Horizontal mailer lays bottles/cans flat along Z (caps toward back hinge, labels facing up).
-  const itemSpanX = baseX;
+  // Horizontal mailer lays bottles/cans/pouches flat along Z (caps/top toward back hinge, labels facing up).
+  const itemSpanX = horizontal ? input.itemMm.diameterXMm : baseX;
   const itemSpanZ = horizontal ? input.itemMm.heightMm : baseZ;
   const itemSpanY = horizontal ? input.itemMm.diameterZMm : input.itemMm.heightMm;
 
@@ -334,8 +375,7 @@ export function computeBottlePackLayout(
   itemMm: BeverageFootprintMm,
   config: BottlePackConfig,
 ): BottlePackLayoutResult {
-  const cols = Math.max(1, Math.min(6, Math.round(config.cols)));
-  const rows = Math.max(1, Math.min(4, Math.round(config.rows)));
+  const { cols, rows } = clampPackGrid(config.cols, config.rows);
   const t = solved.params.thicknessMm;
   const isBox = config.itemKind === 'box' && canPackRetailBoxes(solved.templateId);
   const horizontal = !isBox && isHorizontalPackTemplate(solved.templateId);
@@ -365,11 +405,13 @@ export function computeBottlePackLayout(
     : Math.max(0, config.wallPaddingMm);
 
   const snappedBoxYawDeg = isBox ? snapPackedBoxYawDeg(config.facingYawDeg) : config.facingYawDeg;
-  const swapXZ = isBox && isQuarterTurnYawDeg(snappedBoxYawDeg);
-  const baseX = swapXZ ? itemMm.diameterZMm : itemMm.diameterXMm;
-  const baseZ = swapXZ ? itemMm.diameterXMm : itemMm.diameterZMm;
+  const { spanX: baseX, spanZ: baseZ } = resolveVerticalItemFootprintXZ(
+    itemMm,
+    snappedBoxYawDeg,
+    isBox,
+  );
 
-  const itemSpanX = baseX;
+  const itemSpanX = horizontal ? itemMm.diameterXMm : baseX;
   const itemSpanZ = horizontal ? itemMm.heightMm : baseZ;
   const itemSpanY = horizontal ? itemMm.diameterZMm : itemMm.heightMm;
 
@@ -407,8 +449,15 @@ export function computeBottlePackLayout(
       const xMm = -totalSpanX * 0.5 + col * pitchX;
       // Front row (+Z) has highest row index or symmetric around 0
       const zMm = -totalSpanZ * 0.5 + row * pitchZ;
-      const jitter =
+      const rawJitter =
         !isBox && config.organicJitter ? deterministicJitterRad(col, row, config.jitterSeed ?? 0) : 0;
+      const isWideRectangular = Math.abs(itemMm.diameterXMm - itemMm.diameterZMm) > 6;
+      // Wide flat items (e.g. 35×14 mm coffee stick packs) standing upright cannot spin 90° through
+      // adjacent rows, so organic jitter naturally flips 0°/180° with a subtle ±2° hand-packed tilt.
+      const jitter =
+        !horizontal && isWideRectangular && rawJitter !== 0
+          ? Math.round(rawJitter / Math.PI) * Math.PI + (rawJitter / Math.PI) * ((2 * Math.PI) / 180)
+          : rawJitter;
       const rawYawRad = baseYawRad + jitter;
       const yawRad = horizontal
         ? snapHorizontalRestingYawRad(config.modelId, itemMm, rawYawRad)

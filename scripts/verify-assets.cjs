@@ -68,4 +68,26 @@ for (const id of ['pet-320-full-nata', 'pet-500-full-label', 'pet-1000-juice', '
   if (manifest.compression?.triangles !== 254068 || manifest.geometry?.beadIslands !== 400) throw new Error(`${id} geometry retention metadata mismatch`);
   if (!fs.existsSync(path.join(root, `public/models/bottles/${id}-poster.webp`))) throw new Error(`Missing ${id} poster`);
 }
+for (const cupManifestId of ['paper-cup', 'paper-cup-2']) {
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, `public/models/cups/${cupManifestId}.manifest.json`), 'utf8'));
+  const bytes = fs.readFileSync(path.join(root, 'public', manifest.src));
+  if (bytes.length !== manifest.bytes || crypto.createHash('sha256').update(bytes).digest('hex') !== manifest.sha256) throw new Error(`${cupManifestId} Draco asset mismatch`);
+  if (!fs.existsSync(path.join(root, 'public', manifest.poster))) throw new Error(`Missing ${cupManifestId} poster`);
+  for (const [sizeId, entry] of Object.entries(manifest.sizes)) {
+    const svgPath = path.join(root, 'public', entry.guideSrc);
+    if (!fs.existsSync(svgPath) || fs.statSync(svgPath).size === 0) throw new Error(`Missing paper cup dieline SVG for ${sizeId}`);
+    if (entry.sleeve?.guideSrc) {
+      const sleeveSvgPath = path.join(root, 'public', entry.sleeve.guideSrc);
+      if (!fs.existsSync(sleeveSvgPath) || fs.statSync(sleeveSvgPath).size === 0) throw new Error(`Missing sleeve dieline SVG for ${sizeId}`);
+    }
+  }
+}
+for (const pouchManifestId of ['stick-pack-18g']) {
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, `public/models/pouches/${pouchManifestId}.manifest.json`), 'utf8'));
+  const bytes = fs.readFileSync(path.join(root, 'public', manifest.src));
+  if (bytes.length !== manifest.bytes || crypto.createHash('sha256').update(bytes).digest('hex') !== manifest.sha256) throw new Error(`${pouchManifestId} Draco asset mismatch`);
+  if (!fs.existsSync(path.join(root, 'public', manifest.poster))) throw new Error(`Missing ${pouchManifestId} poster`);
+  const svgPath = path.join(root, 'public', manifest.dieline.guideSrc);
+  if (!fs.existsSync(svgPath) || fs.statSync(svgPath).size === 0) throw new Error(`Missing pouch dieline SVG for ${pouchManifestId}`);
+}
 console.log(`Verified ${urls.size} runtime assets, ${displays.length} published displays, ${cans.length} optimized cans, supplied bottles and all Draco imports.`);

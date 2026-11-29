@@ -28,6 +28,7 @@ export type InteractivePickTarget =
       modelId: string;
       instanceId: number;
       label: string;
+      slot?: 'label' | 'sleeve';
       packCount?: number;
     };
 

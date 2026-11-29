@@ -30,6 +30,35 @@ export function getPackagingTemplate(id?: string | null): PackagingTemplateDefin
   return PACKAGING_TEMPLATES.find((tpl) => tpl.id === id) ?? PACKAGING_TEMPLATES[0];
 }
 
+/**
+ * Minimum `foldProgress` (`0..1`) where the template's body is fully assembled and only the
+ * lid/flaps open & close (the boundary between the blue full-unfold zone and cyan lid zone).
+ * Open-top trays with no lid return `1.0`.
+ */
+export function getTemplateLidOpenMinFold(templateId?: string | null): number {
+  const raw = getPackagingTemplate(templateId).lidOpenMinFold;
+  return Number.isFinite(raw) ? Math.max(0, Math.min(1, raw)) : 1;
+}
+
+/** True when the template has a dedicated lid/flap opening range `[lidOpenMinFold, 1.0]`. */
+export function templateHasLidFoldZone(templateId?: string | null): boolean {
+  return getTemplateLidOpenMinFold(templateId) < 0.99;
+}
+
+/** Clamp a saved fold progress into the allowed viewer range based on share permissions. */
+export function clampSharedFoldProgress(
+  templateId: string | null | undefined,
+  foldProgress: number,
+  options?: { allowFold?: boolean; allowFullUnfold?: boolean },
+): number {
+  const clamped = Number.isFinite(foldProgress) ? Math.max(0, Math.min(1, foldProgress)) : 1;
+  if (options?.allowFold && !options?.allowFullUnfold) {
+    const minFold = getTemplateLidOpenMinFold(templateId);
+    return Math.max(minFold, clamped);
+  }
+  return clamped;
+}
+
 export function filterPackagingTemplates(
   query = '',
   category: 'all' | PackagingTemplateCategory = 'all',

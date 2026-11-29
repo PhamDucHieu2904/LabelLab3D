@@ -122,6 +122,7 @@ export default function ShareProjectDialog({
   const [passcode, setPasscode] = useState("");
   const [clearExistingPasscode, setClearExistingPasscode] = useState(false);
   const [allowFold, setAllowFold] = useState(existingShare?.options.allowFold ?? true);
+  const [allowFullUnfold, setAllowFullUnfold] = useState(existingShare?.options.allowFullUnfold ?? false);
   const [allowDimensions, setAllowDimensions] = useState(existingShare?.options.allowDimensions ?? true);
   const [allowBgSwitch, setAllowBgSwitch] = useState(existingShare?.options.allowBgSwitch ?? true);
 
@@ -264,6 +265,7 @@ export default function ShareProjectDialog({
         expiresAt: computeExpiryIso(expiryPreset),
         options: {
           allowFold,
+          allowFullUnfold: allowFold && allowFullUnfold,
           allowDimensions,
           allowBgSwitch,
           defaultItemId: shareItems[0]?.id,
@@ -619,33 +621,58 @@ export default function ShareProjectDialog({
           )}
 
           <div className={styles.togglesBar}>
-            <label className={styles.checkRow}>
-              <input
-                type="checkbox"
-                checked={allowFold}
-                disabled={busy}
-                onChange={(e) => setAllowFold(e.target.checked)}
-              />
-              <span>{copy.allowFold}</span>
-            </label>
-            <label className={styles.checkRow}>
-              <input
-                type="checkbox"
-                checked={allowDimensions}
-                disabled={busy}
-                onChange={(e) => setAllowDimensions(e.target.checked)}
-              />
-              <span>{copy.allowDimensions}</span>
-            </label>
-            <label className={styles.checkRow}>
-              <input
-                type="checkbox"
-                checked={allowBgSwitch}
-                disabled={busy}
-                onChange={(e) => setAllowBgSwitch(e.target.checked)}
-              />
-              <span>{copy.allowBgSwitch}</span>
-            </label>
+            <div className={styles.togglesGrid}>
+              <label className={styles.checkRow}>
+                <input
+                  type="checkbox"
+                  checked={allowFold}
+                  disabled={busy}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setAllowFold(next);
+                    if (!next) setAllowFullUnfold(false);
+                  }}
+                />
+                <span className={`${styles.zoneDot} ${styles.zoneDotCyan}`} aria-hidden="true" />
+                <span>{copy.allowFold}</span>
+              </label>
+              <label
+                className={`${styles.checkRow} ${!allowFold ? styles.checkRowDisabled : ""}`}
+                title={allowFullUnfold ? copy.allowFullUnfoldHintOn : copy.allowFullUnfoldHintOff}
+              >
+                <input
+                  type="checkbox"
+                  checked={allowFold && allowFullUnfold}
+                  disabled={busy || !allowFold}
+                  onChange={(e) => setAllowFullUnfold(e.target.checked)}
+                />
+                <span className={`${styles.zoneDot} ${styles.zoneDotBlue}`} aria-hidden="true" />
+                <span>{copy.allowFullUnfold}</span>
+              </label>
+              <label className={styles.checkRow}>
+                <input
+                  type="checkbox"
+                  checked={allowDimensions}
+                  disabled={busy}
+                  onChange={(e) => setAllowDimensions(e.target.checked)}
+                />
+                <span>{copy.allowDimensions}</span>
+              </label>
+              <label className={styles.checkRow}>
+                <input
+                  type="checkbox"
+                  checked={allowBgSwitch}
+                  disabled={busy}
+                  onChange={(e) => setAllowBgSwitch(e.target.checked)}
+                />
+                <span>{copy.allowBgSwitch}</span>
+              </label>
+            </div>
+            {allowFold && (
+              <p className={styles.togglesHint}>
+                {allowFullUnfold ? copy.allowFullUnfoldHintOn : copy.allowFullUnfoldHintOff}
+              </p>
+            )}
           </div>
 
           {progressText && <p className={styles.progressNote}>{progressText}</p>}

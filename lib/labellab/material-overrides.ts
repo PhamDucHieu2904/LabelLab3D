@@ -31,6 +31,9 @@ export function createMaterialOverrides(settings: ScenePreferences, model: LabMo
       ...(capColor.toLowerCase() !== defaultCapColor.toLowerCase() ? { color: capColor } : {}),
       ...(settings.capMetalness !== defaults.capMetalness ? { metalness: settings.capMetalness } : {}),
       ...(settings.capRoughness !== defaults.capRoughness ? { roughness: settings.capRoughness } : {}),
+      ...(model.category === 'cup'
+        ? { visible: settings.cupLidVisible, lidHoleSize: settings.cupLidHoleSize }
+        : {}),
     };
   }
   if (slots.body?.length) {
@@ -42,7 +45,25 @@ export function createMaterialOverrides(settings: ScenePreferences, model: LabMo
       ...(settings.bodyRoughness !== defaults.bodyRoughness ? { roughness: settings.bodyRoughness } : {}),
     };
   }
+  if (slots.sleeve?.length) {
+    const sleeveColor = typeof settings.sleeveColor === 'string' ? settings.sleeveColor : '#c89f72';
+    overrides.sleeve = {
+      visible: settings.sleeveVisible,
+      color: sleeveColor,
+      metalness: settings.sleeveMetalness,
+      roughness: settings.sleeveRoughness,
+    };
+  }
+  if (slots.sleeveEdge?.length) {
+    const sleeveColor = typeof settings.sleeveColor === 'string' ? settings.sleeveColor : '#c89f72';
+    overrides.sleeveEdge = {
+      color: sleeveColor,
+      metalness: settings.sleeveMetalness,
+      roughness: Math.min(1, settings.sleeveRoughness + 0.04),
+    };
+  }
   if (slots.label?.length) overrides.label = {
+    ...(model.category === 'pouch' && typeof settings.bodyColor === 'string' ? { color: settings.bodyColor } : {}),
     textureOffsetX: settings.labelOffset / 100,
     roughness: settings.roughness,
     metalness: settings.metalness,

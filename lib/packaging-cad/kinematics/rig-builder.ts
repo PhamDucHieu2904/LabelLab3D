@@ -20,6 +20,9 @@ export interface RigJoint {
   readonly targetAngleRad: number;
   readonly stageStart: number;
   readonly stageEnd: number;
+  readonly returnStageStart?: number;
+  readonly returnStageEnd?: number;
+  readonly returnTargetAngleRad?: number;
   readonly fillet: CreaseFilletHandle | null;
 }
 
@@ -69,10 +72,23 @@ export function computeJointAngleRad(
   stageStart: number,
   stageEnd: number,
   targetAngleRad: number,
+  returnStageStart?: number,
+  returnStageEnd?: number,
+  returnTargetAngleRad = 0,
 ): number {
   const span = Math.max(1e-4, stageEnd - stageStart);
   const localT = (foldProgress - stageStart) / span;
-  return targetAngleRad * easeInOutCubic(localT);
+  const primaryAngle = targetAngleRad * easeInOutCubic(localT);
+  if (
+    returnStageStart !== undefined &&
+    returnStageEnd !== undefined &&
+    foldProgress > returnStageStart
+  ) {
+    const returnSpan = Math.max(1e-4, returnStageEnd - returnStageStart);
+    const returnT = easeInOutCubic((foldProgress - returnStageStart) / returnSpan);
+    return primaryAngle + (returnTargetAngleRad - primaryAngle) * returnT;
+  }
+  return primaryAngle;
 }
 
 /**
@@ -126,7 +142,19 @@ export function buildPackagingRig(
     let hostGroup = parentGroup;
 
     if (node.hinge) {
-      const { p1, p2, foldDirection, targetAngleDeg, stageStart, stageEnd, pivotOffsetMm = 0, renderCreaseFillet = true } = node.hinge;
+      const {
+        p1,
+        p2,
+        foldDirection,
+        targetAngleDeg,
+        stageStart,
+        stageEnd,
+        returnStageStart,
+        returnStageEnd,
+        returnTargetAngleDeg,
+        pivotOffsetMm = 0,
+        renderCreaseFillet = true,
+      } = node.hinge;
       const midX = (p1[0] + p2[0]) * 0.5;
       const midY = (p1[1] + p2[1]) * 0.5;
 
@@ -190,7 +218,7 @@ export function buildPackagingRig(
           foldDirection,
           thicknessMm,
           blankBounds: solved.blankBounds,
-          outsideMaterial: materials.outside,
+          outsideMaterial: foldDirection === 'inward' ? materials.outside : materials.inside,
           edgeMaterial: materials.edge,
           fluteDirection: solved.params.fluteDirection,
           segments: options?.creaseSegments ?? 8,
@@ -208,6 +236,13 @@ export function buildPackagingRig(
         targetAngleRad: THREE.MathUtils.degToRad(targetAngleDeg),
         stageStart,
         stageEnd,
+        ...(returnStageStart !== undefined && returnStageEnd !== undefined
+          ? {
+              returnStageStart,
+              returnStageEnd,
+              returnTargetAngleRad: THREE.MathUtils.degToRad(returnTargetAngleDeg ?? 0),
+            }
+          : {}),
         fillet,
       });
 
@@ -293,7 +328,15 @@ export function buildPackagingRig(
   const setFoldProgress = (progress: number) => {
     const clamped = Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0));
     for (const joint of joints) {
-      const angle = computeJointAngleRad(clamped, joint.stageStart, joint.stageEnd, joint.targetAngleRad);
+      const angle = computeJointAngleRad(
+        clamped,
+        joint.stageStart,
+        joint.stageEnd,
+        joint.targetAngleRad,
+        joint.returnStageStart,
+        joint.returnStageEnd,
+        joint.returnTargetAngleRad,
+      );
       const signed = joint.foldDirection === 'inward' ? angle : -angle;
       joint.pivotGroup.quaternion.setFromAxisAngle(joint.axis, signed);
       joint.fillet?.updateAngle(angle);

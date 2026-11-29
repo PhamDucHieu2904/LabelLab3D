@@ -22,6 +22,8 @@ import pet1000Manifest from "../../public/models/bottles/pet-1000-juice.manifest
 import pet1500ShortManifest from "../../public/models/bottles/pet-1500-short-label.manifest.json";
 import pet1500FullManifest from "../../public/models/bottles/pet-1500-juice.manifest.json";
 import { BATCH_MODELS, BATCH_MATERIAL_DEFAULTS } from './bottle-batch';
+import { PAPER_CUP_FAMILIES, PAPER_CUP_MATERIAL_DEFAULTS, PAPER_CUP_MODELS } from './paper-cups';
+import stickPack18gManifest from "../../public/models/pouches/stick-pack-18g.manifest.json";
 
 /** Published source snapshot. Private draft records are never imported. */
 const catalog = sourceCatalog as unknown as CatalogData;
@@ -34,7 +36,7 @@ export interface LabModel {
   id: string;
   name: string;
   description: string;
-  category: "glass" | "can" | "pet" | "pp";
+  category: "glass" | "can" | "pet" | "pp" | "cup" | "pouch";
   volume: string;
   poster: string;
   asset: ProductAsset;
@@ -651,6 +653,39 @@ const pet320NataModel = fromPublished("cojo-pet320-watermelon-3d", {
 
 const findBatch = (id: string) => BATCH_MODELS.find((model) => model.id === id)!;
 
+const pouchStick18gModel: LabModel = {
+  id: "pouch-stick-18g",
+  name: "Stick pack 1",
+  description: "18–20 g 3-in-1 coffee stick pack · 35×154 mm · zig-zag crimped ends, folded back fin seal & 1:1 mm flat dieline.",
+  category: "pouch",
+  volume: "18 g · 35×154 mm",
+  poster: withPosterVer(stickPack18gManifest.poster),
+  asset: {
+    id: "pouch-stick-18g",
+    name: "Stick pack 1",
+    volumeMl: 18,
+    packaging: "pouch",
+    src: `${stickPack18gManifest.src}?v=${stickPack18gManifest.sha256.slice(0, 12)}`,
+    poster: withPosterVer(stickPack18gManifest.poster),
+    materialSlots: {
+      label: [...stickPack18gManifest.materialSlots.label],
+    },
+    textureSamplers: {
+      label: { wrapS: "repeat", wrapT: "clamp" },
+    },
+    orientation: [0, 0, 0],
+    cameraFraming: "bounds",
+  },
+  appearance: {
+    id: "pouch-stick-18g:blank",
+    requiredSlots: ["label"],
+    slots: {
+      label: { color: "#f6f5f2", metalness: 0.08, roughness: 0.26, clearcoat: 0.3, clearcoatRoughness: 0.2 },
+    },
+  },
+  frontYaw: 0,
+};
+
 /** All beverage models grouped cleanly by packaging type and sorted ascending by volume. */
 export const LAB_MODELS: LabModel[] = [
   // Glass Bottles (280 mL → 485 mL)
@@ -692,6 +727,12 @@ export const LAB_MODELS: LabModel[] = [
   findBatch("pp-1000-2"),
   findBatch("pp-1250"),
   findBatch("pp-2000"),
+
+  // Paper Coffee Cups (4 oz → 22 oz / 120 mL → 650 mL)
+  ...PAPER_CUP_MODELS,
+
+  // Flexible Pouches & Stick Packs
+  pouchStick18gModel,
 ];
 
 /** Keep the home showcase focused on three representative beverage geometries. */
@@ -963,6 +1004,20 @@ export const LAB_MODEL_FAMILIES: LabModelFamily[] = [
     poster: findBatch("pp-2000").poster,
     variants: [{ id: "standard", label: "Standard", order: 0, modelId: "pp-2000", available: true }],
   },
+
+  // --- PAPER CUPS ---
+  ...PAPER_CUP_FAMILIES,
+
+  // --- FLEXIBLE POUCHES & STICK PACKS ---
+  {
+    id: "pouch-stick-18g",
+    name: "Stick pack 1",
+    description: "18–20 g 3-in-1 coffee stick pack · 35×154 mm · zig-zag crimp seal & folded back fin seal",
+    category: "pouch",
+    volume: "18 g",
+    poster: pouchStick18gModel.poster,
+    variants: [{ id: "standard", label: "18 g (35×154 mm)", order: 0, modelId: pouchStick18gModel.id, available: true }],
+  },
 ];
 
 export function getLabModelFamily(id?: string | null): LabModelFamily | undefined {
@@ -1048,11 +1103,17 @@ export function getModelMaterialDefaults(id?: string | null): MaterialPreference
         : model.category === "can"
           ? "#c0c0c0"
           : "#ffffff"),
-    bodyColor: model.appearance.slots?.body?.color ?? "#ffffff",
+    bodyColor: model.category === "pouch" ? (model.appearance.slots?.label?.color ?? "#f6f5f2") : (model.appearance.slots?.body?.color ?? "#ffffff"),
     capMetalness: model.appearance.slots?.cap?.metalness ?? (model.category === "pet" ? 0 : 1),
     capRoughness:
       model.appearance.slots?.cap?.roughness ??
       (model.category === "glass" ? 0.388 : model.category === "pet" ? 0.29 : 0.22),
+    cupLidVisible: true,
+    cupLidHoleSize: 1,
+    sleeveVisible: true,
+    sleeveColor: model.appearance.slots?.sleeve?.color ?? "#c89f72",
+    sleeveMetalness: model.appearance.slots?.sleeve?.metalness ?? 0,
+    sleeveRoughness: model.appearance.slots?.sleeve?.roughness ?? 0.8,
     bodyMetalness: model.appearance.slots?.body?.metalness ?? (model.category === "can" ? 1 : 0),
     bodyRoughness:
       model.appearance.slots?.body?.roughness ??
@@ -1061,6 +1122,7 @@ export function getModelMaterialDefaults(id?: string | null): MaterialPreference
     roughness: model.appearance.slots?.label?.roughness ?? 0.15,
     metalness: model.appearance.slots?.label?.metalness ?? 0,
     ...BATCH_MATERIAL_DEFAULTS[model.id],
+    ...PAPER_CUP_MATERIAL_DEFAULTS[model.id],
   };
 }
 export { catalog as publishedCatalog };

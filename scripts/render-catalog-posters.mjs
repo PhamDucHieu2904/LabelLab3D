@@ -63,6 +63,13 @@ const POSTER_TARGETS = [
   { id: 'pp-1000-2', out: 'models/bottles/pp-1000-2-poster.webp' },
   { id: 'pp-1250', out: 'models/bottles/pp-1250-poster.webp' },
   { id: 'pp-2000', out: 'models/bottles/pp-2000-poster.webp' },
+
+  // Paper Coffee Cups (shared base poster from default 12 oz)
+  { id: 'cup-paper-12oz', out: 'models/cups/paper-cup-poster.webp' },
+  { id: 'cup-paper-2-12oz', out: 'models/cups/paper-cup-2-poster.webp' },
+
+  // Flexible Pouches & Stick Packs
+  { id: 'pouch-stick-18g', out: 'models/pouches/stick-pack-18g-poster.webp' },
 ];
 
 const CHROME_CANDIDATES = [
@@ -173,6 +180,7 @@ async function main() {
     chromeExe,
     [
       '--headless=new',
+      '--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
       `--remote-debugging-port=${CDP_PORT}`,
       '--window-size=1280,1024',
       '--enable-webgl',

@@ -31,6 +31,7 @@ export const RIGID_LID_BASE_TEMPLATE: PackagingTemplateDefinition = {
   maxDimensions: { length: 600, width: 480, height: 280 },
   heroFold: 0.78,
   openPreviewFold: 0.72,
+  lidOpenMinFold: 0.72,
   features: {
     lockTabs: false,
     dustFlapTaper: true,

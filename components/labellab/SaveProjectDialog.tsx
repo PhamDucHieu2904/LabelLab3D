@@ -213,7 +213,7 @@ export default function SaveProjectDialog({
                     )}
                     {hasCap && (
                       <span className={styles.swatchPill}>
-                        <i style={{ backgroundColor: settings.capColor }} /> {model.category === "can" ? t.studio.rail.top : t.studio.rail.cap}
+                        <i style={{ backgroundColor: settings.capColor }} /> {model.category === "can" ? t.studio.rail.top : model.category === "cup" ? t.studio.rail.cupLid : t.studio.rail.cap}
                       </span>
                     )}
                     {hasBody && (

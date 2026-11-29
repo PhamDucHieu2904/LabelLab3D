@@ -12,6 +12,7 @@ export type StudioMessages = {
   domains: {
     beverage: string;
     packaging: string;
+    cupsPouches: string;
     apparel: string;
     soon: string;
   };
@@ -44,12 +45,30 @@ export type StudioMessages = {
     headingBoxDesign: string;
     headingTopTab: string;
     headingCanBody: string;
+    cupSize: string;
+    headingCupSize: string;
+    cupSleeve: string;
+    headingCupSleeve: string;
+    cupLid: string;
+    headingCupLid: string;
+    cupBody: string;
+    headingCupBody: string;
     headingSizeSpec: (code: string) => string;
+  };
+  cupSizePanel: {
+    subtitle: string;
+    dimensionsLabel: string;
+    topBottomHeight: (topMm: number, botMm: number, hMm: number) => string;
+    dielineFrameLabel: string;
+    dielineFrameValue: (wMm: number, hMm: number, sweepDeg: number) => string;
+    openLabelCta: string;
+    popularBadge: string;
   };
   library: {
     modelLibrary: string;
     boxTemplates: string;
     searchPackaging: string;
+    searchCupsPouches: string;
     searchTemplates: string;
     filterCategory: string;
     filterModels: string;
@@ -63,6 +82,8 @@ export type StudioMessages = {
     catCans: string;
     catPet: string;
     catPp: string;
+    catCup: string;
+    catPouch: string;
     catTrays: string;
     catCarriers: string;
     catRigid: string;
@@ -73,6 +94,8 @@ export type StudioMessages = {
     kindCan: string;
     kindPet: string;
     kindPp: string;
+    kindCup: string;
+    kindPouch: string;
     noModels: string;
     clearFilters: string;
     pageOf: (page: number, total: number) => string;
@@ -115,6 +138,8 @@ export type StudioMessages = {
     camInside: string;
     foldOpen: string;
     foldClose: string;
+    foldZoneFull: string;
+    foldZoneLid: string;
     viewSplit: string;
     faces: string;
     viewLabel: (index: number) => string;
@@ -175,8 +200,18 @@ export type StudioMessages = {
     capColor: string;
     topColor: string;
     bodyColor: string;
+    pouchColor: string;
     metallic: string;
     roughness: string;
+    showCupLid: string;
+    cupLidHiddenHint: string;
+    lidHoleSize: string;
+    lidHoleSizeHint: string;
+    sleeveFinish: string;
+    showCupSleeve: string;
+    cupSleeveHiddenHint: string;
+    sleeveColor: string;
+    helpSleeve: string;
     helpCap: string;
     helpBody: string;
     helpLabel: string;
@@ -320,6 +355,9 @@ export type StudioMessages = {
     passcodePlaceholderUnchanged: string;
     passcodePlaceholderNew: string;
     allowFold: string;
+    allowFullUnfold: string;
+    allowFullUnfoldHintOff: string;
+    allowFullUnfoldHintOn: string;
     allowDimensions: string;
     allowBgSwitch: string;
     costFreeUpdate: string;
@@ -422,6 +460,8 @@ export type StudioMessages = {
     groupGlass: string;
     groupPet: string;
     groupPp: string;
+    groupCups: string;
+    groupPouches: string;
     boxOrientation: string;
     customTag: (name: string) => string;
     activeTag: (name: string) => string;
@@ -555,6 +595,7 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
   domains: {
     beverage: "Chai & Lon",
     packaging: "Hộp & Khay",
+    cupsPouches: "Ly & Túi",
     apparel: "Thời trang",
     soon: "SẮP RA",
   },
@@ -587,12 +628,30 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
     headingBoxDesign: "Thiết kế mặt hộp",
     headingTopTab: "Nắp & Khoen lon",
     headingCanBody: "Thân lon nhôm",
+    cupSize: "Size",
+    headingCupSize: "Size ly giấy (oz / mL)",
+    cupSleeve: "Đai bọc",
+    headingCupSleeve: "Đai bọc cách nhiệt (Cup Sleeve)",
+    cupLid: "Nắp ly",
+    headingCupLid: "Nắp ly cà phê",
+    cupBody: "Thân ly",
+    headingCupBody: "Giấy thân & viền ly",
     headingSizeSpec: (code) => `Kích thước · ${code}`,
+  },
+  cupSizePanel: {
+    subtitle: "Chọn dung tích ly giấy chuẩn. Mô hình 3D và khuôn dieline hình quạt trong mục Nhãn sẽ tự động cập nhật theo đúng kích thước.",
+    dimensionsLabel: "Kích thước thực tế (Ø miệng × Ø đáy × H)",
+    topBottomHeight: (topMm, botMm, hMm) => `Ø${topMm} × Ø${botMm} × ${hMm} mm`,
+    dielineFrameLabel: "Khung Dieline hình quạt (1:1 mm)",
+    dielineFrameValue: (wMm, hMm, sweepDeg) => `${wMm} × ${hMm} mm · Góc ${sweepDeg}°`,
+    openLabelCta: "Mở Nhãn & xem Dieline",
+    popularBadge: "Phổ biến",
   },
   library: {
     modelLibrary: "Thư viện mẫu 3D",
     boxTemplates: "Mẫu hộp & khay",
     searchPackaging: "Tìm chai, lon...",
+    searchCupsPouches: "Tìm ly giấy, gói que...",
     searchTemplates: "Tìm mã FEFCO / hộp...",
     filterCategory: "Lọc loại hộp",
     filterModels: "Lọc loại mẫu",
@@ -606,6 +665,8 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
     catCans: "Lon nhôm",
     catPet: "PET",
     catPp: "PP",
+    catCup: "Ly giấy",
+    catPouch: "Túi / Gói",
     catTrays: "Khay",
     catCarriers: "Quai xách",
     catRigid: "Hộp cứng",
@@ -616,6 +677,8 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
     kindCan: "Lon nhôm",
     kindPet: "Chai PET",
     kindPp: "Chai PP",
+    kindCup: "Ly giấy",
+    kindPouch: "Gói que",
     noModels: "Không tìm thấy mẫu phù hợp.",
     clearFilters: "Xóa bộ lọc",
     pageOf: (page, total) => `Trang ${page} / ${total}`,
@@ -658,6 +721,8 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
     camInside: "Bên trong",
     foldOpen: "Mở phẳng",
     foldClose: "Đóng hộp",
+    foldZoneFull: "Mở phẳng toàn bộ",
+    foldZoneLid: "Mở / đóng nắp",
     viewSplit: "Chia đôi",
     faces: "Mặt hộp",
     viewLabel: (index) => `Góc ${index}`,
@@ -745,8 +810,18 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
     capColor: "Màu nắp",
     topColor: "Màu nắp lon",
     bodyColor: "Màu thân",
+    pouchColor: "Màu màng gói",
     metallic: "Ánh kim",
     roughness: "Độ nhám",
+    showCupLid: "Hiển thị nắp ly",
+    cupLidHiddenHint: "Đang ẩn nắp ly. Tích chọn ở trên để bật lại nắp và chỉnh màu sắc, độ nhám, lỗ uống.",
+    lidHoleSize: "Kích thước lỗ uống",
+    lidHoleSizeHint: "Thu nhỏ hoặc mở rộng khe lỗ uống trên nắp ly (15% – 140%, mặc định 100%).",
+    sleeveFinish: "Đai bọc ly (Cup Sleeve)",
+    showCupSleeve: "Hiển thị đai bọc ly",
+    cupSleeveHiddenHint: "Đang ẩn đai bọc cách nhiệt. Tích chọn ở trên để bật lại đai bọc, đổi màu hoặc dán thiết kế.",
+    sleeveColor: "Màu đai bọc",
+    helpSleeve: "Đổi màu giấy đai bọc hoặc tải thiết kế riêng theo khuôn quạt 1:1 mm. Viền cắt trên/dưới luôn đồng bộ màu đã chọn.",
     helpCap: "Giảm độ nhám để bóng loáng; tăng lên để mịn lì.",
     helpBody: "Tăng ánh kim để phản chiếu mạnh, tăng độ nhám để mịn mờ.",
     helpLabel: "Chọn cách bề mặt nhãn in phản chiếu ánh sáng.",
@@ -891,7 +966,12 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
     passcodeHint: "Mật khẩu truy cập (4–32 ký tự)",
     passcodePlaceholderUnchanged: "•••••••• (giữ nguyên)",
     passcodePlaceholderNew: "Nhập mật khẩu gửi cho khách",
-    allowFold: "Cho kéo mở/đóng hộp CAD",
+    allowFold: "Cho kéo mở/đóng nắp hộp",
+    allowFullUnfold: "Cho mở phẳng toàn bộ hộp",
+    allowFullUnfoldHintOff:
+      "Mặc định khách chỉ kéo trong vùng xanh cyan (mở/đóng nắp) để giữ dáng mockup đẹp, không bị bung phẳng thùng.",
+    allowFullUnfoldHintOn:
+      "Khách có thể kéo thêm sang vùng xanh dương để trải phẳng hoàn toàn phôi hộp/thùng.",
     allowDimensions: "Cho xem kích thước mm",
     allowBgSwitch: "Cho đổi nền xem",
     costFreeUpdate: "Cập nhật nội dung trên link đã tạo hoàn toàn miễn phí (0 coin) và giữ nguyên đường link cũ.",
@@ -1005,6 +1085,8 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
     groupGlass: "Chai thủy tinh",
     groupPet: "Chai PET",
     groupPp: "Chai PP",
+    groupCups: "Ly giấy",
+    groupPouches: "Túi & Gói cà phê",
     boxOrientation: "Hướng đặt hộp",
     customTag: (name) => `Dự án: ${name}`,
     activeTag: (name) => `Đang dùng: ${name}`,
@@ -1243,6 +1325,7 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
   domains: {
     beverage: "Bottles & Cans",
     packaging: "Boxes & Trays",
+    cupsPouches: "Cups & Pouches",
     apparel: "Apparel",
     soon: "SOON",
   },
@@ -1275,12 +1358,30 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
     headingBoxDesign: "Box Design",
     headingTopTab: "Top & Tab",
     headingCanBody: "Can Body",
+    cupSize: "Size",
+    headingCupSize: "Cup Size (oz / mL)",
+    cupSleeve: "Sleeve",
+    headingCupSleeve: "Heat-Insulating Cup Sleeve",
+    cupLid: "Cup Lid",
+    headingCupLid: "Coffee Cup Lid",
+    cupBody: "Cup Paper",
+    headingCupBody: "Paper Rim & Body",
     headingSizeSpec: (code) => `Size & Spec · ${code}`,
+  },
+  cupSizePanel: {
+    subtitle: "Pick a standard coffee cup capacity. Both the 3D cup geometry and the conical fan dieline in Label update automatically.",
+    dimensionsLabel: "Real dimensions (Top Ø × Bottom Ø × H)",
+    topBottomHeight: (topMm, botMm, hMm) => `Ø${topMm} × Ø${botMm} × ${hMm} mm`,
+    dielineFrameLabel: "Conical Fan Dieline (1:1 mm)",
+    dielineFrameValue: (wMm, hMm, sweepDeg) => `${wMm} × ${hMm} mm · ${sweepDeg}°`,
+    openLabelCta: "Open Label & Dieline",
+    popularBadge: "Popular",
   },
   library: {
     modelLibrary: "Model library",
     boxTemplates: "Box templates",
     searchPackaging: "Search packaging...",
+    searchCupsPouches: "Search cups, pouches...",
     searchTemplates: "Search FEFCO / box...",
     filterCategory: "Filter category",
     filterModels: "Filter category",
@@ -1294,6 +1395,8 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
     catCans: "Cans",
     catPet: "PET",
     catPp: "PP",
+    catCup: "Paper Cups",
+    catPouch: "Pouches",
     catTrays: "Trays",
     catCarriers: "Carriers",
     catRigid: "Rigid",
@@ -1304,6 +1407,8 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
     kindCan: "Alu can",
     kindPet: "PET bottle",
     kindPp: "PP bottle",
+    kindCup: "Paper cup",
+    kindPouch: "Stick pack",
     noModels: "No matching models found.",
     clearFilters: "Clear filters",
     pageOf: (page, total) => `Page ${page} / ${total}`,
@@ -1346,6 +1451,8 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
     camInside: "Inside",
     foldOpen: "Open",
     foldClose: "Close",
+    foldZoneFull: "Unfold flat",
+    foldZoneLid: "Open / close lid",
     viewSplit: "Split",
     faces: "Faces",
     viewLabel: (index) => `View ${index}`,
@@ -1433,8 +1540,18 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
     capColor: "Cap color",
     topColor: "Top color",
     bodyColor: "Body color",
+    pouchColor: "Foil color",
     metallic: "Metallic",
     roughness: "Roughness",
+    showCupLid: "Show cup lid",
+    cupLidHiddenHint: "Cup lid is hidden. Check above to show the lid and edit its color, finish, and sip hole.",
+    lidHoleSize: "Sip hole size",
+    lidHoleSizeHint: "Shrink or widen the coffee lid drinking slot (15% – 140%, default 100%).",
+    sleeveFinish: "Cup sleeve",
+    showCupSleeve: "Show cup sleeve",
+    cupSleeveHiddenHint: "Cup sleeve is hidden. Check above to show the sleeve, change its paper color, or apply sleeve artwork.",
+    sleeveColor: "Sleeve color",
+    helpSleeve: "Customize the kraft sleeve color or upload custom artwork using its exact 1:1 mm conical dieline.",
     helpCap: "Less roughness gives a polished finish. More adds a soft, matte look.",
     helpBody: "Shape reflections with metallic, then soften them with roughness.",
     helpLabel: "Choose how the printed artwork reflects light.",
@@ -1580,7 +1697,12 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
     passcodeHint: "Passcode (4–32 characters)",
     passcodePlaceholderUnchanged: "•••••••• (unchanged)",
     passcodePlaceholderNew: "Enter client passcode",
-    allowFold: "Fold / open CAD boxes",
+    allowFold: "Open / close box lid",
+    allowFullUnfold: "Allow full flat unfold",
+    allowFullUnfoldHintOff:
+      "By default, viewers can only slide in the cyan zone (open/close lid) so the mockup stays cleanly assembled.",
+    allowFullUnfoldHintOn:
+      "Viewers can also drag into the blue zone to completely unfold the box flat.",
     allowDimensions: "3D mm dimensions",
     allowBgSwitch: "Switch backdrop",
     costFreeUpdate: "Updating an existing share link is free (0 coins) and keeps the same URL.",
@@ -1694,6 +1816,8 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
     groupGlass: "Glass Bottles",
     groupPet: "PET Bottles",
     groupPp: "PP Bottles",
+    groupCups: "Paper Cups",
+    groupPouches: "Pouches & Stick Packs",
     boxOrientation: "Box orientation",
     customTag: (name) => `Custom: ${name}`,
     activeTag: (name) => `Active: ${name}`,

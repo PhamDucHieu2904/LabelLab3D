@@ -1,0 +1,181 @@
+{
+  "id": "paper-cup",
+  "src": "/models/cups/paper-cup.glb",
+  "poster": "/models/cups/paper-cup-poster.webp",
+  "bytes": 133680,
+  "sha256": "fc02cfd0b8a615186caf3b7541e03c2d8442087f3901494dd9f64070cd956929",
+  "baseSpec": {
+    "topDiameterMm": 90,
+    "bottomDiameterMm": 60,
+    "heightMm": 112,
+    "labelBottomMm": 2,
+    "labelTopMm": 108,
+    "lidSkirtDropMm": 10.4
+  },
+  "materialSlots": {
+    "label": [
+      "CupLabel"
+    ],
+    "body": [
+      "CupBody"
+    ],
+    "cap": [
+      "CupLid"
+    ]
+  },
+  "sizes": {
+    "cup-paper-4oz": {
+      "oz": 4,
+      "volumeMl": 120,
+      "topDiameterMm": 62,
+      "bottomDiameterMm": 45,
+      "heightMm": 61,
+      "frameWidthMm": 185.7,
+      "frameHeightMm": 71.7,
+      "sweepDeg": 49.7,
+      "guideSrc": "/assets/dielines/cup-paper-4oz.svg"
+    },
+    "cup-paper-6oz": {
+      "oz": 6,
+      "volumeMl": 180,
+      "topDiameterMm": 72,
+      "bottomDiameterMm": 52,
+      "heightMm": 78,
+      "frameWidthMm": 217.3,
+      "frameHeightMm": 89.6,
+      "sweepDeg": 45.8,
+      "guideSrc": "/assets/dielines/cup-paper-6oz.svg"
+    },
+    "cup-paper-8oz": {
+      "oz": 8,
+      "volumeMl": 240,
+      "topDiameterMm": 80,
+      "bottomDiameterMm": 56,
+      "heightMm": 93,
+      "frameWidthMm": 241.6,
+      "frameHeightMm": 106,
+      "sweepDeg": 46.1,
+      "guideSrc": "/assets/dielines/cup-paper-8oz.svg"
+    },
+    "cup-paper-9oz": {
+      "oz": 9,
+      "volumeMl": 270,
+      "topDiameterMm": 78,
+      "bottomDiameterMm": 54,
+      "heightMm": 95,
+      "frameWidthMm": 235.8,
+      "frameHeightMm": 107,
+      "sweepDeg": 45.1,
+      "guideSrc": "/assets/dielines/cup-paper-9oz.svg"
+    },
+    "cup-paper-10oz": {
+      "oz": 10,
+      "volumeMl": 300,
+      "topDiameterMm": 84,
+      "bottomDiameterMm": 56,
+      "heightMm": 100,
+      "frameWidthMm": 252.3,
+      "frameHeightMm": 114.1,
+      "sweepDeg": 49.9,
+      "guideSrc": "/assets/dielines/cup-paper-10oz.svg"
+    },
+    "cup-paper-12oz": {
+      "oz": 12,
+      "volumeMl": 360,
+      "topDiameterMm": 90,
+      "bottomDiameterMm": 60,
+      "heightMm": 112,
+      "frameWidthMm": 271.4,
+      "frameHeightMm": 126.5,
+      "sweepDeg": 47.8,
+      "guideSrc": "/assets/dielines/cup-paper-12oz.svg"
+    },
+    "cup-paper-14oz": {
+      "oz": 14,
+      "volumeMl": 420,
+      "topDiameterMm": 90,
+      "bottomDiameterMm": 60,
+      "heightMm": 120,
+      "frameWidthMm": 272.6,
+      "frameHeightMm": 133.2,
+      "sweepDeg": 44.7,
+      "guideSrc": "/assets/dielines/cup-paper-14oz.svg"
+    },
+    "cup-paper-16oz": {
+      "oz": 16,
+      "volumeMl": 480,
+      "topDiameterMm": 90,
+      "bottomDiameterMm": 60,
+      "heightMm": 135,
+      "frameWidthMm": 274.4,
+      "frameHeightMm": 146.1,
+      "sweepDeg": 39.8,
+      "guideSrc": "/assets/dielines/cup-paper-16oz.svg"
+    },
+    "cup-paper-20oz": {
+      "oz": 20,
+      "volumeMl": 600,
+      "topDiameterMm": 90,
+      "bottomDiameterMm": 59,
+      "heightMm": 158,
+      "frameWidthMm": 276,
+      "frameHeightMm": 167,
+      "sweepDeg": 35.1,
+      "guideSrc": "/assets/dielines/cup-paper-20oz.svg"
+    },
+    "cup-paper-22oz": {
+      "oz": 22,
+      "volumeMl": 650,
+      "topDiameterMm": 90,
+      "bottomDiameterMm": 62,
+      "heightMm": 165,
+      "frameWidthMm": 277.4,
+      "frameHeightMm": 172.5,
+      "sweepDeg": 30.4,
+      "guideSrc": "/assets/dielines/cup-paper-22oz.svg"
+    }
+  },
+  "compression": {
+    "extension": "KHR_draco_mesh_compression",
+    "encoder": "draco3dgltf 1.5.7",
+    "method": "edgebreaker",
+    "precisionBits": {
+      "POSITION": 18,
+      "NORMAL": 14,
+      "TEXCOORD_0": 16
+    },
+    "lossless": false,
+    "simplification": false,
+    "uncompressedBytes": 956884,
+    "savedPercent": 86.03,
+    "triangles": 33136,
+    "topologyPreserved": true,
+    "maxPositionErrorMeters": 3.48996963077939e-7,
+    "maxNormalAngleDegrees": 0.014390916334347227,
+    "maxUvError": 0.00000762939453125,
+    "maxUvErrorAt4096px": 0.03125,
+    "sceneSha256": "9686327788b25d107c01d657740566f1db09432e33ea959fafa37179e9c5e6b3",
+    "decodedPositionHashes": [
+      "0e767392cfceaa7d794169ce1fbed93affecd938aa44c87ec693b8c924cfbda8",
+      "06b859015013b7923074037e1c5b36a572ecbc0bc169cba2b71a3a0d4c9db091",
+      "15e9702b1001ac9972d8346a2c26791c56461a9108435a043204820699bcd58b"
+    ],
+    "decodedAttributeHashes": [
+      {
+        "POSITION": "0e767392cfceaa7d794169ce1fbed93affecd938aa44c87ec693b8c924cfbda8",
+        "NORMAL": "67c6744d117df119cdfe022798fcbc015b28737cc9f77afbdd0629c5da6c3d58",
+        "TEXCOORD_0": "7c26e818936513c67b97a736433758d5f8b81bd424c9c9ceb022cc20ae57c807"
+      },
+      {
+        "POSITION": "06b859015013b7923074037e1c5b36a572ecbc0bc169cba2b71a3a0d4c9db091",
+        "NORMAL": "97fd725ca15698b93f97fdfec0862ba239b1a64274a1a50c6c25eb4135f2c44a",
+        "TEXCOORD_0": "b86acf482579097e031168b9e7ac06997332deb64ce002e877a886dd8a210eed"
+      },
+      {
+        "POSITION": "15e9702b1001ac9972d8346a2c26791c56461a9108435a043204820699bcd58b",
+        "NORMAL": "e77346713a92c1174163635c804eb7377ed95c983bc66dd2e7093433f0750960",
+        "TEXCOORD_0": "193e3689c1fcda70cec9defba59c019cce031c14da4675be00b7bcaee42c557d"
+      }
+    ]
+  }
+}

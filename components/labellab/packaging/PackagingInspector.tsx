@@ -38,6 +38,7 @@ import {
 } from "@/lib/packaging-cad/materials/paper-presets";
 import {
   canPackRetailBoxes,
+  clampPackGrid,
   computeBottlePackLayout,
   DEFAULT_PACKABLE_BOX_TEMPLATE_ID,
   getBeverageFootprintMm,
@@ -45,6 +46,9 @@ import {
   getRetailBoxFootprintMm,
   isPackableRetailBoxTemplate,
   PACK_GRID_PRESETS,
+  PACK_MAX_COLS,
+  PACK_MAX_ROWS,
+  PACK_MAX_TOTAL_ITEMS,
   snapPackedBoxYawDeg,
   type BeverageFootprintMm,
 } from "@/lib/packaging-cad/pack-layout";
@@ -138,15 +142,19 @@ export default function PackagingInspector({
       ? "projects"
       : "catalog",
   );
+  const [colsDraft, setColsDraft] = useState<string | null>(null);
+  const [rowsDraft, setRowsDraft] = useState<string | null>(null);
 
   const packModelGroups: ReadonlyArray<{
     label: string;
-    category: "can" | "glass" | "pet" | "pp";
+    category: "can" | "glass" | "pet" | "pp" | "cup" | "pouch";
   }> = [
     { label: pkg.groupCans, category: "can" },
     { label: pkg.groupGlass, category: "glass" },
     { label: pkg.groupPet, category: "pet" },
     { label: pkg.groupPp, category: "pp" },
+    { label: pkg.groupCups, category: "cup" },
+    { label: pkg.groupPouches, category: "pouch" },
   ];
 
   const activeCustomProject = !isPackingBox && bottlePack.customProjectId
@@ -176,6 +184,13 @@ export default function PackagingInspector({
   const activeItemFootprint = isPackingBox
     ? getRetailBoxFootprintMm(activeBoxParams)
     : bottleFootprint;
+  const isNonCircularItem =
+    isPackingBox ||
+    selectedBottle.category === "pouch" ||
+    Math.abs(activeItemFootprint.diameterXMm - activeItemFootprint.diameterZMm) > 3;
+  const itemDimensionsText = isNonCircularItem
+    ? `${Math.round(activeItemFootprint.diameterXMm)} × ${Math.round(activeItemFootprint.diameterZMm)} × ${Math.round(activeItemFootprint.heightMm)} mm`
+    : `Ø ${Math.round(activeItemFootprint.diameterXMm)} × ${Math.round(activeItemFootprint.heightMm)} mm`;
   const packLayout = bottlePack.enabled
     ? computeBottlePackLayout(solved, activeItemFootprint, bottlePack)
     : null;
@@ -563,9 +578,18 @@ export default function PackagingInspector({
                                     {base.name} · {base.volume}
                                   </small>
                                   <span className={styles.customProjectDots}>
-                                    <i title={project.settings.liquidColor} style={{ backgroundColor: project.settings.liquidColor }} />
-                                    <i title={project.settings.capColor} style={{ backgroundColor: project.settings.capColor }} />
-                                    <i title={project.settings.bodyColor} style={{ backgroundColor: project.settings.bodyColor }} />
+                                    {Boolean(base.asset.materialSlots?.liquid?.length) && (
+                                      <i title={project.settings.liquidColor} style={{ backgroundColor: project.settings.liquidColor }} />
+                                    )}
+                                    {Boolean(base.asset.materialSlots?.cap?.length || base.asset.materialSlots?.tab?.length) && (
+                                      <i title={project.settings.capColor} style={{ backgroundColor: project.settings.capColor }} />
+                                    )}
+                                    {(Boolean(base.asset.materialSlots?.body?.length) || base.category === "pouch") && (
+                                      <i title={project.settings.bodyColor} style={{ backgroundColor: project.settings.bodyColor }} />
+                                    )}
+                                    {Boolean(base.asset.materialSlots?.sleeve?.length) && (
+                                      <i title={project.settings.sleeveColor} style={{ backgroundColor: project.settings.sleeveColor }} />
+                                    )}
                                     {project.artworkBlob && <span className={styles.customProjectTag}>{pkg.customLabelTag}</span>}
                                   </span>
                                 </span>
@@ -728,7 +752,7 @@ export default function PackagingInspector({
                             <optgroup key={group.category} label={group.label}>
                               {items.map((m) => (
                                 <option key={m.id} value={m.id}>
-                                  {m.name} ({m.volume})
+                                  {m.category === "cup" ? m.name : `${m.name} (${m.volume})`}
                                 </option>
                               ))}
                             </optgroup>
@@ -736,11 +760,7 @@ export default function PackagingInspector({
                         })}
                       </select>
                       <div className={styles.comboMetaLine}>
-                        <span>
-                          {isPackingBox
-                            ? `${Math.round(activeItemFootprint.diameterXMm)} × ${Math.round(activeItemFootprint.diameterZMm)} × ${Math.round(activeItemFootprint.heightMm)} mm`
-                            : `Ø ${Math.round(bottleFootprint.diameterXMm)} × ${Math.round(bottleFootprint.heightMm)} mm`}
-                        </span>
+                        <span>{itemDimensionsText}</span>
                         {isPackingBox ? (
                           <span className={styles.comboSyncTag}>
                             {activeCustomBoxProject
@@ -761,11 +781,7 @@ export default function PackagingInspector({
 
                 {packSourceTab === "projects" && (activeCustomProject || activeCustomBoxProject) && (
                   <div className={styles.comboMetaLine}>
-                    <span>
-                      {isPackingBox
-                        ? `${Math.round(activeItemFootprint.diameterXMm)} × ${Math.round(activeItemFootprint.diameterZMm)} × ${Math.round(activeItemFootprint.heightMm)} mm`
-                        : `Ø ${Math.round(bottleFootprint.diameterXMm)} × ${Math.round(bottleFootprint.heightMm)} mm`}
-                    </span>
+                    <span>{itemDimensionsText}</span>
                     <span className={styles.comboSyncTag}>
                       {pkg.activeTag(
                         isPackingBox
@@ -814,7 +830,11 @@ export default function PackagingInspector({
                         className={styles.comboGridBtn}
                         aria-pressed={active}
                         disabled={disabled}
-                        onClick={() => onChangeBottlePack({ cols: preset.cols, rows: preset.rows })}
+                        onClick={() => {
+                          setColsDraft(null);
+                          setRowsDraft(null);
+                          onChangeBottlePack({ cols: preset.cols, rows: preset.rows });
+                        }}
                       >
                         {pkg.gridPresetLabel(preset.cols, preset.rows, preset.label)}
                       </button>
@@ -822,47 +842,157 @@ export default function PackagingInspector({
                   })}
                 </div>
 
-                {/* Custom Columns × Rows Steppers */}
+                {/* Custom Columns × Rows Steppers (direct keyboard entry + +/- up to 24×24, max 120 items) */}
                 <div className={styles.comboStepperRow}>
                   <div className={styles.comboStepper}>
-                    <span>{pkg.colsLabel}</span>
+                    <label htmlFor="pkg-pack-cols">{pkg.colsLabel}</label>
                     <div className={styles.comboStepperControls}>
                       <button
                         type="button"
                         aria-label="-"
                         disabled={disabled || bottlePack.cols <= 1}
-                        onClick={() => onChangeBottlePack({ cols: Math.max(1, bottlePack.cols - 1) })}
+                        onClick={() => {
+                          setColsDraft(null);
+                          onChangeBottlePack({ cols: Math.max(1, bottlePack.cols - 1) });
+                        }}
                       >
                         −
                       </button>
-                      <strong>{bottlePack.cols}</strong>
+                      <input
+                        id="pkg-pack-cols"
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        className={styles.comboStepperInput}
+                        disabled={disabled}
+                        aria-label={pkg.colsLabel}
+                        title={`1–${PACK_MAX_COLS} (max ${PACK_MAX_TOTAL_ITEMS})`}
+                        value={colsDraft ?? String(bottlePack.cols)}
+                        onFocus={(e) => {
+                          setColsDraft(String(bottlePack.cols));
+                          e.currentTarget.select();
+                        }}
+                        onChange={(e) => {
+                          const digits = e.target.value.replace(/[^0-9]/g, "").slice(0, 2);
+                          setColsDraft(digits);
+                          if (!digits) return;
+                          const parsed = Number.parseInt(digits, 10);
+                          if (Number.isFinite(parsed) && parsed >= 1) {
+                            onChangeBottlePack(clampPackGrid(parsed, bottlePack.rows, "cols"));
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.currentTarget.blur();
+                          } else if (e.key === "Escape") {
+                            setColsDraft(null);
+                            e.currentTarget.blur();
+                          }
+                        }}
+                        onBlur={() => {
+                          if (colsDraft) {
+                            const parsed = Number.parseInt(colsDraft, 10);
+                            if (Number.isFinite(parsed) && parsed >= 1) {
+                              onChangeBottlePack(clampPackGrid(parsed, bottlePack.rows, "cols"));
+                            }
+                          }
+                          setColsDraft(null);
+                        }}
+                      />
                       <button
                         type="button"
                         aria-label="+"
-                        disabled={disabled || bottlePack.cols >= 6}
-                        onClick={() => onChangeBottlePack({ cols: Math.min(6, bottlePack.cols + 1) })}
+                        disabled={
+                          disabled ||
+                          bottlePack.cols >= PACK_MAX_COLS ||
+                          (bottlePack.cols + 1) * bottlePack.rows > PACK_MAX_TOTAL_ITEMS
+                        }
+                        title={
+                          (bottlePack.cols + 1) * bottlePack.rows > PACK_MAX_TOTAL_ITEMS
+                            ? `Max ${PACK_MAX_TOTAL_ITEMS}`
+                            : undefined
+                        }
+                        onClick={() => {
+                          setColsDraft(null);
+                          onChangeBottlePack(clampPackGrid(bottlePack.cols + 1, bottlePack.rows, "cols"));
+                        }}
                       >
                         +
                       </button>
                     </div>
                   </div>
                   <div className={styles.comboStepper}>
-                    <span>{pkg.rowsLabel}</span>
+                    <label htmlFor="pkg-pack-rows">{pkg.rowsLabel}</label>
                     <div className={styles.comboStepperControls}>
                       <button
                         type="button"
                         aria-label="-"
                         disabled={disabled || bottlePack.rows <= 1}
-                        onClick={() => onChangeBottlePack({ rows: Math.max(1, bottlePack.rows - 1) })}
+                        onClick={() => {
+                          setRowsDraft(null);
+                          onChangeBottlePack({ rows: Math.max(1, bottlePack.rows - 1) });
+                        }}
                       >
                         −
                       </button>
-                      <strong>{bottlePack.rows}</strong>
+                      <input
+                        id="pkg-pack-rows"
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        className={styles.comboStepperInput}
+                        disabled={disabled}
+                        aria-label={pkg.rowsLabel}
+                        title={`1–${PACK_MAX_ROWS} (max ${PACK_MAX_TOTAL_ITEMS})`}
+                        value={rowsDraft ?? String(bottlePack.rows)}
+                        onFocus={(e) => {
+                          setRowsDraft(String(bottlePack.rows));
+                          e.currentTarget.select();
+                        }}
+                        onChange={(e) => {
+                          const digits = e.target.value.replace(/[^0-9]/g, "").slice(0, 2);
+                          setRowsDraft(digits);
+                          if (!digits) return;
+                          const parsed = Number.parseInt(digits, 10);
+                          if (Number.isFinite(parsed) && parsed >= 1) {
+                            onChangeBottlePack(clampPackGrid(bottlePack.cols, parsed, "rows"));
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.currentTarget.blur();
+                          } else if (e.key === "Escape") {
+                            setRowsDraft(null);
+                            e.currentTarget.blur();
+                          }
+                        }}
+                        onBlur={() => {
+                          if (rowsDraft) {
+                            const parsed = Number.parseInt(rowsDraft, 10);
+                            if (Number.isFinite(parsed) && parsed >= 1) {
+                              onChangeBottlePack(clampPackGrid(bottlePack.cols, parsed, "rows"));
+                            }
+                          }
+                          setRowsDraft(null);
+                        }}
+                      />
                       <button
                         type="button"
                         aria-label="+"
-                        disabled={disabled || bottlePack.rows >= 4}
-                        onClick={() => onChangeBottlePack({ rows: Math.min(4, bottlePack.rows + 1) })}
+                        disabled={
+                          disabled ||
+                          bottlePack.rows >= PACK_MAX_ROWS ||
+                          bottlePack.cols * (bottlePack.rows + 1) > PACK_MAX_TOTAL_ITEMS
+                        }
+                        title={
+                          bottlePack.cols * (bottlePack.rows + 1) > PACK_MAX_TOTAL_ITEMS
+                            ? `Max ${PACK_MAX_TOTAL_ITEMS}`
+                            : undefined
+                        }
+                        onClick={() => {
+                          setRowsDraft(null);
+                          onChangeBottlePack(clampPackGrid(bottlePack.cols, bottlePack.rows + 1, "rows"));
+                        }}
                       >
                         +
                       </button>
