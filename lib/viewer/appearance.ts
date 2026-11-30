@@ -137,7 +137,7 @@ export function createAppearanceHandle(root: THREE.Object3D, asset: ProductAsset
         // both the PBR surface and scattering. Its surface tint stays calibrated.
         // Printed cup-sleeve, flexible-pouch, or surface-decal artwork stays untinted white.
         const preserveArtworkWhite =
-          (slot === 'sleeve' || isSurfaceDecalSlot(slot) || (slot === 'label' && asset.packaging === 'pouch')) &&
+          (slot === 'sleeve' || isSurfaceDecalSlot(slot) || (slot === 'label' && (asset.packaging === 'pouch' || asset.packaging === 'carton'))) &&
           Boolean(material.map);
         const color = preserveArtworkWhite
           ? '#ffffff'
@@ -260,7 +260,7 @@ export function createAppearanceHandle(root: THREE.Object3D, asset: ProductAsset
           if (printTexture && slot === labelSlot) { material.map = printTexture; material.color.set('#ffffff'); }
           if (override.baseColorMap) {
             material.map = await loadTexture(override.baseColorMap, true, sampler);
-            if (slot === 'sleeve' || isSurfaceDecalSlot(slot) || (slot === 'label' && asset.packaging === 'pouch')) {
+            if (slot === 'sleeve' || isSurfaceDecalSlot(slot) || (slot === 'label' && (asset.packaging === 'pouch' || asset.packaging === 'carton'))) {
               material.color.set('#ffffff');
             }
           }

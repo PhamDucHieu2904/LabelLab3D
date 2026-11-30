@@ -64,7 +64,7 @@ export function createMaterialOverrides(settings: ScenePreferences, model: LabMo
     };
   }
   if (slots.label?.length) overrides.label = {
-    ...(model.category === 'pouch' && typeof settings.bodyColor === 'string' ? { color: settings.bodyColor } : {}),
+    ...((model.category === 'pouch' || model.category === 'carton') && typeof settings.bodyColor === 'string' ? { color: settings.bodyColor } : {}),
     textureOffsetX: settings.labelOffset / 100,
     roughness: settings.roughness,
     metalness: settings.metalness,

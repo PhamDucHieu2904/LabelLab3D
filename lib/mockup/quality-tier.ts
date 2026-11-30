@@ -121,7 +121,7 @@ const HEAVY_ASSET_IDS = new Set([
 export function classifySceneWeight(asset?: ProductAsset | null, isProcedural = false): SceneWeight {
   if (isProcedural) return 'light';
   if (!asset) return 'light';
-  if (asset.packaging === 'can' || asset.packaging === 'pouch' || asset.packaging === 'other') return 'light';
+  if (asset.packaging === 'can' || asset.packaging === 'pouch' || asset.packaging === 'carton' || asset.packaging === 'other') return 'light';
   if (HEAVY_ASSET_IDS.has(asset.id)) return 'heavy';
   if (/glass-290|glass-300|glass-485|basil|aloe|nata|pet-1500/i.test(asset.id)) return 'heavy';
   return 'medium';

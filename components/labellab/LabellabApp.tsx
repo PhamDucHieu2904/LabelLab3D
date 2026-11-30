@@ -295,6 +295,7 @@ export default function LabellabApp() {
         { id: "can", label: st.library.catCans, count: modelCategoryCounts.can ?? 0 },
         { id: "pet", label: st.library.catPet, count: modelCategoryCounts.pet ?? 0 },
         { id: "pp", label: st.library.catPp, count: modelCategoryCounts.pp ?? 0 },
+        { id: "carton", label: st.library.catTetraCarton, count: modelCategoryCounts.carton ?? 0 },
       ];
   const lastBeverageModelIdRef = useRef<string>(DEFAULT_PREFERENCES.modelId);
   const lastCupsPouchesModelIdRef = useRef<string>("cup-paper-12oz");
@@ -3165,7 +3166,7 @@ export default function LabellabApp() {
                           {family.name}
                         </strong>
                         <span className={modelLibrary.caption}>
-                          ({family.category === "glass" ? st.library.kindGlass : family.category === "can" ? st.library.kindCan : family.category === "pp" ? st.library.kindPp : family.category === "cup" ? st.library.kindCup : family.category === "pouch" ? st.library.kindPouch : st.library.kindPet})
+                          ({family.category === "glass" ? st.library.kindGlass : family.category === "can" ? st.library.kindCan : family.category === "pp" ? st.library.kindPp : family.category === "carton" ? st.library.kindCarton : family.category === "cup" ? st.library.kindCup : family.category === "pouch" ? st.library.kindPouch : st.library.kindPet})
                         </span>
                       </button>
                       );

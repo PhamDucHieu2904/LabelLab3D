@@ -127,7 +127,7 @@ export default function PropertiesPanel({ model, settings, onChange, artwork, sl
     if (selected === "sleeve") onChange({ sleeveVisible: defaults.sleeveVisible, sleeveColor: defaults.sleeveColor, sleeveMetalness: defaults.sleeveMetalness, sleeveRoughness: defaults.sleeveRoughness });
     if (selected === "bottom") onChange({ bottomMetalness: defaults.bottomMetalness, bottomRoughness: defaults.bottomRoughness });
     if (selected === "body") onChange({ bodyColor: defaults.bodyColor, bodyMetalness: defaults.bodyMetalness, bodyRoughness: defaults.bodyRoughness });
-    if (selected === "label") onChange({ labelOffset: defaults.labelOffset, roughness: defaults.roughness, metalness: defaults.metalness, ...(model.category === "pouch" ? { bodyColor: defaults.bodyColor } : {}) });
+    if (selected === "label") onChange({ labelOffset: defaults.labelOffset, roughness: defaults.roughness, metalness: defaults.metalness, ...(model.category === "pouch" || model.category === "carton" ? { bodyColor: defaults.bodyColor } : {}) });
   };
   // Keep ArtworkLibrary instances mounted in the tree even when another part is active so direct 3D
   // clicks on labels, cup sleeves, cap tops, or bottom dates always trigger the editor modal seamlessly.
@@ -308,8 +308,13 @@ export default function PropertiesPanel({ model, settings, onChange, artwork, sl
       <p className={styles.help}>{p.helpBody}</p>
     </>}
     {selected === "label" && <>
-      {model.category === "pouch" && (
-        <PropertyColor id="pouch-color" label={p.pouchColor} value={settings.bodyColor} onChange={(bodyColor) => onChange({ bodyColor })} />
+      {(model.category === "pouch" || model.category === "carton") && (
+        <PropertyColor
+          id={model.category === "carton" ? "carton-color" : "pouch-color"}
+          label={model.category === "carton" ? p.cartonColor : p.pouchColor}
+          value={settings.bodyColor}
+          onChange={(bodyColor) => onChange({ bodyColor })}
+        />
       )}
       <div className={styles.controlGrid}>
         <PropertyNumber id="label-metalness" label={p.metallic} value={settings.metalness} onChange={(metalness) => onChange({ metalness })} />

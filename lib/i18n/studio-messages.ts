@@ -86,6 +86,7 @@ export type StudioMessages = {
     catCans: string;
     catPet: string;
     catPp: string;
+    catTetraCarton: string;
     catCup: string;
     catPouch: string;
     catTrays: string;
@@ -98,6 +99,7 @@ export type StudioMessages = {
     kindCan: string;
     kindPet: string;
     kindPp: string;
+    kindCarton: string;
     kindCup: string;
     kindPouch: string;
     noModels: string;
@@ -205,6 +207,7 @@ export type StudioMessages = {
     topColor: string;
     bodyColor: string;
     pouchColor: string;
+    cartonColor: string;
     metallic: string;
     roughness: string;
     showCupLid: string;
@@ -474,6 +477,7 @@ export type StudioMessages = {
     groupGlass: string;
     groupPet: string;
     groupPp: string;
+    groupCartons: string;
     groupCups: string;
     groupPouches: string;
     boxOrientation: string;
@@ -683,6 +687,7 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
     catCans: "Lon nhôm",
     catPet: "PET",
     catPp: "PP",
+    catTetraCarton: "Hộp giấy",
     catCup: "Ly giấy",
     catPouch: "Túi / Gói",
     catTrays: "Khay",
@@ -695,6 +700,7 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
     kindCan: "Lon nhôm",
     kindPet: "Chai PET",
     kindPp: "Chai PP",
+    kindCarton: "Hộp giấy Tetra Pak",
     kindCup: "Ly giấy",
     kindPouch: "Gói que",
     noModels: "Không tìm thấy mẫu phù hợp.",
@@ -829,6 +835,7 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
     topColor: "Màu nắp lon",
     bodyColor: "Màu thân",
     pouchColor: "Màu màng gói",
+    cartonColor: "Màu vỏ hộp",
     metallic: "Ánh kim",
     roughness: "Độ nhám",
     showCupLid: "Hiển thị nắp ly",
@@ -1113,6 +1120,7 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
     groupGlass: "Chai thủy tinh",
     groupPet: "Chai PET",
     groupPp: "Chai PP",
+    groupCartons: "Hộp giấy Tetra Pak",
     groupCups: "Ly giấy",
     groupPouches: "Túi & Gói cà phê",
     boxOrientation: "Hướng đặt hộp",
@@ -1427,6 +1435,7 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
     catCans: "Cans",
     catPet: "PET",
     catPp: "PP",
+    catTetraCarton: "Tetra Pak",
     catCup: "Paper Cups",
     catPouch: "Pouches",
     catTrays: "Trays",
@@ -1439,6 +1448,7 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
     kindCan: "Alu can",
     kindPet: "PET bottle",
     kindPp: "PP bottle",
+    kindCarton: "Tetra Pak carton",
     kindCup: "Paper cup",
     kindPouch: "Stick pack",
     noModels: "No matching models found.",
@@ -1573,6 +1583,7 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
     topColor: "Top color",
     bodyColor: "Body color",
     pouchColor: "Foil color",
+    cartonColor: "Carton color",
     metallic: "Metallic",
     roughness: "Roughness",
     showCupLid: "Show cup lid",
@@ -1858,6 +1869,7 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
     groupGlass: "Glass Bottles",
     groupPet: "PET Bottles",
     groupPp: "PP Bottles",
+    groupCartons: "Tetra Pak Cartons",
     groupCups: "Paper Cups",
     groupPouches: "Pouches & Stick Packs",
     boxOrientation: "Box orientation",

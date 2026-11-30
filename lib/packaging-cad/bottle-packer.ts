@@ -190,7 +190,7 @@ export function resolveBottleOpticalProfile(
   isMilkLiquid = false,
 ): BottleOpticalProfile {
   const id = model.id;
-  if (model.category === 'can' || model.category === 'pp' || model.category === 'cup' || model.category === 'pouch') return 'opaque';
+  if (model.category === 'can' || model.category === 'pp' || model.category === 'cup' || model.category === 'pouch' || model.category === 'carton') return 'opaque';
   if (model.category === 'glass') {
     if (
       isMilkLiquid ||
@@ -1529,7 +1529,7 @@ export function createBottlePacker(callbacks?: {
 
       if (slot === 'label') {
         const isCan = model.category === 'can';
-        const isPouch = model.category === 'pouch';
+        const isPouch = model.category === 'pouch' || model.category === 'carton';
         // For glass bottles (2 mm wall refraction), keep label opaque so rear bottles seen
         // through a front bottle's clear glass neck show their REAL label (not naked liquid!).
         // For thick-volume PET bottles (12 mm liquid refraction), keep label in transparent queue
@@ -1542,7 +1542,7 @@ export function createBottlePacker(callbacks?: {
         const labelMetal =
           typeof visual.labelMetalness === 'number' && Number.isFinite(visual.labelMetalness)
             ? visual.labelMetalness
-            : (slotSpec?.metalness ?? (isCan ? 0 : isPouch ? 0.08 : 0.02));
+            : (slotSpec?.metalness ?? (isCan ? 0 : model.category === 'pouch' ? 0.08 : 0.02));
         const blankLabelColor = isPouch
           ? (safeHex(visual.bodyColor) ?? safeHex(slotSpec?.color) ?? '#f6f5f2')
           : (safeHex(slotSpec?.color) ?? '#f8f7f3');
@@ -1560,6 +1560,8 @@ export function createBottlePacker(callbacks?: {
           ? new THREE.MeshPhysicalMaterial({
               color: labelTexture ? '#ffffff' : blankLabelColor,
               map: labelTexture,
+              normalMap: origStd?.normalMap ?? null,
+              normalScale: origStd?.normalScale ? origStd.normalScale.clone() : new THREE.Vector2(1, 1),
               roughness: labelRough,
               metalness: labelMetal,
               clearcoat: glossLabelCoupled.clearcoat,
@@ -1838,7 +1840,7 @@ export function createBottlePacker(callbacks?: {
           safeHex(slotSpec?.color) ??
           (origStd ? `#${origStd.color.getHexString()}` : '#c4c8cc');
         const isPlasticCap =
-          model.category === 'pet' || model.category === 'pp' || model.category === 'cup';
+          model.category === 'pet' || model.category === 'pp' || model.category === 'cup' || model.category === 'carton';
         const capMetal =
           typeof visual.capMetalness === 'number' && Number.isFinite(visual.capMetalness)
             ? visual.capMetalness

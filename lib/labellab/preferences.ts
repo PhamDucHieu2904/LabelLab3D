@@ -204,6 +204,7 @@ const modelIds = [
   "can-320",
   "can-500",
   "pouch-stick-18g",
+  "tetra-prisma-1000ml",
 ];
 const color = (value: unknown, fallback: string) =>
   typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
@@ -237,6 +238,7 @@ export function parsePreferences(value: unknown): ScenePreferences {
     const pet = selectedModelId.startsWith("pet-");
     const can = selectedModelId.startsWith("can-");
     const pouchStick = selectedModelId === "pouch-stick-18g";
+    const tetraCarton = selectedModelId === "tetra-prisma-1000ml";
     const coffeeGlass = selectedModelId === "glass-280-latte" || selectedModelId === "glass-280-short-latte";
     const shortCoffeeGlass = selectedModelId === "glass-280-short-latte";
     const glass290Chia = selectedModelId === "glass-290-chia" || selectedModelId === "glass-290-pullcap-chia";
@@ -248,8 +250,8 @@ export function parsePreferences(value: unknown): ScenePreferences {
     const juicePet = selectedModelId === "pet-350-juice" || selectedModelId === "pet-1000-juice";
     const newNata = selectedModelId === "pet-320-full-nata";
     const fullAloe = selectedModelId === "pet-500-full-label" || selectedModelId === "pet-1500-short-label" || selectedModelId === "pet-1500-juice";
-    const nativeCapMetalness = batch?.capMetalness ?? (pet ? 0 : 1);
-    const nativeCapRoughness = batch?.capRoughness ?? (pullcap ? .5527864098548889 : coffeeGlass ? .28 : pet ? 0.29 : can ? 0.22 : defaults.capRoughness);
+    const nativeCapMetalness = batch?.capMetalness ?? (pet || tetraCarton ? 0 : 1);
+    const nativeCapRoughness = batch?.capRoughness ?? (pullcap ? .5527864098548889 : coffeeGlass || tetraCarton ? .28 : pet ? 0.29 : can ? 0.22 : defaults.capRoughness);
     const nativeBodyMetalness = can ? 1 : 0;
     const nativeBodyRoughness = batch?.bodyRoughness ?? (pet ? 0.075 : can ? 0.22 : defaults.bodyRoughness);
     const nativeLiquidType = batch?.liquidType ?? (selectedModelId === "pet-aloe" || fullAloe ? "aloe"
@@ -275,8 +277,8 @@ export function parsePreferences(value: unknown): ScenePreferences {
         motion === "showcase" || motion === "off" ? motion : defaults.motion,
       background: color(own("background"), defaults.background),
       liquidColor: color(own("liquidColor"), batch?.liquidColor ?? (glass290Chia || pullcapBasil ? "#f14e78" : glass290Milk ? "#fff5e4" : coffeeGlass ? "#B88C69" : selectedModelId === "pet-330-energy" ? "#FFD600" : juicePet ? "#E8B64F" : newNata ? "#ff4430" : fullAloe ? "#ffb52e" : defaults.liquidColor)),
-      capColor: color(own("capColor"), batch?.capColor ?? (shortCoffeeGlass ? "#000000" : screwcap290 || coffeeGlass || pullcap ? "#c0c0c0" : juicePet || newNata || fullAloe || selectedModelId === "pet-330-energy" ? "#ffffff" : defaults.capColor)),
-      bodyColor: color(own("bodyColor"), batch?.bodyColor ?? (pouchStick ? "#f6f5f2" : defaults.bodyColor)),
+      capColor: color(own("capColor"), batch?.capColor ?? (shortCoffeeGlass ? "#000000" : tetraCarton ? "#f7f8f8" : screwcap290 || coffeeGlass || pullcap ? "#c0c0c0" : juicePet || newNata || fullAloe || selectedModelId === "pet-330-energy" ? "#ffffff" : defaults.capColor)),
+      bodyColor: color(own("bodyColor"), batch?.bodyColor ?? (tetraCarton ? "#fbfbfa" : pouchStick ? "#f6f5f2" : defaults.bodyColor)),
       capMetalness: bounded(own("capMetalness"), glass290 ? 1 : nativeCapMetalness, 0, 1),
       capRoughness: bounded(own("capRoughness"), glass290 ? .388 : nativeCapRoughness, 0, 1),
       cupLidVisible: typeof own("cupLidVisible") === "boolean" ? (own("cupLidVisible") as boolean) : (batch?.cupLidVisible ?? defaults.cupLidVisible),
@@ -298,8 +300,8 @@ export function parsePreferences(value: unknown): ScenePreferences {
       liquidRoughness: bounded(own("liquidRoughness"), liquidDefaults.liquidRoughness, 0, 1),
       liquidIor: bounded(own("liquidIor"), liquidDefaults.liquidIor, 1, 1.6),
       labelOffset: bounded(own("labelOffset"), defaults.labelOffset, -100, 100),
-      roughness: bounded(own("roughness"), batch?.roughness ?? (pouchStick ? 0.26 : can || fullAloe ? 0.15 : defaults.roughness), 0, 1),
-      metalness: bounded(own("metalness"), pouchStick ? 0.08 : can ? 0 : defaults.metalness, 0, 1),
+      roughness: bounded(own("roughness"), batch?.roughness ?? (tetraCarton ? 0.42 : pouchStick ? 0.26 : can || fullAloe ? 0.15 : defaults.roughness), 0, 1),
+      metalness: bounded(own("metalness"), pouchStick ? 0.08 : can || tetraCarton ? 0 : defaults.metalness, 0, 1),
       capTopRoughness: bounded(own("capTopRoughness"), defaults.capTopRoughness, 0, 1),
       capTopMetalness: bounded(own("capTopMetalness"), defaults.capTopMetalness, 0, 1),
       bottomRoughness: bounded(own("bottomRoughness"), defaults.bottomRoughness, 0, 1),

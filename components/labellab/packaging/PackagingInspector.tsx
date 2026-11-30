@@ -209,12 +209,13 @@ export default function PackagingInspector({
 
   const packModelGroups: ReadonlyArray<{
     label: string;
-    category: "can" | "glass" | "pet" | "pp" | "cup" | "pouch";
+    category: "can" | "glass" | "pet" | "pp" | "carton" | "cup" | "pouch";
   }> = [
     { label: pkg.groupCans, category: "can" },
     { label: pkg.groupGlass, category: "glass" },
     { label: pkg.groupPet, category: "pet" },
     { label: pkg.groupPp, category: "pp" },
+    { label: pkg.groupCartons, category: "carton" },
     { label: pkg.groupCups, category: "cup" },
     { label: pkg.groupPouches, category: "pouch" },
   ];
@@ -249,6 +250,7 @@ export default function PackagingInspector({
   const isNonCircularItem =
     isPackingBox ||
     selectedBottle.category === "pouch" ||
+    selectedBottle.category === "carton" ||
     Math.abs(activeItemFootprint.diameterXMm - activeItemFootprint.diameterZMm) > 3;
   const itemDimensionsText = isNonCircularItem
     ? `${Math.round(activeItemFootprint.diameterXMm)} × ${Math.round(activeItemFootprint.diameterZMm)} × ${Math.round(activeItemFootprint.heightMm)} mm`
@@ -743,7 +745,7 @@ export default function PackagingInspector({
                                     {Boolean(base.asset.materialSlots?.cap?.length || base.asset.materialSlots?.tab?.length) && (
                                       <i title={project.settings.capColor} style={{ backgroundColor: project.settings.capColor }} />
                                     )}
-                                    {(Boolean(base.asset.materialSlots?.body?.length) || base.category === "pouch") && (
+                                    {(Boolean(base.asset.materialSlots?.body?.length) || base.category === "pouch" || base.category === "carton") && (
                                       <i title={project.settings.bodyColor} style={{ backgroundColor: project.settings.bodyColor }} />
                                     )}
                                     {Boolean(base.asset.materialSlots?.sleeve?.length) && (

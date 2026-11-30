@@ -70,6 +70,9 @@ const POSTER_TARGETS = [
 
   // Flexible Pouches & Stick Packs
   { id: 'pouch-stick-18g', out: 'models/pouches/stick-pack-18g-poster.webp' },
+
+  // Aseptic Beverage Cartons (Tetra Pak)
+  { id: 'tetra-prisma-1000ml', out: 'models/cartons/tetra-prisma-1000ml-poster.webp' },
 ];
 
 const CHROME_CANDIDATES = [

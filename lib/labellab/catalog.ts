@@ -24,6 +24,7 @@ import pet1500FullManifest from "../../public/models/bottles/pet-1500-juice.mani
 import { BATCH_MODELS, BATCH_MATERIAL_DEFAULTS } from './bottle-batch';
 import { PAPER_CUP_FAMILIES, PAPER_CUP_MATERIAL_DEFAULTS, PAPER_CUP_MODELS } from './paper-cups';
 import stickPack18gManifest from "../../public/models/pouches/stick-pack-18g.manifest.json";
+import tetraPrisma1000Manifest from "../../public/models/cartons/tetra-prisma-1000ml.manifest.json";
 
 /** Published source snapshot. Private draft records are never imported. */
 const catalog = sourceCatalog as unknown as CatalogData;
@@ -36,7 +37,7 @@ export interface LabModel {
   id: string;
   name: string;
   description: string;
-  category: "glass" | "can" | "pet" | "pp" | "cup" | "pouch";
+  category: "glass" | "can" | "pet" | "pp" | "cup" | "pouch" | "carton";
   volume: string;
   poster: string;
   asset: ProductAsset;
@@ -686,6 +687,41 @@ const pouchStick18gModel: LabModel = {
   frontYaw: 0,
 };
 
+const cartonTetraPrisma1000Model: LabModel = {
+  id: "tetra-prisma-1000ml",
+  name: "Tetra Prisma - 1 L",
+  description: "1000 mL Tetra Prisma® Aseptic Square carton · HeliCap™ 26 Pro screw cap · 260×305 mm official keyline.",
+  category: "carton",
+  volume: "1 L",
+  poster: withPosterVer(tetraPrisma1000Manifest.poster),
+  asset: {
+    id: "tetra-prisma-1000ml",
+    name: "Tetra Prisma - 1 L",
+    volumeMl: 1000,
+    packaging: "carton",
+    src: `${tetraPrisma1000Manifest.src}?v=${tetraPrisma1000Manifest.sha256.slice(0, 12)}`,
+    poster: withPosterVer(tetraPrisma1000Manifest.poster),
+    materialSlots: {
+      label: [...tetraPrisma1000Manifest.materialSlots.label],
+      cap: [...tetraPrisma1000Manifest.materialSlots.cap],
+    },
+    textureSamplers: {
+      label: { wrapS: "clamp", wrapT: "clamp" },
+    },
+    orientation: [0, 0, 0],
+    cameraFraming: "bounds",
+  },
+  appearance: {
+    id: "tetra-prisma-1000ml:blank",
+    requiredSlots: ["label", "cap"],
+    slots: {
+      label: { color: "#fbfbfa", metalness: 0, roughness: 0.42, clearcoat: 0.14, clearcoatRoughness: 0.36 },
+      cap: { color: "#f7f8f8", metalness: 0, roughness: 0.28, clearcoat: 0.18, clearcoatRoughness: 0.22 },
+    },
+  },
+  frontYaw: 0,
+};
+
 /** All beverage models grouped cleanly by packaging type and sorted ascending by volume. */
 export const LAB_MODELS: LabModel[] = [
   // Glass Bottles (280 mL → 485 mL)
@@ -727,6 +763,9 @@ export const LAB_MODELS: LabModel[] = [
   findBatch("pp-1000-2"),
   findBatch("pp-1250"),
   findBatch("pp-2000"),
+
+  // Aseptic Beverage Cartons (Tetra Pak)
+  cartonTetraPrisma1000Model,
 
   // Paper Coffee Cups (4 oz → 22 oz / 120 mL → 650 mL)
   ...PAPER_CUP_MODELS,
@@ -1005,6 +1044,17 @@ export const LAB_MODEL_FAMILIES: LabModelFamily[] = [
     variants: [{ id: "standard", label: "Standard", order: 0, modelId: "pp-2000", available: true }],
   },
 
+  // --- ASEPTIC BEVERAGE CARTONS (TETRA PAK) ---
+  {
+    id: "tetra-prisma-1000ml",
+    name: "Tetra Prisma - 1 L",
+    description: "1000 mL Tetra Prisma® Aseptic Square · HeliCap™ 26 Pro · 260×305 mm keyline",
+    category: "carton",
+    volume: "1 L",
+    poster: cartonTetraPrisma1000Model.poster,
+    variants: [{ id: "standard", label: "1000 mL (HeliCap 26 Pro)", order: 0, modelId: cartonTetraPrisma1000Model.id, available: true }],
+  },
+
   // --- PAPER CUPS ---
   ...PAPER_CUP_FAMILIES,
 
@@ -1103,8 +1153,11 @@ export function getModelMaterialDefaults(id?: string | null): MaterialPreference
         : model.category === "can"
           ? "#c0c0c0"
           : "#ffffff"),
-    bodyColor: model.category === "pouch" ? (model.appearance.slots?.label?.color ?? "#f6f5f2") : (model.appearance.slots?.body?.color ?? "#ffffff"),
-    capMetalness: model.appearance.slots?.cap?.metalness ?? (model.category === "pet" ? 0 : 1),
+    bodyColor:
+      model.category === "pouch" || model.category === "carton"
+        ? (model.appearance.slots?.label?.color ?? "#f6f5f2")
+        : (model.appearance.slots?.body?.color ?? "#ffffff"),
+    capMetalness: model.appearance.slots?.cap?.metalness ?? (model.category === "pet" || model.category === "carton" ? 0 : 1),
     capRoughness:
       model.appearance.slots?.cap?.roughness ??
       (model.category === "glass" ? 0.388 : model.category === "pet" ? 0.29 : 0.22),
