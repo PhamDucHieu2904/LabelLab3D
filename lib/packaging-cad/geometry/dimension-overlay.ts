@@ -125,9 +125,9 @@ export function createDimensionOverlay3D(): DimensionOverlay3D {
       if (!options.visible || bounds.isEmpty()) return;
 
       const size = bounds.getSize(new THREE.Vector3());
-      const maxDim = Math.max(size.x, size.y, size.z, 0.05);
-      const offset = Math.max(0.016, maxDim * 0.09);
-      const tick = Math.max(0.005, maxDim * 0.024);
+      const maxDim = Math.max(size.x, size.y, size.z, 0.008);
+      const offset = Math.max(0.0025, maxDim * 0.09);
+      const tick = Math.max(0.0008, maxDim * 0.024);
       const yBase = bounds.min.y;
 
       const normalPts: number[] = [];
@@ -147,8 +147,8 @@ export function createDimensionOverlay3D(): DimensionOverlay3D {
 
       // Height (Y) along right-front vertical corner — measure true box height `displayDims.height`
       // (capped by actual folded height) so an open hinged lid does not distort the wall height leader!
-      const targetHeightM = Math.min(size.y, Math.max(0.008, displayDims.height * 0.001));
-      const showHeight = size.y > 0.012;
+      const targetHeightM = Math.min(size.y, Math.max(0.002, displayDims.height * 0.001));
+      const showHeight = size.y > 0.003;
       const hA = new THREE.Vector3(bounds.max.x + offset, bounds.min.y, bounds.max.z + offset * 0.35);
       const hB = new THREE.Vector3(bounds.max.x + offset, bounds.min.y + targetHeightM, bounds.max.z + offset * 0.35);
       const hHi = options.highlight === 'height';
@@ -161,7 +161,7 @@ export function createDimensionOverlay3D(): DimensionOverlay3D {
       highlightLineGeo.setAttribute('position', new THREE.Float32BufferAttribute(hiPts, 3));
       highlightLineGeo.computeBoundingSphere();
 
-      const scaleW = Math.max(0.055, maxDim * 0.24);
+      const scaleW = Math.max(0.012, maxDim * 0.24);
       const scaleH = scaleW * (92 / 360);
 
       labelL.position.set((bounds.min.x + bounds.max.x) * 0.5, yBase, bounds.max.z + offset * 1.48);

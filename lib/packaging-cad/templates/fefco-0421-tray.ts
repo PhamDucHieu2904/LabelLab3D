@@ -1,9 +1,11 @@
-import type {
-  BoardMaterialPreset,
-  PackagingParams,
-  PackagingTemplateDefinition,
-  PanelNode2D,
-  Point2D,
+import {
+  PACKAGING_MAX_DIMENSION_MM,
+  PACKAGING_MIN_DIMENSION_MM,
+  type BoardMaterialPreset,
+  type PackagingParams,
+  type PackagingTemplateDefinition,
+  type PanelNode2D,
+  type Point2D,
 } from '../types';
 import {
   ensureCCW,
@@ -36,8 +38,17 @@ export const FEFCO_0421_TRAY_TEMPLATE: PackagingTemplateDefinition = {
     'Reinforced rollover side walls lock into base slots to trap corner flaps cleanly. Ideal for beverage 12/24-packs, retail shelf displays, and gift sets.',
   defaultMaterialId: 'kraft-e',
   defaultDimensions: { length: 320, width: 200, height: 60 },
-  minDimensions: { length: 80, width: 65, height: 22 },
-  maxDimensions: { length: 900, width: 700, height: 260 },
+  minDimensions: {
+    length: PACKAGING_MIN_DIMENSION_MM,
+    width: PACKAGING_MIN_DIMENSION_MM,
+    height: PACKAGING_MIN_DIMENSION_MM,
+  },
+  maxDimensions: {
+    length: PACKAGING_MAX_DIMENSION_MM,
+    width: PACKAGING_MAX_DIMENSION_MM,
+    height: PACKAGING_MAX_DIMENSION_MM,
+  },
+  sliderMaxDimensions: { length: 1800, width: 1500, height: 600 },
   heroFold: 1.0,
   openPreviewFold: 0.52,
   lidOpenMinFold: 1.0,
@@ -109,9 +120,9 @@ export const FEFCO_0421_TRAY_TEMPLATE: PackagingTemplateDefinition = {
     const clampNotices: string[] = [];
     const t = clampNum(rawParams.thicknessMm, 0.25, 8);
     const gap = clampNum(rawParams.slotClearanceMm, 0.1, 1.5);
-    const Lreq = clampNum(rawParams.lengthMm, 80, 900);
-    const Wreq = clampNum(rawParams.widthMm, 65, 700);
-    const Hreq = clampNum(rawParams.heightMm, 22, 260);
+    const Lreq = clampNum(rawParams.lengthMm, PACKAGING_MIN_DIMENSION_MM, PACKAGING_MAX_DIMENSION_MM);
+    const Wreq = clampNum(rawParams.widthMm, PACKAGING_MIN_DIMENSION_MM, PACKAGING_MAX_DIMENSION_MM);
+    const Hreq = clampNum(rawParams.heightMm, PACKAGING_MIN_DIMENSION_MM, PACKAGING_MAX_DIMENSION_MM);
 
     // Bridge spans over the sandwiched corner dust flap (thickness t) plus two clearances.
     const bridgeW = t + 2 * gap;
@@ -141,16 +152,16 @@ export const FEFCO_0421_TRAY_TEMPLATE: PackagingTemplateDefinition = {
       // Total outer height = base slab (t) + wall height (Hwall) + top rollover bridge (t).
       Houter = Hwall + 2 * t;
     } else {
-      Louter = Lreq;
-      Wouter = Wreq;
-      Houter = Hreq;
-      Lbase = Math.max(40, Louter - 2 * t);
-      Wbase = Math.max(35, Wouter - 2 * t);
+      Linner = Math.max(2, Lreq - 2 * t - 2 * sideWallStack);
+      Lbase = Linner + 2 * sideWallStack;
+      Wbase = Math.max(2, Wreq - 2 * t);
       // Reserve `t` for base floor + `t` for the real top rollover bridge so assembled outer height === Houter.
-      Hwall = Math.max(16, Houter - 2 * t);
-      Linner = Math.max(20, Lbase - 2 * sideWallStack);
+      Hwall = Math.max(2, Hreq - 2 * t);
       Winner = Wbase;
       Hinner = Hwall;
+      Louter = Lbase + 2 * t;
+      Wouter = Wbase + 2 * t;
+      Houter = Hwall + 2 * t;
     }
 
     const halfL = Lbase * 0.5;
@@ -158,14 +169,14 @@ export const FEFCO_0421_TRAY_TEMPLATE: PackagingTemplateDefinition = {
 
     // Corner flaps fold from front/back walls and sit sandwiched inside the rollover side walls.
     const maxFlapLen = Math.min(Hwall * 0.92, Wbase * 0.43);
-    const flapLen = Math.max(14, maxFlapLen);
+    const flapLen = Math.max(1.5, maxFlapLen);
     const taperAngle = clampNum(rawParams.dustFlapTaperDeg, 0, 20);
     const taperDrop = Math.min(Hwall * 0.25, Math.tan((taperAngle * Math.PI) / 180) * flapLen);
 
     // Lock tabs & base slots aligned to exact rollover landing plane: x = ±(halfL - bridgeW - t/2).
     const tabCount: 1 | 2 = rawParams.lockTabCount === 1 ? 1 : 2;
-    const maxTabW = tabCount === 2 ? Math.max(12, Wbase * 0.26) : Math.max(16, Wbase * 0.48);
-    const tabW = clampNum(rawParams.lockTabWidthMm, 12, maxTabW);
+    const maxTabW = tabCount === 2 ? Math.max(1.5, Wbase * 0.26) : Math.max(2, Wbase * 0.48);
+    const tabW = clampNum(rawParams.lockTabWidthMm, Math.min(12, maxTabW), maxTabW);
     if (tabW < rawParams.lockTabWidthMm - 0.5) {
       clampNotices.push(`Lock tab width clamped to ${tabW.toFixed(0)} mm to preserve side wall margin.`);
     }
@@ -175,52 +186,60 @@ export const FEFCO_0421_TRAY_TEMPLATE: PackagingTemplateDefinition = {
     // Lock tabs engage cleanly through the base thickness `t` without protruding past the bottom floor.
     const tabDepth = Math.min(8, Math.max(1.4, t + 0.12));
 
-    // Base lock slot holes (CW polygons)
+    // Base lock slot holes (CW polygons) — skip cleanly if tray is too miniature to fit non-overlapping slots.
     const baseHoles: Point2D[][] = [];
     const leftSlotInnerX = -halfL + bridgeW + t + gap * 0.6;
     const leftSlotOuterX = leftSlotInnerX - slotThickness;
     const rightSlotOuterX = halfL - bridgeW - t - gap * 0.6;
     const rightSlotInnerX = rightSlotOuterX + slotThickness;
+    const canFitBaseSlots =
+      leftSlotOuterX > -halfL + 0.2 &&
+      rightSlotInnerX < halfL - 0.2 &&
+      leftSlotInnerX < rightSlotOuterX - 0.5 &&
+      (tabCount === 1 || tabCentersY[1] - tabCentersY[0] > slotW + 0.4);
 
-    for (const cy of tabCentersY) {
-      baseHoles.push(
-        ensureCW([
-          [leftSlotOuterX, cy - slotW * 0.5],
-          [leftSlotInnerX, cy - slotW * 0.5],
-          [leftSlotInnerX, cy + slotW * 0.5],
-          [leftSlotOuterX, cy + slotW * 0.5],
-        ]),
-      );
-      baseHoles.push(
-        ensureCW([
-          [rightSlotOuterX, cy - slotW * 0.5],
-          [rightSlotInnerX, cy - slotW * 0.5],
-          [rightSlotInnerX, cy + slotW * 0.5],
-          [rightSlotOuterX, cy + slotW * 0.5],
-        ]),
-      );
+    if (canFitBaseSlots) {
+      for (const cy of tabCentersY) {
+        if (cy - slotW * 0.5 <= -halfW + 0.25 || cy + slotW * 0.5 >= halfW - 0.25) continue;
+        baseHoles.push(
+          ensureCW([
+            [leftSlotOuterX, cy - slotW * 0.5],
+            [leftSlotInnerX, cy - slotW * 0.5],
+            [leftSlotInnerX, cy + slotW * 0.5],
+            [leftSlotOuterX, cy + slotW * 0.5],
+          ]),
+        );
+        baseHoles.push(
+          ensureCW([
+            [rightSlotOuterX, cy - slotW * 0.5],
+            [rightSlotInnerX, cy - slotW * 0.5],
+            [rightSlotInnerX, cy + slotW * 0.5],
+            [rightSlotOuterX, cy + slotW * 0.5],
+          ]),
+        );
+      }
     }
 
-    const bottomRelief = Math.max(t + 0.3, 1.5);
-    const topRelief = 0.08;
-    const innerHeight = Math.max(10, Hwall - 0.18);
+    const bottomRelief = Math.min(Math.max(t + 0.3, 1.5), Hwall * 0.25);
+    const topRelief = Math.min(0.08, Hwall * 0.05);
+    const innerHeight = Math.max(1.5, Hwall - 0.18);
     // Inset corner dust flaps by (t + gap) from the outer side wall crease so when folded 90°,
     // front/back walls curve smoothly 90° inward into each dust flap (with a real rounded crease)
     // and sit sandwiched cleanly BETWEEN the outer wall and inner rollover wall with ZERO overlap!
     const flapInsetX = t + gap;
-    const flapBaseHalfL = Math.max(10, halfL - flapInsetX);
+    const flapBaseHalfL = Math.max(1.5, halfL - flapInsetX);
     // Outer side wall & outer bridge edge extend to ±(halfW + t), flush with front/back outer faces.
     // Inner rollover wall sits cleanly behind front/back inner faces at ±(halfW - innerInsetY).
     const outerSideHalfW = halfW + t;
-    const innerInsetY = 0.08;
+    const innerInsetY = Math.min(0.08, halfW * 0.05);
 
     // Optional front wall display scoop or front window cutout
     let frontOutline: Point2D[];
     const frontHoles: Point2D[][] = [];
     const frontFilms: Point2D[][] = [];
-    if (rawParams.displayScoop) {
-      const scoopDepth = clampNum(rawParams.displayScoopDepthMm, 8, Hwall * 0.62);
-      const scoopWidth = Math.max(24, Math.min(flapBaseHalfL * 1.8, Lbase * 0.58));
+    if (rawParams.displayScoop && Hwall >= 8 && flapBaseHalfL >= 4) {
+      const scoopDepth = clampNum(rawParams.displayScoopDepthMm, Math.min(8, Hwall * 0.3), Hwall * 0.62);
+      const scoopWidth = Math.max(2, Math.min(flapBaseHalfL * 1.6, Lbase * 0.58));
       frontOutline = notchedRectPoly(
         -flapBaseHalfL,
         -halfW - Hwall,
@@ -257,7 +276,8 @@ export const FEFCO_0421_TRAY_TEMPLATE: PackagingTemplateDefinition = {
     const buildInnerWallWithTabs = (side: 'left' | 'right'): Point2D[] => {
       const yMin = -halfW + innerInsetY;
       const yMax = halfW - innerInsetY;
-      const chamfer = Math.min(2.0, tabDepth * 0.35);
+      const tabEdgePad = Math.min(2, Wbase * 0.12);
+      const chamfer = Math.min(2.0, tabDepth * 0.35, tabW * 0.22);
       const sortedTabs = [...tabCentersY].sort((a, b) => a - b);
 
       if (side === 'left') {
@@ -266,16 +286,19 @@ export const FEFCO_0421_TRAY_TEMPLATE: PackagingTemplateDefinition = {
         const xTip = xBottom - tabDepth;
         const pts: Point2D[] = [[xHinge, yMin], [xHinge, yMax], [xBottom, yMax]];
         // Walk from yMax down to yMin creating protruding tabs toward -X.
-        for (let i = sortedTabs.length - 1; i >= 0; i--) {
-          const cy = sortedTabs[i];
-          const topY = Math.min(yMax - 2, cy + tabW * 0.5);
-          const botY = Math.max(yMin + 2, cy - tabW * 0.5);
-          pts.push(
-            [xBottom, topY],
-            [xTip, topY - chamfer],
-            [xTip, botY + chamfer],
-            [xBottom, botY],
-          );
+        if (baseHoles.length > 0) {
+          for (let i = sortedTabs.length - 1; i >= 0; i--) {
+            const cy = sortedTabs[i];
+            const topY = Math.min(yMax - tabEdgePad, cy + tabW * 0.5);
+            const botY = Math.max(yMin + tabEdgePad, cy - tabW * 0.5);
+            if (topY - botY < chamfer * 2 + 0.4) continue;
+            pts.push(
+              [xBottom, topY],
+              [xTip, topY - chamfer],
+              [xTip, botY + chamfer],
+              [xBottom, botY],
+            );
+          }
         }
         pts.push([xBottom, yMin]);
         return ensureCCW(pts);
@@ -284,16 +307,19 @@ export const FEFCO_0421_TRAY_TEMPLATE: PackagingTemplateDefinition = {
         const xBottom = xHinge + innerHeight;
         const xTip = xBottom + tabDepth;
         const pts: Point2D[] = [[xHinge, yMax], [xHinge, yMin], [xBottom, yMin]];
-        for (let i = 0; i < sortedTabs.length; i++) {
-          const cy = sortedTabs[i];
-          const botY = Math.max(yMin + 2, cy - tabW * 0.5);
-          const topY = Math.min(yMax - 2, cy + tabW * 0.5);
-          pts.push(
-            [xBottom, botY],
-            [xTip, botY + chamfer],
-            [xTip, topY - chamfer],
-            [xBottom, topY],
-          );
+        if (baseHoles.length > 0) {
+          for (let i = 0; i < sortedTabs.length; i++) {
+            const cy = sortedTabs[i];
+            const botY = Math.max(yMin + tabEdgePad, cy - tabW * 0.5);
+            const topY = Math.min(yMax - tabEdgePad, cy + tabW * 0.5);
+            if (topY - botY < chamfer * 2 + 0.4) continue;
+            pts.push(
+              [xBottom, botY],
+              [xTip, botY + chamfer],
+              [xTip, topY - chamfer],
+              [xBottom, topY],
+            );
+          }
         }
         pts.push([xBottom, yMax]);
         return ensureCCW(pts);

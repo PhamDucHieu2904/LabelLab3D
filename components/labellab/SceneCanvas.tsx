@@ -29,6 +29,7 @@ import {
 } from "@/lib/mockup/quality-tier";
 import type { ScenePreferences } from "@/lib/labellab/preferences";
 import { createMaterialOverrides } from "@/lib/labellab/material-overrides";
+import { supportsBottomPrint, supportsCapTopPrint } from "@/lib/viewer/surface-decals";
 import { paintRenderBackdrop, prepareRenderBackdrop, snapshotRenderBackdrop } from "@/lib/labellab/render-backdrop";
 import { MOCKUP_ASPECTS as aspects } from "@/lib/mockup/camera";
 import { artworkEditAnimation } from "@/lib/labellab/artwork-edit-motion";
@@ -59,6 +60,8 @@ interface Props {
   settings: ScenePreferences;
   artwork?: string;
   sleeveArtwork?: string;
+  capTopArtwork?: string;
+  bottomArtwork?: string;
   artworkEditing?: boolean;
   deferSelection?: boolean;
   onStatus: (status: MockupStatus) => void;
@@ -82,7 +85,7 @@ function applyMotion(
 }
 
 const SceneCanvas = forwardRef<SceneCanvasHandle, Props>(function SceneCanvas(
-  { model, proceduralSubject = null, subjectName, qualityPreference, onQualityChange, settings, artwork, sleeveArtwork, artworkEditing = false, deferSelection = false, onStatus, renderCanvasRef, interaction = "studio", displayScale = 1, paintBackground, onHoverTarget, onPickTarget },
+  { model, proceduralSubject = null, subjectName, qualityPreference, onQualityChange, settings, artwork, sleeveArtwork, capTopArtwork, bottomArtwork, artworkEditing = false, deferSelection = false, onStatus, renderCanvasRef, interaction = "studio", displayScale = 1, paintBackground, onHoverTarget, onPickTarget },
   ref,
 ) {
   const outerRef = useRef<HTMLDivElement>(null);
@@ -91,13 +94,13 @@ const SceneCanvas = forwardRef<SceneCanvasHandle, Props>(function SceneCanvas(
   const panKeysRef = useRef<Set<"w" | "a" | "s" | "d">>(new Set());
   const orbitKeysRef = useRef<Set<"left" | "right">>(new Set());
   const fovKeysRef = useRef<Set<"up" | "down">>(new Set());
-  const propsRef = useRef({ model, settings, artwork, sleeveArtwork, artworkEditing, onStatus, onQualityChange, qualityPreference, paintBackground, onHoverTarget, onPickTarget });
+  const propsRef = useRef({ model, settings, artwork, sleeveArtwork, capTopArtwork, bottomArtwork, artworkEditing, onStatus, onQualityChange, qualityPreference, paintBackground, onHoverTarget, onPickTarget });
   const [readyVersion, setReadyVersion] = useState(0);
   const [status, setStatus] = useState("loading-model");
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   useEffect(() => {
-    propsRef.current = { model, settings, artwork, sleeveArtwork, artworkEditing, onStatus, onQualityChange, qualityPreference, paintBackground, onHoverTarget, onPickTarget };
+    propsRef.current = { model, settings, artwork, sleeveArtwork, capTopArtwork, bottomArtwork, artworkEditing, onStatus, onQualityChange, qualityPreference, paintBackground, onHoverTarget, onPickTarget };
   });
 
   useImperativeHandle(
@@ -229,22 +232,33 @@ const SceneCanvas = forwardRef<SceneCanvasHandle, Props>(function SceneCanvas(
       runtime.setProceduralSubject(proceduralSubject);
       return;
     }
-    const hasCustomMaps = Boolean(artwork || (sleeveArtwork && model.asset.materialSlots?.sleeve?.length));
+    const hasCapTopSupport = supportsCapTopPrint(model.asset);
+    const hasBottomSupport = supportsBottomPrint(model.asset);
+    const activeCapTop = hasCapTopSupport ? capTopArtwork : undefined;
+    const activeBottom = hasBottomSupport ? bottomArtwork : undefined;
+    const hasCustomMaps = Boolean(
+      artwork ||
+      (sleeveArtwork && model.asset.materialSlots?.sleeve?.length) ||
+      activeCapTop ||
+      activeBottom,
+    );
     const appearance = hasCustomMaps
       ? {
           ...model.appearance,
-          id: `${model.id}:artwork:${artwork ?? ""}:sleeve:${sleeveArtwork ?? ""}`,
+          id: `${model.id}:artwork:${artwork ?? ""}:sleeve:${sleeveArtwork ?? ""}:capTop:${activeCapTop ?? ""}:bottom:${activeBottom ?? ""}`,
           slots: {
             ...model.appearance.slots,
             ...(artwork ? { label: { ...model.appearance.slots?.label, baseColorMap: artwork } } : {}),
             ...(sleeveArtwork && model.asset.materialSlots?.sleeve?.length
               ? { sleeve: { ...model.appearance.slots?.sleeve, baseColorMap: sleeveArtwork } }
               : {}),
+            ...(activeCapTop ? { capTop: { ...model.appearance.slots?.capTop, baseColorMap: activeCapTop } } : {}),
+            ...(activeBottom ? { bottom: { ...model.appearance.slots?.bottom, baseColorMap: activeBottom } } : {}),
           },
         }
       : model.appearance;
     runtime.select(model.asset, appearance, model.frontYaw);
-  }, [model, proceduralSubject, artwork, sleeveArtwork, deferSelection, readyVersion]);
+  }, [model, proceduralSubject, artwork, sleeveArtwork, capTopArtwork, bottomArtwork, deferSelection, readyVersion]);
 
   useEffect(() => {
     const runtime = runtimeRef.current;

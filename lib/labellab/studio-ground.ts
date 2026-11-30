@@ -37,7 +37,10 @@ export function createStudioGround(scene: THREE.Scene): StudioGroundController {
     depthTest: false,
     depthWrite: false,
     side: THREE.DoubleSide,
-    uniforms: { gridColor: { value: new THREE.Color("#bfc6ce") } },
+    uniforms: {
+      gridColor: { value: new THREE.Color("#bfc6ce") },
+      uFadeRange: { value: new THREE.Vector2(12.0, 20.0) },
+    },
     vertexShader: `
       varying vec3 groundWorld;
       varying vec4 groundClip;
@@ -52,6 +55,7 @@ export function createStudioGround(scene: THREE.Scene): StudioGroundController {
       varying vec3 groundWorld;
       varying vec4 groundClip;
       uniform vec3 gridColor;
+      uniform vec2 uFadeRange;
       float gridLine(vec2 p) {
         vec2 width = max(fwidth(p), vec2(0.00001));
         vec2 distanceToLine = abs(fract(p - 0.5) - 0.5) / width;
@@ -64,7 +68,7 @@ export function createStudioGround(scene: THREE.Scene): StudioGroundController {
       void main() {
         float minor = gridLine(groundWorld.xz * 10.0);
         float major = gridLine(groundWorld.xz);
-        float fade = 1.0 - smoothstep(12.0, 20.0, distance(cameraPosition, groundWorld));
+        float fade = 1.0 - smoothstep(uFadeRange.x, uFadeRange.y, distance(cameraPosition, groundWorld));
         // Fade only grid ink in the outer 8% of the viewport. The white matte,
         // product and contact shadow retain their full coverage at frame edges.
         vec2 viewportUv = groundClip.xy / groundClip.w * 0.5 + 0.5;
@@ -179,6 +183,18 @@ export function createStudioGround(scene: THREE.Scene): StudioGroundController {
     }
   }
 
+  const syncSceneSpan = (maxSpanMetres: number) => {
+    // Expand floor plane & white horizon fog proportionally for oversized boxes (>2 m)
+    // so large crates/displays (up to 10 m) never wash out into white distance fog.
+    const scaleFactor = Math.max(1, maxSpanMetres / 2.0);
+    fog.near = 12 * scaleFactor;
+    fog.far = 20 * scaleFactor;
+    gridMaterial.uniforms.uFadeRange.value.set(12 * scaleFactor, 20 * scaleFactor);
+    floor.scale.set(scaleFactor, scaleFactor, 1);
+    grid.scale.set(scaleFactor, scaleFactor, 1);
+    castShadowPlane.scale.set(scaleFactor, scaleFactor, 1);
+  };
+
   return {
     setEnabled,
     setFloorY(y) {
@@ -186,20 +202,23 @@ export function createStudioGround(scene: THREE.Scene): StudioGroundController {
     },
     setRadius(radius) {
       if (!disposed && Number.isFinite(radius) && radius > 0) {
+        syncSceneSpan(radius * 2);
         contactMaterial.uniforms.uShape.value = 0;
         contact.scale.set(radius, radius, 1);
       }
     },
     setContactFootprint(width, depth, shape = "rounded-box") {
       if (disposed || !Number.isFinite(width) || !Number.isFinite(depth) || width <= 0 || depth <= 0) return;
+      const maxSpan = Math.max(width, depth);
+      syncSceneSpan(maxSpan);
       if (shape === "circle") {
-        const radius = Math.max(width, depth) * 0.5;
+        const radius = maxSpan * 0.5;
         contactMaterial.uniforms.uShape.value = 0;
         contact.scale.set(radius, radius, 1);
         return;
       }
       // PlaneGeometry(2.4, 2.4) lies in XY then rotated -90 deg on X -> scale.x = world X, scale.y = world Z.
-      const pad = Math.max(Math.min(width, depth) * 0.35, 0.035);
+      const pad = Math.max(Math.min(width, depth) * 0.35, Math.min(0.035, maxSpan * 0.6));
       const planeW = width + pad * 2;
       const planeD = depth + pad * 2;
       contactMaterial.uniforms.uShape.value = 1;

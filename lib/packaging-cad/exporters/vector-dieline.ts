@@ -129,9 +129,9 @@ export function buildDielineDimensionPlan(
   side: 'outside' | 'inside' = 'outside',
 ): DielineDimensionPlan {
   const b = solved.blankBounds;
-  const maxSpan = Math.max(b.width, b.height, 100);
-  const scale = clamp(maxSpan / 460, 0.72, 2.3);
-  const minChainGapMm = clamp(maxSpan * 0.022, 6, 16);
+  const maxSpan = Math.max(b.width, b.height, 25);
+  const scale = clamp(maxSpan / 460, 0.25, 8.0);
+  const minChainGapMm = clamp(maxSpan * 0.022, 2, 48);
 
   const xCandidates: Array<{ pos: number; weight: number }> = [];
   const yCandidates: Array<{ pos: number; weight: number }> = [];
@@ -171,7 +171,7 @@ export function buildDielineDimensionPlan(
   for (const p of solved.flatPanels) {
     const pw = p.bounds.width;
     const ph = p.bounds.height;
-    if (Math.max(pw, ph) < 14 || Math.min(pw, ph) < 6) continue;
+    if (Math.max(pw, ph) < 4 || Math.min(pw, ph) < 2) continue;
 
     const u = toBlankU(p.centroid[0], solved, side);
     const v = toBlankV(p.centroid[1], solved);

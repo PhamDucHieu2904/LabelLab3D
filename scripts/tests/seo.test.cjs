@@ -73,6 +73,7 @@ test('robots.ts allows public pages including /studio, blocks private routes and
   const disallowList = Array.isArray(wildcard.disallow) ? wildcard.disallow : [wildcard.disallow];
   assert.ok(allowList.includes('/'), 'root allowed');
   assert.ok(allowList.includes('/studio'), '/studio allowed');
+  assert.ok(allowList.includes('/api/site/config'), '/api/site/config allowed for WRS hydration');
   assert.ok(!disallowList.includes('/studio'), '/studio not disallowed');
   for (const blocked of ['/admin', '/api/', '/payment/', '/s/']) {
     assert.ok(disallowList.includes(blocked), `${blocked} disallowed`);
@@ -182,7 +183,7 @@ test('Bot Shield allows Googlebot and social link previews on /studio and /manif
   const gscInspectUA = 'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36 (compatible; Google-InspectionTool/1.0;)';
   const fbUA = 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)';
 
-  for (const publicPath of ['/', '/studio', '/studio/', '/about', '/about/', '/contact', '/legal/terms', '/manifest.webmanifest']) {
+  for (const publicPath of ['/', '/studio', '/studio/', '/about', '/about/', '/contact', '/legal', '/legal/', '/legal/terms', '/manifest.webmanifest']) {
     const g = botShield.evaluateIncomingRequest({ pathname: publicPath, method: 'GET', userAgent: googleUA, ip: '66.249.66.1' });
     assert.equal(g.allowed, true, `Googlebot allowed on ${publicPath}`);
 
@@ -196,11 +197,56 @@ test('Bot Shield allows Googlebot and social link previews on /studio and /manif
   const googleSiteCfg = botShield.evaluateIncomingRequest({ pathname: '/api/site/config', method: 'GET', userAgent: googleUA, ip: '66.249.66.1' });
   assert.equal(googleSiteCfg.allowed, true, 'Googlebot allowed on public /api/site/config during WRS hydration');
 
-  for (const privatePath of ['/admin', '/api/account/me', '/s/QNb8a9setnGaI1c4']) {
+  // Unknown non-private paths must pass through to Next.js 404 (not 403) for search bots,
+  // while still staying burst-rate-limited against spoofed Googlebot 404 floods.
+  const googleUnknown = botShield.evaluateIncomingRequest({
+    pathname: '/pricing',
+    method: 'GET',
+    userAgent: googleUA,
+    ip: '66.249.66.9',
+    nowMs: 1_700_000_000_000,
+  });
+  assert.equal(googleUnknown.allowed, true, 'Googlebot passes through to Next.js 404 on unknown non-private path');
+  assert.equal(googleUnknown.isKnownBot, true);
+
+  for (const privatePath of ['/admin', '/admin/users', '/api/account/me', '/payment/sepay/success', '/s/QNb8a9setnGaI1c4']) {
     const g = botShield.evaluateIncomingRequest({ pathname: privatePath, method: 'GET', userAgent: googleUA, ip: '66.249.66.1' });
     assert.equal(g.allowed, false, `Googlebot blocked on ${privatePath}`);
     assert.equal(g.status, 403);
   }
+
+  const googlePost = botShield.evaluateIncomingRequest({ pathname: '/pricing', method: 'POST', userAgent: googleUA, ip: '66.249.66.1' });
+  assert.equal(googlePost.allowed, false, 'Googlebot POST blocked');
+  assert.equal(googlePost.status, 403);
+
+  const googleProbe = botShield.evaluateIncomingRequest({ pathname: '/wp-login.php', method: 'GET', userAgent: googleUA, ip: '66.249.66.1' });
+  assert.equal(googleProbe.allowed, false, 'Googlebot probe path still blocked');
+  assert.equal(googleProbe.status, 403);
+  assert.equal(googleProbe.reason, 'PROBE_PATH_BLOCKED');
+
+  // Burst flood on unknown paths from a single spoofed Googlebot IP hits 429
+  botShield.resetBotShieldStateForTests();
+  const baseMs = 1_700_000_100_000;
+  for (let i = 0; i < 90; i += 1) {
+    const ok = botShield.evaluateIncomingRequest({
+      pathname: `/unknown-${i}`,
+      method: 'GET',
+      userAgent: googleUA,
+      ip: '198.51.100.88',
+      nowMs: baseMs + i * 100,
+    });
+    assert.equal(ok.allowed, true, `unknown path req ${i + 1}`);
+  }
+  const flooded = botShield.evaluateIncomingRequest({
+    pathname: '/unknown-91',
+    method: 'GET',
+    userAgent: googleUA,
+    ip: '198.51.100.88',
+    nowMs: baseMs + 10_000,
+  });
+  assert.equal(flooded.allowed, false);
+  assert.equal(flooded.status, 429);
+  assert.equal(flooded.reason, 'BURST_RATE_LIMIT');
 
   const gptStudio = botShield.evaluateIncomingRequest({
     pathname: '/studio',

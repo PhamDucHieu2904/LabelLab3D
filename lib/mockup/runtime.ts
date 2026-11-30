@@ -18,6 +18,7 @@ import { createResourcePrefetcher } from '../viewer/resource-prefetch';
 import { createDaylightEnvironment } from '../viewer/environment';
 import { createProductHitRegion, hitVisibleProduct, visibleProductGestureMeshes } from '../viewer/product-hit-region';
 import { renderBottleScene } from '../viewer/bottle-materials';
+import { getSurfaceDecalSlot } from '../viewer/surface-decals';
 import { createEnergyDrinkBubbles, type EnergyBubbleEffect } from '../viewer/energy-bubbles';
 import { setBottleBackdrop } from '../viewer/bottle-backdrop';
 import { setBasilHighBackdrop } from '../viewer/basil-bottle-materials';
@@ -418,7 +419,7 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
     }
 
     const bounds = procedural!.bounds;
-    const radius = Math.max(0.02, procedural!.radius);
+    const radius = Math.max(0.003, procedural!.radius);
     const center = bounds.getCenter(new THREE.Vector3());
 
     renderer.shadowMap.enabled = true;
@@ -449,19 +450,19 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
         shadowKeyLight.shadow.map = null;
       }
 
-      const extent = Math.max(radius * 1.68, 0.08);
+      const extent = Math.max(radius * 1.68, 0.012);
       const dist = shadowKeyLight.position.distanceTo(center);
       const cam = shadowKeyLight.shadow.camera;
       cam.left = -extent;
       cam.right = extent;
       cam.top = extent;
       cam.bottom = -extent;
-      cam.near = Math.max(0.01, dist - radius * 2.4);
+      cam.near = Math.max(0.001, dist - radius * 2.4);
       cam.far = dist + radius * 3.6;
       cam.updateProjectionMatrix();
 
       shadowKeyLight.shadow.bias = -0.00018;
-      shadowKeyLight.shadow.normalBias = Math.max(0.00035, radius * 0.0022);
+      shadowKeyLight.shadow.normalBias = Math.max(0.00008, radius * 0.0022);
       shadowKeyLight.shadow.radius = 4.2;
     }
 
@@ -1631,7 +1632,11 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
     const sleeveNames = asset.materialSlots?.sleeve ?? [];
     return sleeveNames.includes(mat.name) || sleeveNames.includes(mesh.name);
   };
-  const applySingleLabelHover = (hoveredSlot: 'label' | 'sleeve' | null): boolean => {
+  const isSingleSurfaceDecalSlot = (mesh: THREE.Mesh, mat: THREE.Material | undefined, slot: 'capTop' | 'bottom'): boolean => {
+    if (!mat || !mat.visible || mat.opacity <= 0) return false;
+    return getSurfaceDecalSlot(mesh) === slot;
+  };
+  const applySingleLabelHover = (hoveredSlot: 'label' | 'sleeve' | 'capTop' | 'bottom' | null): boolean => {
     const restored = restoreSingleLabelHover();
     if (!hoveredSlot || !active) return restored;
     let changed = restored;
@@ -1643,7 +1648,9 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
         if (!(mat instanceof THREE.MeshStandardMaterial)) continue;
         const matches = hoveredSlot === 'sleeve'
           ? isSingleCupSleeveSlot(node, mat, asset)
-          : isSingleBottleLabelSlot(node, mat, asset);
+          : hoveredSlot === 'capTop' || hoveredSlot === 'bottom'
+            ? isSingleSurfaceDecalSlot(node, mat, hoveredSlot)
+            : isSingleBottleLabelSlot(node, mat, asset);
         if (!matches) continue;
         if (!savedSingleLabelMaterials.has(mat)) {
           savedSingleLabelMaterials.set(mat, {
@@ -1734,6 +1741,24 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
         const mesh = hit.object as THREE.Mesh;
         const mat = hitMat(hit);
         if (!mat || !mat.visible || mat.opacity <= 0 || mat.side === THREE.BackSide) continue;
+        const decalSlot = getSurfaceDecalSlot(mesh);
+        if (decalSlot) {
+          const facingOk = !hit.face || (() => {
+            const worldNormal = hit.face.normal.clone().transformDirection(mesh.matrixWorld).normalize();
+            return raycaster.ray.direction.dot(worldNormal) < -0.2;
+          })();
+          if (facingOk) {
+            return {
+              kind: 'bottle-label',
+              modelId: asset.id,
+              instanceId: decalSlot === 'capTop' ? 2 : 3,
+              label: decalSlot === 'capTop' ? 'Cap Top' : 'Bottom Date',
+              slot: decalSlot,
+              packCount: 1,
+            };
+          }
+          continue;
+        }
         if (isSingleCupSleeveSlot(mesh, mat, asset)) {
           return {
             kind: 'bottle-label',
@@ -2386,14 +2411,14 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
       product.quaternion.copy(sceneMode !== 'studio' && animation.mode === 'showcase' ? rest : new THREE.Quaternion());
       pose.copy(product.quaternion); targetPose.copy(pose); lastInputAt = -Infinity; returnFrom = null;
       const bounds = subject.getBounds();
-      const radius = Math.max(0.01, bounds.getBoundingSphere(new THREE.Sphere()).radius);
+      const radius = Math.max(0.002, bounds.getBoundingSphere(new THREE.Sphere()).radius);
       procedural = { subject, bounds, radius };
       host.dataset.productId = subject.id;
       void environmentReady.then(() => {
         if (disposed || revision !== thisRevision || procedural?.subject !== subject) return;
         const freshBounds = subject.getBounds();
         procedural.bounds = freshBounds;
-        procedural.radius = Math.max(0.01, freshBounds.getBoundingSphere(new THREE.Sphere()).radius);
+        procedural.radius = Math.max(0.002, freshBounds.getBoundingSphere(new THREE.Sphere()).radius);
         resetAdaptiveBudget();
         resize();
         syncGroundToSubject();
@@ -2410,14 +2435,33 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
       host.dataset.productId = procedural.subject.id;
       const nextBounds = procedural.subject.getBounds();
       procedural.bounds = nextBounds;
-      procedural.radius = Math.max(0.01, nextBounds.getBoundingSphere(new THREE.Sphere()).radius);
+      procedural.radius = Math.max(0.002, nextBounds.getBoundingSphere(new THREE.Sphere()).radius);
       syncGroundToSubject();
       syncProceduralStudioLighting();
       if (refreshOptions?.refitCamera) {
         fit(undefined, false);
       } else {
-        controls.minDistance = Math.max(procedural.radius * 0.65, 0.04);
-        controls.maxDistance = Math.max(fitDistance * 6, procedural.radius * 18);
+        const viewDir = camera.position.clone().sub(controls.target);
+        const curDist = viewDir.length();
+        const safeDir = curDist > 1e-6 ? viewDir.divideScalar(curDist) : mockupCameraDirection('three-quarter');
+        const idealFit = fitMockupCamera(nextBounds, safeDir, aspect, camera.fov, 0.72);
+        fitDistance = idealFit;
+        controls.minDistance = Math.max(procedural.radius * 0.65, idealFit * 0.2, 0.004);
+        controls.maxDistance = Math.max(idealFit * 6, procedural.radius * 18);
+        const nextFar = Math.max(sceneMode === 'studio' ? 30 : 10, idealFit * 30, procedural.radius * 40);
+        if (camera.far !== nextFar) {
+          camera.far = nextFar;
+          camera.updateProjectionMatrix();
+        }
+        // Only pull camera back / zoom in automatically when dramatic size edits would put the
+        // camera inside the grown box or leave a miniature box as a tiny distant speck.
+        if (curDist < procedural.radius * 1.15 || curDist > idealFit * 4.5) {
+          const nextTarget = nextBounds.getCenter(new THREE.Vector3());
+          controls.target.copy(nextTarget);
+          camera.position.copy(nextTarget).addScaledVector(safeDir, idealFit);
+          camera.lookAt(controls.target);
+          controls.update();
+        }
       }
       requestRender();
     },

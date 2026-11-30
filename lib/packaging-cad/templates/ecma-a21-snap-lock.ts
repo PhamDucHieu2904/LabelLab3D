@@ -1,9 +1,11 @@
-import type {
-  BoardMaterialPreset,
-  PackagingParams,
-  PackagingTemplateDefinition,
-  PanelNode2D,
-  Point2D,
+import {
+  PACKAGING_MAX_DIMENSION_MM,
+  PACKAGING_MIN_DIMENSION_MM,
+  type BoardMaterialPreset,
+  type PackagingParams,
+  type PackagingTemplateDefinition,
+  type PanelNode2D,
+  type Point2D,
 } from '../types';
 import {
   ensureCCW,
@@ -110,9 +112,13 @@ function buildLockTabTopPoly(input: {
   yTop: number;
 }): Point2D[] {
   const { xMin, xMax, yBot, yTop } = input;
-  const span = Math.max(4, xMax - xMin);
-  const h = Math.max(3, yTop - yBot);
-  const r = clampNum(Math.min(h * 0.44, span * 0.24), 1.6, 4.5);
+  const span = Math.max(2, xMax - xMin);
+  const h = Math.max(1.5, yTop - yBot);
+  const maxR = Math.min(4.5, h * 0.45, span * 0.44);
+  const r = clampNum(Math.min(h * 0.44, span * 0.24), Math.min(1.6, maxR), maxR);
+  if (r <= 0.2) {
+    return rectPoly(xMin, yBot, xMax, yTop);
+  }
   const cy = yTop - r;
   const arcSegs = 5;
 
@@ -181,11 +187,13 @@ function buildTuckFlapPoly(input: {
   slotDepthMm: number;
 }): Point2D[] {
   const { xMin, xMax, yHinge, tuckLengthMm, slitInsetMm, slotWidthMm, slotDepthMm } = input;
-  const span = Math.max(12, xMax - xMin);
-  const len = Math.max(10, tuckLengthMm);
-  const inset = clampNum(slitInsetMm, 1.5, Math.min(5, span * 0.08));
-  const neckH = clampNum(Math.min(2.6, len * 0.16), 1.2, 3.0);
-  const r = clampNum(Math.min(len * 0.52, (span - 2 * inset) * 0.22), 3, 12);
+  const span = Math.max(2, xMax - xMin);
+  const len = Math.max(1.5, tuckLengthMm);
+  const inset = clampNum(slitInsetMm, Math.min(1.5, span * 0.08), Math.min(5, span * 0.14));
+  const shoulderPad = Math.min(0.5, inset * 0.45);
+  const neckH = clampNum(Math.min(2.6, len * 0.16), Math.min(1.2, len * 0.14), Math.min(3.0, len * 0.25));
+  const maxR = Math.min(12, Math.max(0, (len - neckH) * 0.85), Math.max(0, (span - 2 * shoulderPad) * 0.44));
+  const r = clampNum(Math.min(len * 0.52, (span - 2 * inset) * 0.22), Math.min(3, maxR), maxR);
   const yTip = yHinge + len;
   const cy = yTip - r;
   const xL = xMin + inset;
@@ -209,17 +217,21 @@ function buildTuckFlapPoly(input: {
   pts.push([xR, yHinge]);
 
   // Right slit-lock shoulder ear -> straight side -> rounded top-right corner
-  pts.push([xR, yHinge + neckH], [xMax - 0.5, yHinge + neckH]);
-  for (let i = 0; i <= arcSegs; i++) {
-    const a = (Math.PI * 0.5 * i) / arcSegs;
-    pts.push([xMax - 0.5 - r + Math.cos(a) * r, cy + Math.sin(a) * r]);
+  pts.push([xR, yHinge + neckH], [xMax - shoulderPad, yHinge + neckH]);
+  if (r > 0.2) {
+    for (let i = 0; i <= arcSegs; i++) {
+      const a = (Math.PI * 0.5 * i) / arcSegs;
+      pts.push([xMax - shoulderPad - r + Math.cos(a) * r, cy + Math.sin(a) * r]);
+    }
+    // Rounded top-left corner -> straight side -> left slit-lock shoulder ear
+    for (let i = 0; i <= arcSegs; i++) {
+      const a = Math.PI * 0.5 + (Math.PI * 0.5 * i) / arcSegs;
+      pts.push([xMin + shoulderPad + r + Math.cos(a) * r, cy + Math.sin(a) * r]);
+    }
+  } else {
+    pts.push([xMax - shoulderPad, yTip], [xMin + shoulderPad, yTip]);
   }
-  // Rounded top-left corner -> straight side -> left slit-lock shoulder ear
-  for (let i = 0; i <= arcSegs; i++) {
-    const a = Math.PI * 0.5 + (Math.PI * 0.5 * i) / arcSegs;
-    pts.push([xMin + 0.5 + r + Math.cos(a) * r, cy + Math.sin(a) * r]);
-  }
-  pts.push([xMin + 0.5, yHinge + neckH], [xL, yHinge + neckH]);
+  pts.push([xMin + shoulderPad, yHinge + neckH], [xL, yHinge + neckH]);
 
   return ensureCCW(pts);
 }
@@ -238,13 +250,14 @@ function buildAsymmetricDustFlapPoly(input: {
   taperDeg: number;
 }): Point2D[] {
   const { xMin, xMax, yHinge, lengthMm, straightEdgeSide, taperDeg } = input;
-  const span = Math.max(10, xMax - xMin);
-  const len = Math.max(12, lengthMm);
-  const reliefH = clampNum(len * 0.08, 1.5, 4);
-  const reliefX = clampNum(span * 0.04, 1.0, 2.5);
+  const span = Math.max(1.5, xMax - xMin);
+  const len = Math.max(1.5, lengthMm);
+  const reliefH = clampNum(len * 0.08, Math.min(1.5, len * 0.08), Math.min(4, len * 0.2));
+  const reliefX = clampNum(span * 0.04, Math.min(1.0, span * 0.04), Math.min(2.5, span * 0.12));
   const taperRad = (clampNum(taperDeg, 4, 24) * Math.PI) / 180;
   const frontSlopeX = clampNum(Math.tan(taperRad) * len, span * 0.12, span * 0.34);
-  const r = clampNum(Math.min(len * 0.28, span * 0.22), 3, 12);
+  const maxR = Math.min(12, Math.max(0, (len - reliefH) * 0.45), Math.max(0, (span - reliefX - frontSlopeX) * 0.45));
+  const r = clampNum(Math.min(len * 0.28, span * 0.22), Math.min(3, maxR), maxR);
   const yTip = yHinge + len;
   const arcSegs = 5;
 
@@ -257,11 +270,15 @@ function buildAsymmetricDustFlapPoly(input: {
       [xMax, yHinge],
       [xMax, yHinge + reliefH],
     );
-    // Smooth rounded outer corner on tapered front-top
-    const cy = yTip - r;
-    for (let i = 0; i <= arcSegs; i++) {
-      const a = (Math.PI * 0.5 * i) / arcSegs;
-      pts.push([xCrestR - r + Math.cos(a) * r, cy + Math.sin(a) * r]);
+    if (r > 0.2) {
+      // Smooth rounded outer corner on tapered front-top
+      const cy = yTip - r;
+      for (let i = 0; i <= arcSegs; i++) {
+        const a = (Math.PI * 0.5 * i) / arcSegs;
+        pts.push([xCrestR - r + Math.cos(a) * r, cy + Math.sin(a) * r]);
+      }
+    } else {
+      pts.push([xCrestR, yTip]);
     }
     pts.push([xMin + reliefX, yTip], [xMin + reliefX, yHinge + reliefH]);
   } else {
@@ -272,10 +289,14 @@ function buildAsymmetricDustFlapPoly(input: {
       [xMax - reliefX, yHinge],
       [xMax - reliefX, yTip],
     );
-    const cy = yTip - r;
-    for (let i = 0; i <= arcSegs; i++) {
-      const a = Math.PI * 0.5 + (Math.PI * 0.5 * i) / arcSegs;
-      pts.push([xCrestL + r + Math.cos(a) * r, cy + Math.sin(a) * r]);
+    if (r > 0.2) {
+      const cy = yTip - r;
+      for (let i = 0; i <= arcSegs; i++) {
+        const a = Math.PI * 0.5 + (Math.PI * 0.5 * i) / arcSegs;
+        pts.push([xCrestL + r + Math.cos(a) * r, cy + Math.sin(a) * r]);
+      }
+    } else {
+      pts.push([xCrestL, yTip]);
     }
     pts.push([xMin, yHinge + reliefH]);
   }
@@ -292,39 +313,51 @@ function buildSnapBottomForkFlapPoly(input: {
   lengthMm: number;
 }): Point2D[] {
   const { xMin, xMax, yHinge, lengthMm } = input;
-  const span = Math.max(16, xMax - xMin);
-  const len = Math.max(14, lengthMm);
+  const span = Math.max(2, xMax - xMin);
+  const len = Math.max(2, lengthMm);
   const yTip = yHinge - len;
-  const cutoutW = clampNum(span * 0.44, 10, span * 0.56);
+  const cutoutW = clampNum(span * 0.44, Math.min(10, span * 0.4), span * 0.56);
   const footW = (span - cutoutW) * 0.5;
-  const yNotch = yTip + clampNum(len * 0.36, 6, len * 0.48);
-  const r = clampNum(Math.min(footW * 0.28, len * 0.18), 2.5, 6);
+  const yNotch = yTip + clampNum(len * 0.36, Math.min(6, len * 0.32), len * 0.48);
+  const maxR = Math.min(6, Math.max(0, footW * 0.42), Math.max(0, (yNotch - yTip) * 0.42));
+  const r = clampNum(Math.min(footW * 0.28, len * 0.18), Math.min(2.5, maxR), maxR);
   const xNotchL = xMin + footW;
   const xNotchR = xMax - footW;
   const arcSegs = 4;
 
   const pts: Point2D[] = [[xMax, yHinge], [xMin, yHinge]];
-  // Left foot outer bottom-left corner (pi -> 1.5*pi)
-  for (let i = 0; i <= arcSegs; i++) {
-    const a = Math.PI + (Math.PI * 0.5 * i) / arcSegs;
-    pts.push([xMin + r + Math.cos(a) * r, yTip + r + Math.sin(a) * r]);
-  }
-  // Left foot inner bottom-right corner (1.5*pi -> 2*pi)
-  for (let i = 0; i <= arcSegs; i++) {
-    const a = Math.PI * 1.5 + (Math.PI * 0.5 * i) / arcSegs;
-    pts.push([xNotchL - r + Math.cos(a) * r, yTip + r + Math.sin(a) * r]);
-  }
-  // Center U-notch roof
-  pts.push([xNotchL, yNotch], [xNotchR, yNotch]);
-  // Right foot inner bottom-left corner (pi -> 1.5*pi)
-  for (let i = 0; i <= arcSegs; i++) {
-    const a = Math.PI + (Math.PI * 0.5 * i) / arcSegs;
-    pts.push([xNotchR + r + Math.cos(a) * r, yTip + r + Math.sin(a) * r]);
-  }
-  // Right foot outer bottom-right corner (1.5*pi -> 2*pi)
-  for (let i = 0; i <= arcSegs; i++) {
-    const a = Math.PI * 1.5 + (Math.PI * 0.5 * i) / arcSegs;
-    pts.push([xMax - r + Math.cos(a) * r, yTip + r + Math.sin(a) * r]);
+  if (r > 0.15) {
+    // Left foot outer bottom-left corner (pi -> 1.5*pi)
+    for (let i = 0; i <= arcSegs; i++) {
+      const a = Math.PI + (Math.PI * 0.5 * i) / arcSegs;
+      pts.push([xMin + r + Math.cos(a) * r, yTip + r + Math.sin(a) * r]);
+    }
+    // Left foot inner bottom-right corner (1.5*pi -> 2*pi)
+    for (let i = 0; i <= arcSegs; i++) {
+      const a = Math.PI * 1.5 + (Math.PI * 0.5 * i) / arcSegs;
+      pts.push([xNotchL - r + Math.cos(a) * r, yTip + r + Math.sin(a) * r]);
+    }
+    // Center U-notch roof
+    pts.push([xNotchL, yNotch], [xNotchR, yNotch]);
+    // Right foot inner bottom-left corner (pi -> 1.5*pi)
+    for (let i = 0; i <= arcSegs; i++) {
+      const a = Math.PI + (Math.PI * 0.5 * i) / arcSegs;
+      pts.push([xNotchR + r + Math.cos(a) * r, yTip + r + Math.sin(a) * r]);
+    }
+    // Right foot outer bottom-right corner (1.5*pi -> 2*pi)
+    for (let i = 0; i <= arcSegs; i++) {
+      const a = Math.PI * 1.5 + (Math.PI * 0.5 * i) / arcSegs;
+      pts.push([xMax - r + Math.cos(a) * r, yTip + r + Math.sin(a) * r]);
+    }
+  } else {
+    pts.push(
+      [xMin, yTip],
+      [xNotchL, yTip],
+      [xNotchL, yNotch],
+      [xNotchR, yNotch],
+      [xNotchR, yTip],
+      [xMax, yTip],
+    );
   }
   return ensureCCW(pts);
 }
@@ -340,46 +373,57 @@ function buildSnapBottomSideHookPoly(input: {
   straightEdgeSide: 'left' | 'right';
 }): Point2D[] {
   const { xMin, xMax, yHinge, lengthMm, straightEdgeSide } = input;
-  const span = Math.max(12, xMax - xMin);
-  const len = Math.max(14, lengthMm);
+  const span = Math.max(1.5, xMax - xMin);
+  const len = Math.max(2, lengthMm);
   const yTip = yHinge - len;
-  const yHookShoulder = yTip + clampNum(len * 0.34, 6, len * 0.44);
-  const slopeInset = clampNum(span * 0.42, 6, span * 0.54);
-  const hookFlare = clampNum(span * 0.08, 1.5, 4.5);
-  const r = clampNum(Math.min(span * 0.14, len * 0.16), 2.5, 5.5);
+  const yHookShoulder = yTip + clampNum(len * 0.34, Math.min(6, len * 0.3), len * 0.44);
+  const slopeInset = clampNum(span * 0.42, Math.min(6, span * 0.36), span * 0.54);
+  const hookFlare = clampNum(span * 0.08, Math.min(1.5, slopeInset * 0.2), Math.min(4.5, slopeInset * 0.5));
+  const edgePad = Math.min(2, span * 0.1);
+  const footSpan = Math.max(0.5, span - slopeInset + hookFlare);
+  const maxR = Math.min(5.5, footSpan * 0.4, (yHookShoulder - yTip) * 0.4);
+  const r = clampNum(Math.min(span * 0.14, len * 0.16), Math.min(2.5, maxR), maxR);
   const arcSegs = 4;
 
   const pts: Point2D[] = [];
   if (straightEdgeSide === 'left') {
     // Straight edge along xMin (next to Back Panel); 45° diagonal cut along xMax (next to Front Panel).
     const xShoulder = xMax - slopeInset;
-    const xFootR = Math.min(xMax - 2, xShoulder + hookFlare);
+    const xFootR = Math.min(xMax - edgePad, xShoulder + hookFlare);
     pts.push([xMax, yHinge], [xMin, yHinge]);
-    // Bottom-left rounded corner
-    for (let i = 0; i <= arcSegs; i++) {
-      const a = Math.PI + (Math.PI * 0.5 * i) / arcSegs;
-      pts.push([xMin + r + Math.cos(a) * r, yTip + r + Math.sin(a) * r]);
-    }
-    // Bottom-right rounded corner on flared hook foot
-    for (let i = 0; i <= arcSegs; i++) {
-      const a = Math.PI * 1.5 + (Math.PI * 0.5 * i) / arcSegs;
-      pts.push([xFootR - r + Math.cos(a) * r, yTip + r + Math.sin(a) * r]);
+    if (r > 0.15) {
+      // Bottom-left rounded corner
+      for (let i = 0; i <= arcSegs; i++) {
+        const a = Math.PI + (Math.PI * 0.5 * i) / arcSegs;
+        pts.push([xMin + r + Math.cos(a) * r, yTip + r + Math.sin(a) * r]);
+      }
+      // Bottom-right rounded corner on flared hook foot
+      for (let i = 0; i <= arcSegs; i++) {
+        const a = Math.PI * 1.5 + (Math.PI * 0.5 * i) / arcSegs;
+        pts.push([xFootR - r + Math.cos(a) * r, yTip + r + Math.sin(a) * r]);
+      }
+    } else {
+      pts.push([xMin, yTip], [xFootR, yTip]);
     }
     pts.push([xShoulder, yHookShoulder]);
   } else {
     // Straight edge along xMax (next to Back Panel); 45° diagonal cut along xMin (next to Front Panel).
     const xShoulder = xMin + slopeInset;
-    const xFootL = Math.max(xMin + 2, xShoulder - hookFlare);
+    const xFootL = Math.max(xMin + edgePad, xShoulder - hookFlare);
     pts.push([xMax, yHinge], [xMin, yHinge], [xShoulder, yHookShoulder]);
-    // Bottom-left rounded corner on flared hook foot
-    for (let i = 0; i <= arcSegs; i++) {
-      const a = Math.PI + (Math.PI * 0.5 * i) / arcSegs;
-      pts.push([xFootL + r + Math.cos(a) * r, yTip + r + Math.sin(a) * r]);
-    }
-    // Bottom-right rounded corner
-    for (let i = 0; i <= arcSegs; i++) {
-      const a = Math.PI * 1.5 + (Math.PI * 0.5 * i) / arcSegs;
-      pts.push([xMax - r + Math.cos(a) * r, yTip + r + Math.sin(a) * r]);
+    if (r > 0.15) {
+      // Bottom-left rounded corner on flared hook foot
+      for (let i = 0; i <= arcSegs; i++) {
+        const a = Math.PI + (Math.PI * 0.5 * i) / arcSegs;
+        pts.push([xFootL + r + Math.cos(a) * r, yTip + r + Math.sin(a) * r]);
+      }
+      // Bottom-right rounded corner
+      for (let i = 0; i <= arcSegs; i++) {
+        const a = Math.PI * 1.5 + (Math.PI * 0.5 * i) / arcSegs;
+        pts.push([xMax - r + Math.cos(a) * r, yTip + r + Math.sin(a) * r]);
+      }
+    } else {
+      pts.push([xFootL, yTip], [xMax, yTip]);
     }
   }
   return ensureCCW(pts);
@@ -395,14 +439,15 @@ function buildSnapBottomCenterTonguePoly(input: {
   lengthMm: number;
 }): Point2D[] {
   const { xMin, xMax, yHinge, lengthMm } = input;
-  const span = Math.max(16, xMax - xMin);
-  const len = Math.max(14, lengthMm);
+  const span = Math.max(2, xMax - xMin);
+  const len = Math.max(2, lengthMm);
   const yTip = yHinge - len;
-  const yStep = yTip + clampNum(len * 0.34, 6, len * 0.44);
-  const stepInset = clampNum(span * 0.24, 8, span * 0.31);
+  const yStep = yTip + clampNum(len * 0.34, Math.min(6, len * 0.3), len * 0.44);
+  const stepInset = clampNum(span * 0.24, Math.min(8, span * 0.2), span * 0.31);
   const xStepL = xMin + stepInset;
   const xStepR = xMax - stepInset;
-  const r = clampNum(Math.min((xStepR - xStepL) * 0.16, len * 0.16), 2.5, 6);
+  const maxR = Math.min(6, Math.max(0, (xStepR - xStepL) * 0.4), Math.max(0, (yStep - yTip) * 0.4));
+  const r = clampNum(Math.min((xStepR - xStepL) * 0.16, len * 0.16), Math.min(2.5, maxR), maxR);
   const arcSegs = 4;
 
   const pts: Point2D[] = [
@@ -410,13 +455,17 @@ function buildSnapBottomCenterTonguePoly(input: {
     [xMin, yHinge],
     [xStepL, yStep],
   ];
-  for (let i = 0; i <= arcSegs; i++) {
-    const a = Math.PI + (Math.PI * 0.5 * i) / arcSegs;
-    pts.push([xStepL + r + Math.cos(a) * r, yTip + r + Math.sin(a) * r]);
-  }
-  for (let i = 0; i <= arcSegs; i++) {
-    const a = Math.PI * 1.5 + (Math.PI * 0.5 * i) / arcSegs;
-    pts.push([xStepR - r + Math.cos(a) * r, yTip + r + Math.sin(a) * r]);
+  if (r > 0.15) {
+    for (let i = 0; i <= arcSegs; i++) {
+      const a = Math.PI + (Math.PI * 0.5 * i) / arcSegs;
+      pts.push([xStepL + r + Math.cos(a) * r, yTip + r + Math.sin(a) * r]);
+    }
+    for (let i = 0; i <= arcSegs; i++) {
+      const a = Math.PI * 1.5 + (Math.PI * 0.5 * i) / arcSegs;
+      pts.push([xStepR - r + Math.cos(a) * r, yTip + r + Math.sin(a) * r]);
+    }
+  } else {
+    pts.push([xStepL, yTip], [xStepR, yTip]);
   }
   pts.push([xStepR, yStep]);
   return ensureCCW(pts);
@@ -446,8 +495,17 @@ export const ECMA_A21_SNAP_LOCK_TEMPLATE: PackagingTemplateDefinition = {
     'Classic ECMA A21 paperboard folding carton combining a heavy-duty 1-2-3 interlocking snap-lock bottom with a slit-lock tuck lid, asymmetric top dust flaps, and customizable 0, 1, 2, or 3 front rim positive-lock tabs.',
   defaultMaterialId: 'ivory-350',
   defaultDimensions: { length: 126, width: 66, height: 167 },
-  minDimensions: { length: 50, width: 36, height: 60 },
-  maxDimensions: { length: 420, width: 320, height: 480 },
+  minDimensions: {
+    length: PACKAGING_MIN_DIMENSION_MM,
+    width: PACKAGING_MIN_DIMENSION_MM,
+    height: PACKAGING_MIN_DIMENSION_MM,
+  },
+  maxDimensions: {
+    length: PACKAGING_MAX_DIMENSION_MM,
+    width: PACKAGING_MAX_DIMENSION_MM,
+    height: PACKAGING_MAX_DIMENSION_MM,
+  },
+  sliderMaxDimensions: { length: 1000, width: 1000, height: 1000 },
   heroFold: 0.78,
   openPreviewFold: 0.62,
   lidOpenMinFold: 0.58,
@@ -523,16 +581,15 @@ export const ECMA_A21_SNAP_LOCK_TEMPLATE: PackagingTemplateDefinition = {
     const clampNotices: string[] = [];
     const t = clampNum(rawParams.thicknessMm, 0.25, 4.0);
     const gap = clampNum(rawParams.slotClearanceMm, 0.08, 1.0);
-    const Lreq = clampNum(rawParams.lengthMm, 50, 420);
-    const Wreq = clampNum(rawParams.widthMm, 36, 320);
-    const Hreq = clampNum(rawParams.heightMm, 60, 480);
+    const Lreq = clampNum(rawParams.lengthMm, PACKAGING_MIN_DIMENSION_MM, PACKAGING_MAX_DIMENSION_MM);
+    const Wreq = clampNum(rawParams.widthMm, PACKAGING_MIN_DIMENSION_MM, PACKAGING_MAX_DIMENSION_MM);
+    const Hreq = clampNum(rawParams.heightMm, PACKAGING_MIN_DIMENSION_MM, PACKAGING_MAX_DIMENSION_MM);
 
     const rawTabCount = rawParams.frontLockTabCount;
-    const tabCount: 0 | 1 | 2 | 3 =
+    const requestedTabCount: 0 | 1 | 2 | 3 =
       rawTabCount === 0 || rawTabCount === 1 || rawTabCount === 2 || rawTabCount === 3
         ? rawTabCount
         : 1;
-    const hasFrontLockTabs = tabCount > 0;
 
     // Bottom 1-2-3 stackup (3 layers): bottom-front-flap (outermost) < base (middle) < bottom side hooks (innermost).
     // Top Tuck stackup:
@@ -541,6 +598,12 @@ export const ECMA_A21_SNAP_LOCK_TEMPLATE: PackagingTemplateDefinition = {
     //     (`heightStackTotal = 4 * outerStep + 2 * t`), guaranteeing zero collision on every surface!
     const outerStep = t + gap;
     const lengthStackTotal = 3 * t + gap;
+    const estInnerL = rawParams.dimensionMode === 'inner' ? Lreq : Lreq - lengthStackTotal;
+    const estInnerW = rawParams.dimensionMode === 'inner' ? Wreq : Wreq - 2 * t;
+    const estInnerH = rawParams.dimensionMode === 'inner' ? Hreq : Hreq - (4 * outerStep + 2 * t);
+    const tabCount: 0 | 1 | 2 | 3 =
+      estInnerL >= 16 && estInnerW >= 10 && estInnerH >= 16 ? requestedTabCount : 0;
+    const hasFrontLockTabs = tabCount > 0;
     const heightStackTotal = (hasFrontLockTabs ? 4 : 3) * outerStep + 2 * t;
 
     let Linner: number;
@@ -558,12 +621,12 @@ export const ECMA_A21_SNAP_LOCK_TEMPLATE: PackagingTemplateDefinition = {
       Wouter = Winner + 2 * t;
       Houter = Hinner + heightStackTotal;
     } else {
-      Louter = Lreq;
-      Wouter = Wreq;
-      Houter = Hreq;
-      Linner = Math.max(30, Louter - lengthStackTotal);
-      Winner = Math.max(26, Wouter - 2 * t);
-      Hinner = Math.max(36, Houter - heightStackTotal);
+      Linner = Math.max(2, Lreq - lengthStackTotal);
+      Winner = Math.max(2, Wreq - 2 * t);
+      Hinner = Math.max(2, Hreq - heightStackTotal);
+      Louter = Linner + lengthStackTotal;
+      Wouter = Winner + 2 * t;
+      Houter = Hinner + heightStackTotal;
     }
 
     const Lback = Linner + outerStep;
@@ -581,18 +644,27 @@ export const ECMA_A21_SNAP_LOCK_TEMPLATE: PackagingTemplateDefinition = {
     const yFrontTop = hasFrontLockTabs ? Hback - outerStep : Hback + t;
 
     // Top tuck-lid & asymmetric dust flap proportions matching ECMA A21 reference dieline
-    const lidDepth = Math.max(20, Winner - outerStep);
-    const tuckLen = clampNum(rawParams.tuckFlapLengthMm || 18, 12, Math.min(36, Hinner * 0.28, Winner * 0.65));
+    const lidDepth = Math.max(Math.min(2, Winner * 0.5), Winner - outerStep);
+    const maxTuckLen = Math.max(1.5, Math.min(36, Hinner * 0.28, Winner * 0.65));
+    const tuckLen = clampNum(rawParams.tuckFlapLengthMm || 18, Math.min(12, maxTuckLen), maxTuckLen);
     const dustTaperDeg = clampNum(rawParams.dustFlapTaperDeg || 12, 4, 22);
-    const topDustLen = clampNum(Math.min(Winner * 0.72, Lback * 0.44), 14, Math.max(14, Winner - 4));
+    const maxTopDust = Math.max(1.5, Math.min(Winner - Math.min(4, Winner * 0.2), Lback * 0.46));
+    const topDustLen = clampNum(Math.min(Winner * 0.72, Lback * 0.44), Math.min(14, maxTopDust), maxTopDust);
 
-    // 1-2-3 Snap-Lock Bottom flap lengths (all safely clear opposing walls!)
-    const botTongueLen = clampNum(Winner * 0.72, 16, Math.max(16, Winner - 3));
-    const botForkLen = clampNum(Winner * 0.72, 16, Math.max(16, Winner - 3));
-    const botSideLen = clampNum(Math.min(Winner * 0.72, Lback * 0.46), 16, Math.max(16, Lback * 0.47));
+    // 1-2-3 Snap-Lock Bottom flap lengths (all safely clear opposing walls even on miniature cartons!)
+    const maxBotSpanW = Math.max(2, Winner - Math.min(3, Winner * 0.18));
+    const botTongueLen = clampNum(Winner * 0.72, Math.min(16, maxBotSpanW), maxBotSpanW);
+    const botForkLen = clampNum(Winner * 0.72, Math.min(16, maxBotSpanW), maxBotSpanW);
+    const maxBotSideLen = Math.max(2, Math.min(maxBotSpanW, Lback * 0.47));
+    const botSideLen = clampNum(
+      Math.min(Winner * 0.72, Lback * 0.46),
+      Math.min(16, maxBotSideLen),
+      maxBotSideLen,
+    );
 
-    const slotRelief = Math.max(0.6, t * 0.8);
-    const glueTabW = clampNum(t * 6 + 13, 12, Math.min(26, Winner * 0.32));
+    const slotRelief = Math.min(Math.max(0.6, t * 0.8), Math.min(Linner, Winner) * 0.15);
+    const maxGlueW = Math.max(2, Math.min(26, Winner * 0.45));
+    const glueTabW = clampNum(t * 6 + 13, Math.min(12, maxGlueW), maxGlueW);
 
     // Internal 2D CAD X layout (horizontally mirrored on Outside print-side-up SVG so it reads
     // left-to-right: [Glue Tab] — [Front (Panel 1)] — [Right (Panel 2)] — [Back (Panel 3)] — [Left (Panel 4)]):
@@ -604,10 +676,16 @@ export const ECMA_A21_SNAP_LOCK_TEMPLATE: PackagingTemplateDefinition = {
     const xFrontR = xRightR + Linner;
     const xFrontCap = xFrontR + t;
 
-    const yGlueMin = ySideBot + gap;
-    const yGlueMax = ySideTop - gap;
-    const glueSpanY = Math.max(12, yGlueMax - yGlueMin);
-    const glueTaper = clampNum(Math.min(10, glueTabW * 0.42, glueSpanY * 0.12), 2, 12);
+    const glueGap = Math.min(gap, Hinner * 0.15);
+    const yGlueMin = ySideBot + glueGap;
+    const yGlueMax = ySideTop - glueGap;
+    const glueSpanY = Math.max(1.5, yGlueMax - yGlueMin);
+    const maxGlueTaper = Math.max(0.2, Math.min(12, glueSpanY * 0.28));
+    const glueTaper = clampNum(
+      Math.min(10, glueTabW * 0.42, glueSpanY * 0.12),
+      Math.min(2, maxGlueTaper),
+      maxGlueTaper,
+    );
 
     // Customizable 0 / 1 / 2 / 3 Double-Creased Front Rim Positive-Lock Tabs + matching Tuck Slots
     const { centersX: worldTabCentersX, tabWidthMm } = computeSymmetricTabCentersX(
@@ -615,9 +693,19 @@ export const ECMA_A21_SNAP_LOCK_TEMPLATE: PackagingTemplateDefinition = {
       tabCount,
       rawParams.lockTabWidthMm || 22,
     );
-    const lockTopHeightMm = hasFrontLockTabs ? clampNum(Math.min(8.5, Winner * 0.14), 5.5, 9.5) : 0;
+    const lockTopHeightMm = hasFrontLockTabs
+      ? clampNum(
+          Math.min(8.5, Winner * 0.14),
+          Math.min(5.5, Winner * 0.25),
+          Math.min(9.5, Winner * 0.35),
+        )
+      : 0;
     const lockBaseHeightMm = hasFrontLockTabs
-      ? clampNum(lockTopHeightMm * 0.92, 5.5, Math.min(9.5, Hinner * 0.14))
+      ? clampNum(
+          lockTopHeightMm * 0.92,
+          Math.min(5.5, Hinner * 0.2),
+          Math.min(9.5, Hinner * 0.25),
+        )
       : 0;
     const slitKerf = Math.min(0.26, Math.max(0.15, gap * 0.6));
     const lidSlotWidthMm = hasFrontLockTabs ? tabWidthMm + Math.max(1.2, gap * 4) : 0;
@@ -991,12 +1079,13 @@ export const ECMA_A21_SNAP_LOCK_TEMPLATE: PackagingTemplateDefinition = {
     const yLidCrease = Hback + lidDepth;
     const lidXMin = xBackL + slotRelief;
     const lidXMax = xBackR - slotRelief;
-    const tuckInset = clampNum(t * 2 + 1.8, 2.0, 4.5);
+    const lidSpan = Math.max(2, lidXMax - lidXMin);
+    const tuckInset = clampNum(t * 2 + 1.8, Math.min(2.0, lidSpan * 0.08), Math.min(4.5, lidSpan * 0.14));
 
     // Pre-bend Top Tuck Flap slightly past 90° inward while Top Lid swings down so the tuck
     // tip stays strictly INSIDE Front Wall at every intermediate angle (zero front-wall clipping!),
     // then relax smoothly back to exact 90° as Top Lid seats flush at fold = 0.84.
-    const minPreBendCos = -(tuckLen / (2 * Math.max(10, lidDepth))) - 0.14;
+    const minPreBendCos = -(tuckLen / (2 * Math.max(2, lidDepth))) - 0.14;
     const tuckPreBendDeg = clampNum(
       Math.ceil((Math.acos(Math.max(-0.55, minPreBendCos)) * 180) / Math.PI),
       104,
@@ -1114,7 +1203,7 @@ export const ECMA_A21_SNAP_LOCK_TEMPLATE: PackagingTemplateDefinition = {
         lengthMm: Lreq,
         widthMm: Wreq,
         heightMm: Hreq,
-        frontLockTabCount: tabCount,
+        frontLockTabCount: requestedTabCount,
         lockTabWidthMm: tabCount > 0 ? Math.round(tabWidthMm) : rawParams.lockTabWidthMm,
         tuckFlapLengthMm: tuckLen,
         dustFlapTaperDeg: dustTaperDeg,

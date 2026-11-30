@@ -6,6 +6,10 @@
 
 export const MM_TO_METRE = 0.001;
 
+/** Universal safe parametric box bounds (mm): 5 mm miniature up to 10,000 mm (10 m) oversized crates. */
+export const PACKAGING_MIN_DIMENSION_MM = 5;
+export const PACKAGING_MAX_DIMENSION_MM = 10000;
+
 /** Per-axis pack grid bounds and GPU-safe total instancing cap. */
 export const PACK_MAX_COLS = 24;
 export const PACK_MAX_ROWS = 24;
@@ -407,6 +411,8 @@ export interface PackagingTemplateDefinition {
   readonly defaultDimensions: DimensionTripleMm;
   readonly minDimensions: DimensionTripleMm;
   readonly maxDimensions: DimensionTripleMm;
+  /** Ergonomic default upper bound for range sliders (inputs & auto-fit accept full `maxDimensions`). */
+  readonly sliderMaxDimensions?: DimensionTripleMm;
   readonly heroFold: number;
   readonly openPreviewFold: number;
   /**

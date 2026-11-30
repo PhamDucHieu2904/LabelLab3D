@@ -44,6 +44,10 @@ export interface ScenePreferences {
   labelOffset: number;
   roughness: number;
   metalness: number;
+  capTopRoughness: number;
+  capTopMetalness: number;
+  bottomRoughness: number;
+  bottomMetalness: number;
   frame: "square" | "portrait" | "landscape" | "story";
   resolution: 1024 | 2048 | 4096 | 8129;
   transparent: boolean;
@@ -86,6 +90,10 @@ export const DEFAULT_PREFERENCES: Readonly<ScenePreferences> = Object.freeze({
   labelOffset: 0,
   roughness: 0.28,
   metalness: 0,
+  capTopRoughness: 0.28,
+  capTopMetalness: 0,
+  bottomRoughness: 0.42,
+  bottomMetalness: 0,
   frame: "square",
   resolution: 2048,
   transparent: false,
@@ -160,7 +168,7 @@ export const MATERIAL_PREFERENCE_KEYS = [
   "liquidColor", "capColor", "bodyColor", "capMetalness", "capRoughness", "cupLidVisible", "cupLidHoleSize", "sleeveVisible", "sleeveColor", "sleeveMetalness", "sleeveRoughness", "bodyMetalness", "bodyRoughness",
   "liquidType", "liquidCustomized", "liquidClarity", "liquidDensity", "liquidTurbidity",
   "liquidBrightness", "liquidScattering", "liquidRoughness", "liquidIor", "liquidSparkling",
-  "labelOffset", "roughness", "metalness",
+  "labelOffset", "roughness", "metalness", "capTopRoughness", "capTopMetalness", "bottomRoughness", "bottomMetalness",
 ] as const satisfies readonly (keyof ScenePreferences)[];
 export type MaterialPreferences = Pick<ScenePreferences, (typeof MATERIAL_PREFERENCE_KEYS)[number]>;
 export function pickMaterialPreferences(settings: ScenePreferences): MaterialPreferences {
@@ -292,6 +300,10 @@ export function parsePreferences(value: unknown): ScenePreferences {
       labelOffset: bounded(own("labelOffset"), defaults.labelOffset, -100, 100),
       roughness: bounded(own("roughness"), batch?.roughness ?? (pouchStick ? 0.26 : can || fullAloe ? 0.15 : defaults.roughness), 0, 1),
       metalness: bounded(own("metalness"), pouchStick ? 0.08 : can ? 0 : defaults.metalness, 0, 1),
+      capTopRoughness: bounded(own("capTopRoughness"), defaults.capTopRoughness, 0, 1),
+      capTopMetalness: bounded(own("capTopMetalness"), defaults.capTopMetalness, 0, 1),
+      bottomRoughness: bounded(own("bottomRoughness"), defaults.bottomRoughness, 0, 1),
+      bottomMetalness: bounded(own("bottomMetalness"), defaults.bottomMetalness, 0, 1),
       frame:
         frame === "square" || frame === "portrait" || frame === "landscape" || frame === "story"
           ? frame

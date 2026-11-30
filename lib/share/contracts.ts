@@ -65,6 +65,8 @@ export interface SharedPackedBottlePayload {
   name?: string;
   settings?: ScenePreferences;
   labelHash?: string;
+  capTopHash?: string;
+  bottomHash?: string;
 }
 
 export interface SharedPackedBoxPayload {
@@ -77,6 +79,8 @@ export interface SharedBeverageItemPayload {
   kind: 'beverage';
   settings: ScenePreferences;
   labelHash?: string;
+  capTopHash?: string;
+  bottomHash?: string;
 }
 
 export interface SharedPackagingItemPayload {
@@ -169,8 +173,12 @@ export function collectPayloadAssetHashes(
     add(item.thumbnailHash);
     if (item.payload.kind === 'beverage') {
       add(item.payload.labelHash);
+      add(item.payload.capTopHash);
+      add(item.payload.bottomHash);
     } else {
       add(item.payload.packedBottle?.labelHash);
+      add(item.payload.packedBottle?.capTopHash);
+      add(item.payload.packedBottle?.bottomHash);
       const collectArtworkHashes = (art?: SharedPackagingArtworkRefs) => {
         if (!art) return;
         add(art.outsideDielineHash);

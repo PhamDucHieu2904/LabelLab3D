@@ -158,10 +158,14 @@ function sanitizeCloudItemInput(raw: unknown, index: number): CloudProjectItemIn
   let payload: SharedItemPayload;
   if (kind === "beverage") {
     const labelHash = sanitizeHash(rawPayload.labelHash);
+    const capTopHash = sanitizeHash(rawPayload.capTopHash);
+    const bottomHash = sanitizeHash(rawPayload.bottomHash);
     payload = {
       kind: "beverage",
       settings: parsePreferences(rawPayload.settings),
       ...(labelHash ? { labelHash } : {}),
+      ...(capTopHash ? { capTopHash } : {}),
+      ...(bottomHash ? { bottomHash } : {}),
     };
   } else {
     const packagingParams = parsePackagingParams(rawPayload.packagingParams);
@@ -171,6 +175,9 @@ function sanitizeCloudItemInput(raw: unknown, index: number): CloudProjectItemIn
         : undefined;
     const packagingArtwork = sanitizePackagingArtworkRefs(rawPayload.packagingArtwork);
     const rawPacked = rawPayload.packedBottle as Record<string, unknown> | undefined;
+    const packedLabelHash = sanitizeHash(rawPacked?.labelHash);
+    const packedCapTopHash = sanitizeHash(rawPacked?.capTopHash);
+    const packedBottomHash = sanitizeHash(rawPacked?.bottomHash);
     const packedBottle =
       rawPacked && typeof rawPacked === "object" && typeof rawPacked.modelId === "string" && rawPacked.modelId.trim()
         ? {
@@ -179,7 +186,9 @@ function sanitizeCloudItemInput(raw: unknown, index: number): CloudProjectItemIn
             ...(rawPacked.settings && typeof rawPacked.settings === "object"
               ? { settings: parsePreferences(rawPacked.settings) }
               : {}),
-            ...(sanitizeHash(rawPacked.labelHash) ? { labelHash: sanitizeHash(rawPacked.labelHash) } : {}),
+            ...(packedLabelHash ? { labelHash: packedLabelHash } : {}),
+            ...(packedCapTopHash ? { capTopHash: packedCapTopHash } : {}),
+            ...(packedBottomHash ? { bottomHash: packedBottomHash } : {}),
           }
         : undefined;
     payload = {

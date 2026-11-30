@@ -409,11 +409,21 @@ export default function SharedProjectViewer({ token, initialData }: Props) {
           ...(packed?.labelHash && assetUrls[packed.labelHash]
             ? { customLabelUrl: assetUrls[packed.labelHash] }
             : {}),
+          ...(packed?.capTopHash && assetUrls[packed.capTopHash]
+            ? { customCapTopUrl: assetUrls[packed.capTopHash] }
+            : {}),
+          ...(packed?.bottomHash && assetUrls[packed.bottomHash]
+            ? { customBottomUrl: assetUrls[packed.bottomHash] }
+            : {}),
           ...(s
             ? {
                 labelOffset: s.labelOffset,
                 labelRoughness: s.roughness,
                 labelMetalness: s.metalness,
+                capTopRoughness: s.capTopRoughness,
+                capTopMetalness: s.capTopMetalness,
+                bottomRoughness: s.bottomRoughness,
+                bottomMetalness: s.bottomMetalness,
                 liquidColor: s.liquidColor,
                 liquidCustomized: s.liquidCustomized,
                 liquidClarity: s.liquidClarity,
@@ -606,6 +616,14 @@ export default function SharedProjectViewer({ token, initialData }: Props) {
     activeItem.payload.kind === "beverage" && activeItem.payload.labelHash
       ? assetUrls[activeItem.payload.labelHash]
       : undefined;
+  const beverageCapTopUrl =
+    activeItem.payload.kind === "beverage" && activeItem.payload.capTopHash
+      ? assetUrls[activeItem.payload.capTopHash]
+      : undefined;
+  const beverageBottomUrl =
+    activeItem.payload.kind === "beverage" && activeItem.payload.bottomHash
+      ? assetUrls[activeItem.payload.bottomHash]
+      : undefined;
 
   const packagingTemplateId =
     activeItem.payload.kind === "packaging" ? activeItem.payload.packagingParams.templateId : null;
@@ -762,6 +780,8 @@ export default function SharedProjectViewer({ token, initialData }: Props) {
               qualityPreference={quality}
               settings={effectiveSettings}
               artwork={beverageLabelUrl}
+              capTopArtwork={beverageCapTopUrl}
+              bottomArtwork={beverageBottomUrl}
               onStatus={(s) => setSceneStatus(s.phase)}
             />
           ) : (

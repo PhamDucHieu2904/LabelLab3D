@@ -1,9 +1,11 @@
-import type {
-  BoardMaterialPreset,
-  PackagingParams,
-  PackagingTemplateDefinition,
-  PanelNode2D,
-  Point2D,
+import {
+  PACKAGING_MAX_DIMENSION_MM,
+  PACKAGING_MIN_DIMENSION_MM,
+  type BoardMaterialPreset,
+  type PackagingParams,
+  type PackagingTemplateDefinition,
+  type PanelNode2D,
+  type Point2D,
 } from '../types';
 import { ensureCCW, notchedRectPoly, rectPoly, roundedRectPoly } from '../geometry/polygon-ops';
 import { clampNum, finalizeSolvedDieline } from './helpers';
@@ -27,8 +29,17 @@ export const RIGID_LID_BASE_TEMPLATE: PackagingTemplateDefinition = {
     'Premium 2-piece set-up box with separate base tray and oversized telescoping lid. Ideal for luxury spirits, fragrances, electronics, and gift kits.',
   defaultMaterialId: 'rigid-20',
   defaultDimensions: { length: 220, width: 160, height: 85 },
-  minDimensions: { length: 65, width: 55, height: 28 },
-  maxDimensions: { length: 600, width: 480, height: 280 },
+  minDimensions: {
+    length: PACKAGING_MIN_DIMENSION_MM,
+    width: PACKAGING_MIN_DIMENSION_MM,
+    height: PACKAGING_MIN_DIMENSION_MM,
+  },
+  maxDimensions: {
+    length: PACKAGING_MAX_DIMENSION_MM,
+    width: PACKAGING_MAX_DIMENSION_MM,
+    height: PACKAGING_MAX_DIMENSION_MM,
+  },
+  sliderMaxDimensions: { length: 1200, width: 1200, height: 800 },
   heroFold: 0.78,
   openPreviewFold: 0.72,
   lidOpenMinFold: 0.72,
@@ -93,9 +104,9 @@ export const RIGID_LID_BASE_TEMPLATE: PackagingTemplateDefinition = {
     const t = clampNum(rawParams.thicknessMm, 0.35, 5.0);
     const gap = clampNum(rawParams.slotClearanceMm, 0.1, 1.5);
     const lidGap = Math.max(0.7, gap * 2.2);
-    const Lreq = clampNum(rawParams.lengthMm, 65, 600);
-    const Wreq = clampNum(rawParams.widthMm, 55, 480);
-    const Hreq = clampNum(rawParams.heightMm, 28, 280);
+    const Lreq = clampNum(rawParams.lengthMm, PACKAGING_MIN_DIMENSION_MM, PACKAGING_MAX_DIMENSION_MM);
+    const Wreq = clampNum(rawParams.widthMm, PACKAGING_MIN_DIMENSION_MM, PACKAGING_MAX_DIMENSION_MM);
+    const Hreq = clampNum(rawParams.heightMm, PACKAGING_MIN_DIMENSION_MM, PACKAGING_MAX_DIMENSION_MM);
 
     // Overall outer footprint belongs to the overhanging lid:
     // Base inner = (Lbase, Wbase), Base outer = (Lbase + 2t, Wbase + 2t)
@@ -122,19 +133,19 @@ export const RIGID_LID_BASE_TEMPLATE: PackagingTemplateDefinition = {
       Wouter = Wbase + 4 * t + 2 * lidGap;
       Houter = Hbase + 2 * t + gap;
     } else {
-      Louter = Lreq;
-      Wouter = Wreq;
-      Houter = Hreq;
-      Lbase = Math.max(40, Louter - 4 * t - 2 * lidGap);
-      Wbase = Math.max(36, Wouter - 4 * t - 2 * lidGap);
-      Hbase = Math.max(20, Houter - 2 * t - gap);
+      Lbase = Math.max(2, Lreq - 4 * t - 2 * lidGap);
+      Wbase = Math.max(2, Wreq - 4 * t - 2 * lidGap);
+      Hbase = Math.max(2, Hreq - 2 * t - gap);
       Linner = Lbase;
       Winner = Wbase;
       Hinner = Hbase;
+      Louter = Lbase + 4 * t + 2 * lidGap;
+      Wouter = Wbase + 4 * t + 2 * lidGap;
+      Houter = Hbase + 2 * t + gap;
     }
 
-    const lidHMax = Math.max(16, Hbase);
-    const lidHMin = Math.min(lidHMax, 16);
+    const lidHMax = Math.max(2, Hbase);
+    const lidHMin = Math.min(lidHMax, Math.min(16, Math.max(2, Hbase * 0.4)));
     const lidH = clampNum(rawParams.lidDepthMm || Math.round(Hbase * 0.42), lidHMin, lidHMax);
     if (rawParams.lidDepthMm > lidHMax + 0.5) {
       clampNotices.push(`Lid skirt depth clamped to ${lidH.toFixed(0)} mm to match base height.`);
@@ -148,12 +159,12 @@ export const RIGID_LID_BASE_TEMPLATE: PackagingTemplateDefinition = {
     const halfWl = Wlid * 0.5;
 
     const taperAngle = clampNum(rawParams.dustFlapTaperDeg, 0, 20);
-    const relief = Math.min(1.2, t * 0.5);
+    const relief = Math.min(1.2, t * 0.5, Hbase * 0.15, lidH * 0.15);
 
     // Base corner reinforcement tabs (inset by t + gap so zero Z-fighting against side walls)
-    const baseFlapLen = Math.max(12, Math.min(Hbase * 0.85, Wbase * 0.28, 26));
+    const baseFlapLen = Math.max(1.5, Math.min(Hbase * 0.85, Wbase * 0.28, 26));
     const baseTaper = Math.min(Hbase * 0.2, Math.tan((taperAngle * Math.PI) / 180) * baseFlapLen);
-    const baseFlapHalfL = Math.max(10, halfLb - t - gap);
+    const baseFlapHalfL = Math.max(1.5, halfLb - Math.min(t + gap, halfLb * 0.4));
 
     const baseFrontWall: PanelNode2D = {
       id: 'front-wall',
@@ -377,23 +388,24 @@ export const RIGID_LID_BASE_TEMPLATE: PackagingTemplateDefinition = {
       }
     }
 
-    const lidFlapLen = Math.max(10, Math.min(lidH * 0.85, Wlid * 0.24, 22));
+    const lidFlapLen = Math.max(1.5, Math.min(lidH * 0.85, Wlid * 0.24, 22));
     const lidTaper = Math.min(lidH * 0.22, Math.tan((taperAngle * Math.PI) / 180) * lidFlapLen);
-    const lidFlapHalfL = Math.max(10, halfLl - t - gap);
+    const lidFlapHalfL = Math.max(1.5, halfLl - Math.min(t + gap, halfLl * 0.4));
 
     // After flipping 180° around X, the +Y2D wall becomes the FRONT (+Z) skirt facing the viewer!
-    const lidFrontSkirtOutline = rawParams.thumbNotch
-      ? notchedRectPoly(
-          -halfLl,
-          lidCenterY + halfWl,
-          halfLl,
-          lidCenterY + halfWl + lidH,
-          'top',
-          clampNum(rawParams.thumbNotchRadiusMm * 2, 14, Math.min(44, Llid * 0.34)),
-          clampNum(rawParams.thumbNotchRadiusMm, 6, Math.min(18, lidH * 0.44)),
-          10,
-        )
-      : rectPoly(-halfLl, lidCenterY + halfWl, halfLl, lidCenterY + halfWl + lidH);
+    const lidFrontSkirtOutline =
+      rawParams.thumbNotch && lidH >= 8 && Llid >= 12
+        ? notchedRectPoly(
+            -halfLl,
+            lidCenterY + halfWl,
+            halfLl,
+            lidCenterY + halfWl + lidH,
+            'top',
+            clampNum(rawParams.thumbNotchRadiusMm * 2, Math.min(14, Llid * 0.3), Math.min(44, Llid * 0.34)),
+            clampNum(rawParams.thumbNotchRadiusMm, Math.min(6, lidH * 0.35), Math.min(18, lidH * 0.44)),
+            10,
+          )
+        : rectPoly(-halfLl, lidCenterY + halfWl, halfLl, lidCenterY + halfWl + lidH);
 
     const lidFrontSkirt: PanelNode2D = {
       id: 'lid-front',

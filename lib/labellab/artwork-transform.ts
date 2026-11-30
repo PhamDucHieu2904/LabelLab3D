@@ -93,10 +93,94 @@ export const ARTWORK_DIELINES: Readonly<Partial<Record<string, ArtworkDieline>>>
 /** Dielines recorded for models that are not in the catalog yet. */
 export const PENDING_ARTWORK_DIELINES: Readonly<Partial<Record<string, ArtworkDieline>>> = {};
 
+const CIRCLE_PRINT_GUIDE_SRC = '/assets/dielines/circle-print-guide.svg';
+
+/** Measured conformal bottom print diameters (mm) strictly inside each model's standing ring/chime. */
+const BOTTOM_PRINT_DIAMETERS_MM: Readonly<Partial<Record<string, number>>> = {
+  'can-180': 42,
+  'can-250-short': 42,
+  'can-250-slim': 41,
+  'can-320': 41,
+  'can-mango': 44,
+  'can-500': 42,
+  'glass-280-latte': 48,
+  'glass-280-short-latte': 48,
+  'basil-strawberry': 49,
+  'glass-290-chia': 49,
+  'glass-290-milk': 49,
+  'glass-290-pullcap-basil': 49,
+  'glass-290-pullcap-chia': 49,
+  'glass-290-pullcap-milk': 49,
+  'glass-300-milk': 47,
+  'glass-485-milk': 51,
+  'pet-nata-watermelon': 51,
+  'pet-320-full-nata': 51,
+  'pet-325-juice': 39,
+  'pet-330-energy': 37,
+  'pet-350-juice': 49,
+  'pet-aloe': 47,
+  'pet-500-full-label': 46,
+  'pet-1000-juice': 62,
+  'pet-1000-short-juice': 47,
+  'pet-1500-short-label': 66,
+  'pet-1500-juice': 66,
+  'pp-500': 52,
+  'pp-500-2': 51,
+  'pp-1000': 55,
+  'pp-1000-2': 66,
+  'pp-1250': 71,
+  'pp-2000': 68,
+};
+
+/** Measured cap-top printable disc diameters (mm) inside the outer cap bevel/rim. */
+const CAP_TOP_PRINT_DIAMETERS_MM: Readonly<Partial<Record<string, number>>> = {
+  'glass-280-latte': 43,
+  'glass-280-short-latte': 42,
+  'basil-strawberry': 24,
+  'glass-290-chia': 24,
+  'glass-290-milk': 24,
+  'glass-290-pullcap-basil': 24,
+  'glass-290-pullcap-chia': 24,
+  'glass-290-pullcap-milk': 24,
+  'glass-300-milk': 22,
+  'glass-485-milk': 24,
+  'pet-nata-watermelon': 23,
+  'pet-320-full-nata': 23,
+  'pet-325-juice': 32,
+  'pet-330-energy': 22,
+  'pet-350-juice': 26,
+  'pet-aloe': 26,
+  'pet-500-full-label': 26,
+  'pet-1000-juice': 24,
+  'pet-1000-short-juice': 23,
+  'pet-1500-short-label': 26,
+  'pet-1500-juice': 26,
+  'pp-500': 35,
+  'pp-500-2': 35,
+  'pp-1000': 35,
+  'pp-1000-2': 34,
+  'pp-1250': 35,
+  'pp-2000': 35,
+};
+
 const MIN = 0.01;
 const finite=(v:number,f=0)=>Number.isFinite(v)?v:f;
 const clamp=(v:number,min:number,max:number)=>Math.max(min,Math.min(max,v));
-export function getArtworkDieline(modelId:string):ArtworkDieline { const d=ARTWORK_DIELINES[modelId]; return d ? {...d} : {width:3,height:2}; }
+export function getArtworkDieline(modelId:string):ArtworkDieline {
+  const d=ARTWORK_DIELINES[modelId];
+  if (d) return {...d};
+  if (modelId.endsWith(':bottom')) {
+    const baseId = modelId.slice(0, -':bottom'.length);
+    const size = BOTTOM_PRINT_DIAMETERS_MM[baseId] ?? 45;
+    return { width: size, height: size, unit: 'mm', guideSrc: CIRCLE_PRINT_GUIDE_SRC };
+  }
+  if (modelId.endsWith(':cap-top')) {
+    const baseId = modelId.slice(0, -':cap-top'.length);
+    const size = CAP_TOP_PRINT_DIAMETERS_MM[baseId] ?? 26;
+    return { width: size, height: size, unit: 'mm', guideSrc: CIRCLE_PRINT_GUIDE_SRC };
+  }
+  return {width:3,height:2};
+}
 export function normalizeArtworkTransform(t:ArtworkTransform):ArtworkTransform { return {x:clamp(finite(t.x),-100,100),y:clamp(finite(t.y),-100,100),width:clamp(finite(t.width,1),MIN,100),height:clamp(finite(t.height,1),MIN,100)}; }
 export function validArtworkTransform(v:unknown):v is ArtworkTransform { if(!v||typeof v!=='object') return false; const t=v as ArtworkTransform; return [t.x,t.y,t.width,t.height].every(Number.isFinite) && t.width>=MIN && t.height>=MIN; }
 export function fitArtwork(imageWidth:number,imageHeight:number,dieline:ArtworkDieline,mode:'contain'|'cover'='contain'):ArtworkTransform {

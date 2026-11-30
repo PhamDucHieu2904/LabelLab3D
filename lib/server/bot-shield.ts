@@ -108,6 +108,7 @@ const PUBLIC_SEO_PATHS = new Set([
   "/studio",
   "/about",
   "/contact",
+  "/legal",
   "/robots.txt",
   "/sitemap.xml",
   "/manifest.webmanifest",
@@ -191,6 +192,20 @@ function isPublicReadApiForSearchBot(pathname: string): boolean {
   return normalizeSeoPathname(pathname) === "/api/site/config";
 }
 
+function isPrivateBotRestrictedPath(pathname: string): boolean {
+  const normalized = normalizeSeoPathname(pathname).toLowerCase();
+  return (
+    normalized === "/admin" ||
+    normalized.startsWith("/admin/") ||
+    normalized === "/api" ||
+    normalized.startsWith("/api/") ||
+    normalized === "/payment" ||
+    normalized.startsWith("/payment/") ||
+    normalized === "/s" ||
+    normalized.startsWith("/s/")
+  );
+}
+
 function evictOverflow(nowMs: number) {
   if (ipRateMap.size < MAX_TRACKED_KEYS) return;
   for (const [key, entry] of ipRateMap) {
@@ -270,8 +285,10 @@ export function evaluateIncomingRequest(input: BotShieldInput): BotShieldDecisio
     uaLower.length > 0 &&
     ALLOWED_SOCIAL_PREVIEW_BOT_TOKENS.some((token) => uaLower.includes(token));
 
-  // 2. Allow legitimate search crawlers on public SEO pages only; allow social link-preview
-  //    bots on public SEO pages plus /s/* share preview cards & public OG thumbnails.
+  // 2. Allow legitimate search crawlers on public SEO pages and let non-private unknown
+  //    paths fall through to Next.js 404 (burst-limited) instead of returning 403, which
+  //    prevents false-positive Google Search Console 403 indexing alerts. Social link-preview
+  //    bots stay restricted to public SEO pages plus /s/* share cards & public OG thumbnails.
   if (isAllowedSearchBot || isSocialPreviewBot) {
     const isReadMethod = input.method === "GET" || input.method === "HEAD";
     const routeAllowed =
@@ -279,6 +296,20 @@ export function evaluateIncomingRequest(input: BotShieldInput): BotShieldDecisio
       (isAllowedSearchBot && isPublicReadApiForSearchBot(pathname)) ||
       (isSocialPreviewBot && isSharePreviewPath(pathname));
     if (routeAllowed && isReadMethod) {
+      return { allowed: true, isKnownBot: true, category };
+    }
+    if (isAllowedSearchBot && isReadMethod && !isPrivateBotRestrictedPath(pathname)) {
+      const nowMs = input.nowMs ?? Date.now();
+      const burst = checkBurstLimit(input.ip, false, nowMs);
+      if (!burst.ok) {
+        return {
+          allowed: false,
+          status: 429,
+          reason: "BURST_RATE_LIMIT",
+          retryAfterSec: burst.retryAfterSec ?? 60,
+          category,
+        };
+      }
       return { allowed: true, isKnownBot: true, category };
     }
     return { allowed: false, status: 403, reason: "BOT_RESTRICTED_ROUTE", category };

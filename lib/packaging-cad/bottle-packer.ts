@@ -28,6 +28,12 @@ import {
 import { preparePetRingGeometry } from '../viewer/pet-ring-geometry';
 import { computeRoughnessCoupledPhysicalFinish } from '../viewer/roughness-finish';
 import {
+  ensureBottleSurfaceDecals,
+  getSurfaceDecalSlot,
+  supportsBottomPrint,
+  supportsCapTopPrint,
+} from '../viewer/surface-decals';
+import {
   clampPackGrid,
   MM_TO_METRE,
   PACK_MAX_TOTAL_ITEMS,
@@ -67,6 +73,13 @@ export interface BottlePackVisualSource {
   sleeveMetalness?: number;
   sleeveRoughness?: number;
   customSleeveUrl?: string;
+  /** Optional bottle cap-top logo & bottle/can bottom date artwork. */
+  customCapTopUrl?: string;
+  capTopMetalness?: number;
+  capTopRoughness?: number;
+  customBottomUrl?: string;
+  bottomMetalness?: number;
+  bottomRoughness?: number;
   /** Optional live or custom-project liquid color & optics edits. */
   liquidColor?: string;
   liquidCustomized?: boolean;
@@ -1187,6 +1200,10 @@ export function createBottlePacker(callbacks?: {
       const size = bounds.getSize(new THREE.Vector3());
       const center = bounds.getCenter(new THREE.Vector3());
 
+      // Generate conformal cap-top & bottom decal meshes after bounds measurement so footprint stays bit-exact.
+      ensureBottleSurfaceDecals(wrapper, model.asset);
+      wrapper.updateMatrixWorld(true);
+
       // Normalize so bottom-center of the upright bottle rests at local (0, 0, 0).
       const baseOffset = new THREE.Matrix4().makeTranslation(-center.x, -bounds.min.y, -center.z);
       const parts: DecodedMeshPart[] = [];
@@ -1208,6 +1225,7 @@ export function createBottlePacker(callbacks?: {
         for (const m of rawMats) {
           if (m.userData?.bottleLiquidKind === 'milk') isMilkLiquid = true;
         }
+        const decalSlot = getSurfaceDecalSlot(node);
         const localToBaseMatrix = baseOffset.clone().multiply(node.matrixWorld);
         parts.push({
           geometry: node.geometry,
@@ -1215,6 +1233,7 @@ export function createBottlePacker(callbacks?: {
           meshName: node.name || '',
           materialNames: rawMats.map((m) => m.name || ''),
           localToBaseMatrix,
+          ...(decalSlot ? { synthetic: true, forcedSlot: decalSlot } : {}),
         });
       });
 
@@ -1445,6 +1464,32 @@ export function createBottlePacker(callbacks?: {
       }
     }
 
+    const loadOptionalDecalTexture = async (url: string | undefined): Promise<THREE.Texture | null> => {
+      if (!url) return null;
+      try {
+        const resolvedUrl =
+          url.startsWith('blob:') || url.startsWith('data:') ? url : publicUrl(url);
+        const tex = await textureLoader.loadAsync(resolvedUrl);
+        tex.flipY = false;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = 8;
+        tex.wrapS = THREE.ClampToEdgeWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+        tex.needsUpdate = true;
+        createdTextures.push(tex);
+        return tex;
+      } catch {
+        return null;
+      }
+    };
+
+    const capTopTexture = supportsCapTopPrint(model.asset)
+      ? await loadOptionalDecalTexture(visual.customCapTopUrl || slots.capTop?.baseColorMap)
+      : null;
+    const bottomTexture = supportsBottomPrint(model.asset)
+      ? await loadOptionalDecalTexture(visual.customBottomUrl || slots.bottom?.baseColorMap)
+      : null;
+
     const liquidPart = template.parts.find((p) =>
       p.materialNames.some((mn) => resolveSemanticSlot(model, p.meshName, mn) === 'liquid'),
     );
@@ -1580,6 +1625,49 @@ export function createBottlePacker(callbacks?: {
           material: mat,
           renderOrder: 8,
           castShadow: true,
+          receiveShadow: true,
+        };
+      }
+
+      if (slot === 'capTop' || slot === 'bottom') {
+        const decalTexture = slot === 'capTop' ? capTopTexture : bottomTexture;
+        const decalMetal =
+          slot === 'capTop'
+            ? (typeof visual.capTopMetalness === 'number' && Number.isFinite(visual.capTopMetalness)
+                ? visual.capTopMetalness
+                : 0)
+            : (typeof visual.bottomMetalness === 'number' && Number.isFinite(visual.bottomMetalness)
+                ? visual.bottomMetalness
+                : 0);
+        const decalRough =
+          slot === 'capTop'
+            ? (typeof visual.capTopRoughness === 'number' && Number.isFinite(visual.capTopRoughness)
+                ? visual.capTopRoughness
+                : 0.28)
+            : (typeof visual.bottomRoughness === 'number' && Number.isFinite(visual.bottomRoughness)
+                ? visual.bottomRoughness
+                : 0.42);
+        const mat = new THREE.MeshStandardMaterial({
+          color: '#ffffff',
+          map: decalTexture,
+          metalness: decalMetal,
+          roughness: decalRough,
+          transparent: true,
+          opacity: decalTexture ? 1 : 0,
+          alphaTest: 0.01,
+          depthWrite: false,
+          depthTest: true,
+          side: THREE.FrontSide,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+        });
+        mat.visible = Boolean(decalTexture);
+        createdMaterials.push(mat);
+        return {
+          material: mat,
+          renderOrder: 32,
+          castShadow: false,
           receiveShadow: true,
         };
       }
@@ -1876,6 +1964,8 @@ export function createBottlePacker(callbacks?: {
         if (visual.cupLidVisible === false && slot === 'cap') continue;
         if (visual.sleeveVisible === false && (slot === 'sleeve' || slot === 'sleeveEdge')) continue;
       }
+      if (slot === 'capTop' && !capTopTexture) continue;
+      if (slot === 'bottom' && !bottomTexture) continue;
 
       // For translucent PET bottles, insert an opaque BackSide volumetric reservoir
       // captured exclusively into Three's transmission pass before the transmissive front liquid!
@@ -1988,6 +2078,12 @@ export function createBottlePacker(callbacks?: {
         visualSource.sleeveMetalness ?? '',
         visualSource.sleeveRoughness ?? '',
         visualSource.customSleeveUrl ?? '',
+        visualSource.customCapTopUrl ?? '',
+        visualSource.capTopMetalness ?? '',
+        visualSource.capTopRoughness ?? '',
+        visualSource.customBottomUrl ?? '',
+        visualSource.bottomMetalness ?? '',
+        visualSource.bottomRoughness ?? '',
       ]);
 
       // Fast path: same model & appearance and capacity fits — update instance matrices in < 0.1 ms!

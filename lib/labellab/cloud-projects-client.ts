@@ -296,6 +296,12 @@ export async function hydrateCloudItemToRecord(
           ...(rawPacked.labelHash && blobMap.get(rawPacked.labelHash)
             ? { labelBlob: blobMap.get(rawPacked.labelHash) }
             : {}),
+          ...(rawPacked.capTopHash && blobMap.get(rawPacked.capTopHash)
+            ? { capTopBlob: blobMap.get(rawPacked.capTopHash) }
+            : {}),
+          ...(rawPacked.bottomHash && blobMap.get(rawPacked.bottomHash)
+            ? { bottomBlob: blobMap.get(rawPacked.bottomHash) }
+            : {}),
         }
       : undefined;
 
@@ -331,6 +337,8 @@ export async function hydrateCloudItemToRecord(
   }
 
   const labelBlob = item.payload.labelHash ? blobMap.get(item.payload.labelHash) : undefined;
+  const capTopBlob = item.payload.capTopHash ? blobMap.get(item.payload.capTopHash) : undefined;
+  const bottomBlob = item.payload.bottomHash ? blobMap.get(item.payload.bottomHash) : undefined;
   return {
     id: item.id,
     name: item.name,
@@ -343,6 +351,8 @@ export async function hydrateCloudItemToRecord(
     sortOrder: item.sortOrder,
     settings: item.payload.settings,
     ...(labelBlob ? { artworkBlob: labelBlob } : {}),
+    ...(capTopBlob ? { capTopArtworkBlob: capTopBlob } : {}),
+    ...(bottomBlob ? { bottomArtworkBlob: bottomBlob } : {}),
     ...(thumbnailBlob ? { thumbnailBlob } : {}),
   };
 }

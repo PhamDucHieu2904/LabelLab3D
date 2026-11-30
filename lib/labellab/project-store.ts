@@ -45,6 +45,8 @@ export interface PackedBottleSnapshot {
   name?: string;
   settings?: ScenePreferences;
   labelBlob?: Blob;
+  capTopBlob?: Blob;
+  bottomBlob?: Blob;
 }
 
 /**
@@ -88,6 +90,14 @@ export interface CustomProjectRecord {
   artworkId?: string;
   /** Self-contained snapshot of the cropped bottle/can label artwork PNG/WebP. */
   artworkBlob?: Blob;
+  /** Optional artwork library id for the bottle cap-top logo/sticker. */
+  capTopArtworkId?: string;
+  /** Self-contained snapshot of the cropped cap-top artwork PNG/WebP. */
+  capTopArtworkBlob?: Blob;
+  /** Optional artwork library id for the bottle/can bottom date/batch print. */
+  bottomArtworkId?: string;
+  /** Self-contained snapshot of the cropped bottom date artwork PNG/WebP. */
+  bottomArtworkBlob?: Blob;
   /** Crisp 3D preview thumbnail captured at save time. */
   thumbnailBlob?: Blob;
   /** Optional packaging snapshot when saved from Boxes & Trays. */
@@ -217,6 +227,8 @@ function parsePackagingArtworkSnapshot(raw: unknown): PackagingArtworkSnapshot |
 function parsePackedBottleSnapshot(raw: unknown): PackedBottleSnapshot | undefined {
   if (!isObject(raw) || typeof raw.modelId !== 'string' || !raw.modelId.trim()) return undefined;
   const labelBlob = validOptionalImageBlob(raw.labelBlob);
+  const capTopBlob = validOptionalImageBlob(raw.capTopBlob);
+  const bottomBlob = validOptionalImageBlob(raw.bottomBlob);
   const name =
     typeof raw.name === 'string' && raw.name.trim() ? sanitizeProjectName(raw.name) : undefined;
   const settings = isObject(raw.settings) ? parsePreferences(raw.settings) : undefined;
@@ -225,6 +237,8 @@ function parsePackedBottleSnapshot(raw: unknown): PackedBottleSnapshot | undefin
     ...(name ? { name } : {}),
     ...(settings ? { settings } : {}),
     ...(labelBlob ? { labelBlob } : {}),
+    ...(capTopBlob ? { capTopBlob } : {}),
+    ...(bottomBlob ? { bottomBlob } : {}),
   };
 }
 
@@ -332,6 +346,16 @@ export function parseCustomProjectRecord(raw: unknown): CustomProjectRecord | nu
       ? raw.artworkId
       : undefined;
   const artworkBlob = validOptionalImageBlob(raw.artworkBlob);
+  const capTopArtworkId =
+    typeof raw.capTopArtworkId === 'string' && raw.capTopArtworkId.length > 0 && raw.capTopArtworkId.length <= 120
+      ? raw.capTopArtworkId
+      : undefined;
+  const capTopArtworkBlob = validOptionalImageBlob(raw.capTopArtworkBlob);
+  const bottomArtworkId =
+    typeof raw.bottomArtworkId === 'string' && raw.bottomArtworkId.length > 0 && raw.bottomArtworkId.length <= 120
+      ? raw.bottomArtworkId
+      : undefined;
+  const bottomArtworkBlob = validOptionalImageBlob(raw.bottomArtworkBlob);
   const thumbnailBlob = validOptionalImageBlob(raw.thumbnailBlob);
   const packagingParams = isObject(raw.packagingParams)
     ? parsePackagingParams(raw.packagingParams)
@@ -356,6 +380,10 @@ export function parseCustomProjectRecord(raw: unknown): CustomProjectRecord | nu
     settings,
     ...(artworkId ? { artworkId } : {}),
     ...(artworkBlob ? { artworkBlob } : {}),
+    ...(capTopArtworkId ? { capTopArtworkId } : {}),
+    ...(capTopArtworkBlob ? { capTopArtworkBlob } : {}),
+    ...(bottomArtworkId ? { bottomArtworkId } : {}),
+    ...(bottomArtworkBlob ? { bottomArtworkBlob } : {}),
     ...(thumbnailBlob ? { thumbnailBlob } : {}),
     ...(packagingParams ? { packagingParams } : {}),
     ...(bottlePack ? { bottlePack } : {}),
@@ -522,16 +550,23 @@ export async function capturePackedBottleSnapshot(
   customBottle: CustomProjectRecord | undefined,
   effectiveLabelUrl: string | undefined,
   fallbackSettings?: ScenePreferences,
+  extraUrls?: { capTopUrl?: string; bottomUrl?: string },
 ): Promise<PackedBottleSnapshot | undefined> {
   if (!bottlePack.enabled || bottlePack.itemKind === 'box') return undefined;
   const labelBlob =
     (await fetchUrlAsImageBlob(effectiveLabelUrl)) ?? customBottle?.artworkBlob;
+  const capTopBlob =
+    (await fetchUrlAsImageBlob(extraUrls?.capTopUrl)) ?? customBottle?.capTopArtworkBlob;
+  const bottomBlob =
+    (await fetchUrlAsImageBlob(extraUrls?.bottomUrl)) ?? customBottle?.bottomArtworkBlob;
   const settings = customBottle?.settings ?? fallbackSettings;
   return {
     modelId: customBottle?.settings.modelId ?? bottlePack.modelId,
     ...(customBottle?.name ? { name: customBottle.name } : {}),
     ...(settings ? { settings: { ...settings } } : {}),
     ...(labelBlob ? { labelBlob } : {}),
+    ...(capTopBlob ? { capTopBlob } : {}),
+    ...(bottomBlob ? { bottomBlob } : {}),
   };
 }
 

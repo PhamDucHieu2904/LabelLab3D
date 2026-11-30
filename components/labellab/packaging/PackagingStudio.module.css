@@ -1126,10 +1126,16 @@
   border-radius: 7px;
   border: 1px solid var(--pkg-line);
   background: var(--pkg-soft);
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.dimInputRow:focus-within {
+  border-color: #2563eb;
+  background: var(--pkg-field);
 }
 
 .dimInputRow input {
-  width: 52px;
+  width: 62px;
   min-width: 0;
   border: 0;
   padding: 0;

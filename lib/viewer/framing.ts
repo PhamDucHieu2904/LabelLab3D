@@ -1,8 +1,30 @@
 import * as THREE from 'three';
+import { getSurfaceDecalSlot } from './surface-decals';
 
 /** Rotated meshes can have large empty local-box corners, especially inclusions. */
 export function measureProductBounds(root: THREE.Object3D): THREE.Box3 {
-  return new THREE.Box3().setFromObject(root, true);
+  let hasSurfaceDecal = false;
+  root.traverse((node) => {
+    if (getSurfaceDecalSlot(node)) hasSurfaceDecal = true;
+  });
+  if (!hasSurfaceDecal) {
+    return new THREE.Box3().setFromObject(root, true);
+  }
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  const point = new THREE.Vector3();
+  root.traverse((node) => {
+    if (!(node instanceof THREE.Mesh) || getSurfaceDecalSlot(node)) return;
+    const position = node.geometry?.getAttribute('position');
+    if (!position) return;
+    for (let i = 0; i < position.count; i += 1) {
+      point.fromBufferAttribute(position, i).applyMatrix4(node.matrixWorld);
+      if (Number.isFinite(point.x) && Number.isFinite(point.y) && Number.isFinite(point.z)) {
+        box.expandByPoint(point);
+      }
+    }
+  });
+  return box;
 }
 
 export interface ProductFramingFrame {
@@ -114,7 +136,7 @@ export function createRadialProductEnvelope(root: THREE.Object3D, bounds: THREE.
   const point = new THREE.Vector3();
   root.updateMatrixWorld(true);
   root.traverse((node) => {
-    if (!(node instanceof THREE.Mesh)) return;
+    if (!(node instanceof THREE.Mesh) || getSurfaceDecalSlot(node)) return;
     if (node instanceof THREE.SkinnedMesh || node instanceof THREE.InstancedMesh || Object.keys(node.geometry.morphAttributes).length) {
       unsupported = true;
       return;

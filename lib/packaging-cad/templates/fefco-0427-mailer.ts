@@ -1,9 +1,11 @@
-import type {
-  BoardMaterialPreset,
-  PackagingParams,
-  PackagingTemplateDefinition,
-  PanelNode2D,
-  Point2D,
+import {
+  PACKAGING_MAX_DIMENSION_MM,
+  PACKAGING_MIN_DIMENSION_MM,
+  type BoardMaterialPreset,
+  type PackagingParams,
+  type PackagingTemplateDefinition,
+  type PanelNode2D,
+  type Point2D,
 } from '../types';
 import {
   ensureCCW,
@@ -31,8 +33,8 @@ function buildLidDustWingPoly(input: {
   arcSegments?: number;
 }): Point2D[] {
   const { xHinge, yMin, yMax, dirX, arcSegments = 8 } = input;
-  const span = Math.max(8, yMax - yMin);
-  const depth = Math.max(6, input.depth);
+  const span = Math.max(1.5, yMax - yMin);
+  const depth = Math.max(1.5, input.depth);
   const backTaper = clampNum(input.backTaperMm, 0, Math.min(span * 0.22, depth * 0.45));
   const frontTaper = clampNum(input.frontTaperMm, 0, Math.min(span * 0.22, depth * 0.45));
   const alphaBack = Math.atan2(backTaper, depth);
@@ -95,21 +97,22 @@ function buildFrontTuckEarPoly(input: {
   topArcSegments?: number;
 }): Point2D[] {
   const { xHinge, yMin, yMax, dirX, botArcSegments = 5, topArcSegments = 12 } = input;
-  const h = Math.max(6, yMax - yMin);
-  const len = Math.max(6, input.length);
+  const h = Math.max(1.5, yMax - yMin);
+  const len = Math.max(1.5, input.length);
   const xOuter = xHinge + dirX * len;
 
   const botTaper = clampNum(Math.min(h * 0.065, 2.5), 0, Math.min(h * 0.15, len * 0.25));
   const alphaBot = Math.atan2(botTaper, len);
-  const rBot = clampNum(Math.min(h * 0.2, len * 0.22), 1.5, Math.min(h * 0.28, len * 0.3));
+  const maxRBot = Math.min(h * 0.28, len * 0.3);
+  const rBot = clampNum(Math.min(h * 0.2, len * 0.22), Math.min(1.5, maxRBot), maxRBot);
   const sBot = (rBot * (1 - Math.sin(alphaBot))) / Math.max(1e-4, Math.cos(alphaBot));
 
   const cxBot = xOuter - dirX * rBot;
   const cyBot = yMin + botTaper + sBot;
 
   // Sweeping quarter-ellipse guiding smoothly into the side locking pocket when tucked in.
-  const rxTop = clampNum(len * 0.86, Math.min(len * 0.5, 4), Math.max(len * 0.5, len - 0.8));
-  const ryTop = Math.max(2, yMax - cyBot);
+  const rxTop = clampNum(len * 0.86, Math.min(len * 0.5, 4), Math.max(len * 0.5, len - Math.min(0.8, len * 0.2)));
+  const ryTop = Math.max(0.3, yMax - cyBot);
   const cxTop = xOuter - dirX * rxTop;
   const cyTop = cyBot;
 
@@ -131,13 +134,21 @@ function buildFrontTuckEarPoly(input: {
 
   if (dirX === 1) {
     pts.push([xHinge, yMin]);
-    pushArc(cxBot, cyBot, rBot, rBot, -Math.PI / 2 + alphaBot, 0, botArcSegments);
+    if (rBot > 0.15) {
+      pushArc(cxBot, cyBot, rBot, rBot, -Math.PI / 2 + alphaBot, 0, botArcSegments);
+    } else {
+      pts.push([xOuter, yMin + botTaper]);
+    }
     pushArc(cxTop, cyTop, rxTop, ryTop, 0, Math.PI / 2, topArcSegments);
     pts.push([xHinge, yMax]);
   } else {
     pts.push([xHinge, yMax]);
     pushArc(cxTop, cyTop, rxTop, ryTop, Math.PI / 2, Math.PI, topArcSegments);
-    pushArc(cxBot, cyBot, rBot, rBot, Math.PI, (Math.PI * 3) / 2 - alphaBot, botArcSegments);
+    if (rBot > 0.15) {
+      pushArc(cxBot, cyBot, rBot, rBot, Math.PI, (Math.PI * 3) / 2 - alphaBot, botArcSegments);
+    } else {
+      pts.push([xOuter, yMin + botTaper]);
+    }
     pts.push([xHinge, yMin]);
   }
 
@@ -171,8 +182,17 @@ export const FEFCO_0427_MAILER_TEMPLATE: PackagingTemplateDefinition = {
     'Low-profile corrugated mailer with double rollover side walls, flat-closing lid front tuck wrapping outside the front wall, and rounded side-locking ears that tuck directly into the double-wall pockets. Ideal for flat e-commerce kits, cosmetics, apparel, and horizontal beverage gift boxes.',
   defaultMaterialId: 'kraft-e',
   defaultDimensions: { length: 240, width: 200, height: 65 },
-  minDimensions: { length: 95, width: 85, height: 28 },
-  maxDimensions: { length: 800, width: 700, height: 240 },
+  minDimensions: {
+    length: PACKAGING_MIN_DIMENSION_MM,
+    width: PACKAGING_MIN_DIMENSION_MM,
+    height: PACKAGING_MIN_DIMENSION_MM,
+  },
+  maxDimensions: {
+    length: PACKAGING_MAX_DIMENSION_MM,
+    width: PACKAGING_MAX_DIMENSION_MM,
+    height: PACKAGING_MAX_DIMENSION_MM,
+  },
+  sliderMaxDimensions: { length: 1500, width: 1500, height: 600 },
   heroFold: 0.69,
   openPreviewFold: 0.66,
   lidOpenMinFold: 0.62,
@@ -244,9 +264,9 @@ export const FEFCO_0427_MAILER_TEMPLATE: PackagingTemplateDefinition = {
     const clampNotices: string[] = [];
     const t = clampNum(rawParams.thicknessMm, 0.25, 5.5);
     const gap = clampNum(rawParams.slotClearanceMm, 0.1, 1.2);
-    const Lreq = clampNum(rawParams.lengthMm, 95, 800);
-    const Wreq = clampNum(rawParams.widthMm, 85, 700);
-    const Hreq = clampNum(rawParams.heightMm, 28, 240);
+    const Lreq = clampNum(rawParams.lengthMm, PACKAGING_MIN_DIMENSION_MM, PACKAGING_MAX_DIMENSION_MM);
+    const Wreq = clampNum(rawParams.widthMm, PACKAGING_MIN_DIMENSION_MM, PACKAGING_MAX_DIMENSION_MM);
+    const Hreq = clampNum(rawParams.heightMm, PACKAGING_MIN_DIMENSION_MM, PACKAGING_MAX_DIMENSION_MM);
 
     // Real double-wall side pocket ("khe hộp") stackup from outer side wall inward along X:
     //   • Outer side wall:     [-halfL - t, -halfL]
@@ -280,29 +300,29 @@ export const FEFCO_0427_MAILER_TEMPLATE: PackagingTemplateDefinition = {
       Wouter = Wbase + 3 * t + gap;
       Houter = Hwall + 2 * t;
     } else {
-      Louter = Lreq;
-      Wouter = Wreq;
-      Houter = Hreq;
-      Lbase = Math.max(54, Louter - 2 * t);
-      Wbase = Math.max(46, Wouter - 3 * t - gap);
-      Hwall = Math.max(16, Houter - 2 * t);
-      Linner = Math.max(20, Lbase - 2 * lidSideInset);
+      Linner = Math.max(2, Lreq - 2 * t - 2 * lidSideInset);
+      Lbase = Linner + 2 * lidSideInset;
+      Wbase = Math.max(2, Wreq - 3 * t - gap);
+      Hwall = Math.max(2, Hreq - 2 * t);
       Winner = Wbase;
       Hinner = Hwall;
+      Louter = Lbase + 2 * t;
+      Wouter = Wbase + 3 * t + gap;
+      Houter = Hwall + 2 * t;
     }
 
     const halfL = Lbase * 0.5;
     const halfW = Wbase * 0.5;
 
     // Front & back corner flaps sit in the inner half of the side channel: x ∈ [-halfL + t + 2*gap, -halfL + 2*t + 2*gap].
-    const flapLen = Math.max(14, Math.min(Hwall * 0.92, Wbase * 0.42));
+    const flapLen = Math.max(1.5, Math.min(Hwall * 0.92, Wbase * 0.42));
     const taperAngle = clampNum(rawParams.dustFlapTaperDeg, 0, 20);
     const taperDrop = Math.min(Hwall * 0.24, Math.tan((taperAngle * Math.PI) / 180) * flapLen);
 
     // Base lock tabs & symmetric rectangular slots aligned strictly to the rollover inner wall plane.
     const tabCount: 1 | 2 = rawParams.lockTabCount === 2 ? 2 : 1;
-    const maxTabW = tabCount === 2 ? Math.max(12, Wbase * 0.26) : Math.max(16, Wbase * 0.46);
-    const tabW = clampNum(rawParams.lockTabWidthMm, 12, maxTabW);
+    const maxTabW = tabCount === 2 ? Math.max(1.5, Wbase * 0.26) : Math.max(2, Wbase * 0.46);
+    const tabW = clampNum(rawParams.lockTabWidthMm, Math.min(12, maxTabW), maxTabW);
     if (tabW < rawParams.lockTabWidthMm - 0.5) {
       clampNotices.push(`Lock tab width clamped to ${tabW.toFixed(0)} mm to preserve side wall margin.`);
     }
@@ -315,63 +335,73 @@ export const FEFCO_0427_MAILER_TEMPLATE: PackagingTemplateDefinition = {
     const leftSlotInnerX = -halfL + bridgeW + t + gap;
     const rightSlotOuterX = halfL - bridgeW - t - gap;
     const rightSlotInnerX = halfL - bridgeW + gap;
+    const canFitBaseSlots =
+      leftSlotOuterX > -halfL + 0.2 &&
+      rightSlotInnerX < halfL - 0.2 &&
+      leftSlotInnerX < rightSlotOuterX - 0.5 &&
+      (tabCount === 1 || tabCentersY[1] - tabCentersY[0] > slotW + 0.4);
 
-    for (const cy of tabCentersY) {
-      baseHoles.push(
-        ensureCW([
-          [leftSlotOuterX, cy - slotW * 0.5],
-          [leftSlotInnerX, cy - slotW * 0.5],
-          [leftSlotInnerX, cy + slotW * 0.5],
-          [leftSlotOuterX, cy + slotW * 0.5],
-        ]),
-      );
-      baseHoles.push(
-        ensureCW([
-          [rightSlotOuterX, cy - slotW * 0.5],
-          [rightSlotInnerX, cy - slotW * 0.5],
-          [rightSlotInnerX, cy + slotW * 0.5],
-          [rightSlotOuterX, cy + slotW * 0.5],
-        ]),
-      );
+    if (canFitBaseSlots) {
+      for (const cy of tabCentersY) {
+        if (cy - slotW * 0.5 <= -halfW + 0.25 || cy + slotW * 0.5 >= halfW - 0.25) continue;
+        baseHoles.push(
+          ensureCW([
+            [leftSlotOuterX, cy - slotW * 0.5],
+            [leftSlotInnerX, cy - slotW * 0.5],
+            [leftSlotInnerX, cy + slotW * 0.5],
+            [leftSlotOuterX, cy + slotW * 0.5],
+          ]),
+        );
+        baseHoles.push(
+          ensureCW([
+            [rightSlotOuterX, cy - slotW * 0.5],
+            [rightSlotInnerX, cy - slotW * 0.5],
+            [rightSlotInnerX, cy + slotW * 0.5],
+            [rightSlotOuterX, cy + slotW * 0.5],
+          ]),
+        );
+      }
     }
 
-    const bottomRelief = Math.max(t + 0.3, 1.5);
-    const topRelief = 0.08;
-    const innerHeight = Math.max(10, Hwall - 0.18);
+    const bottomRelief = Math.min(Math.max(t + 0.3, 1.5), Hwall * 0.25);
+    const topRelief = Math.min(0.08, Hwall * 0.05);
+    const innerHeight = Math.max(1.5, Hwall - 0.18);
     // Corner flaps hinge at ±flapBaseHalfL so after 90° fold they occupy the inner half of the side pocket,
     // leaving the outer half `[-halfL + gap, -halfL + t + gap]` completely clear for the front tuck locking ears!
     const flapInsetX = 2 * t + 2 * gap;
-    const flapBaseHalfL = Math.max(12, halfL - flapInsetX);
+    const flapBaseHalfL = Math.max(1.5, halfL - flapInsetX);
     const outerSideHalfW = halfW + t;
-    const innerInsetY = 0.08;
+    const innerInsetY = Math.min(0.08, halfW * 0.05);
 
     // Top Lid extends from back inner face (z = -halfW) forward across front-wall to z = +halfW + t + gap
     // so `lid-front-tuck` folds cleanly down OVER the OUTSIDE of `front-wall`!
-    const lidHalfL = Math.max(12, halfL - lidSideInset);
+    const lidHalfL = Math.max(1.5, halfL - lidSideInset);
     const Wlid = Wbase + t + gap;
     const lidY0 = halfW + Hwall;
     const lidY1 = lidY0 + Wlid;
 
     // Lid dust wings fold 90° down strictly INSIDE `left/right-inner-wall` AND strictly BEHIND `front-wall` (`z < +halfW`).
-    const wingDepth = Math.max(10, Hwall - Math.max(1.2, t * 0.6));
-    const wingBackRelief = Math.max(1.2, t * 0.75);
-    const wingFrontRelief = Math.max(1.2, t * 0.75);
+    const wingDepth = Math.max(1.5, Hwall - Math.min(Math.max(1.2, t * 0.6), Hwall * 0.25));
+    const wingBackRelief = Math.min(Math.max(1.2, t * 0.75), Wbase * 0.15);
+    const wingFrontRelief = Math.min(Math.max(1.2, t * 0.75), Wbase * 0.15);
     const wingYMin = lidY0 + wingBackRelief;
-    const wingYMax = Math.max(wingYMin + 8, lidY0 + Wbase - wingFrontRelief);
+    const wingYMax = Math.max(wingYMin + 1.5, lidY0 + Wbase - wingFrontRelief);
     const wingSpan = wingYMax - wingYMin;
-    const wingTaper = clampNum(Math.min(wingDepth * 0.14, wingSpan * 0.07), 1.5, 9);
-    const wingCornerR = clampNum(Math.min(wingDepth * 0.42, wingSpan * 0.22), 3, 24);
+    const maxWingTaper = Math.min(9, wingSpan * 0.2, wingDepth * 0.4);
+    const wingTaper = clampNum(Math.min(wingDepth * 0.14, wingSpan * 0.07), Math.min(1.5, maxWingTaper), maxWingTaper);
+    const maxWingR = Math.min(24, wingDepth * 0.45, wingSpan * 0.35);
+    const wingCornerR = clampNum(Math.min(wingDepth * 0.42, wingSpan * 0.22), Math.min(3, maxWingR), maxWingR);
 
     // Outer Lid Front Tuck wraps over the outside of `front-wall` (z ∈ [+halfW + t + gap, +halfW + 2*t + gap]).
     // Its side creases sit at ±tuckHalfL = ±(halfL - t - gap) so the locking ears fold 90° backward directly
     // into `[-halfL + gap, -halfL + t + gap]` (the open side slot between `left-wall` and `front-left-flap`!).
     const tuckHalfL = Math.max(lidHalfL, halfL - t - gap);
-    const tuckDepth = Math.max(10, Hwall + t * 0.82);
-    const earTopRelief = Math.max(0.8, gap * 2);
-    const earBottomClearance = Math.max(1.2, t * 0.6);
+    const tuckDepth = Math.max(1.5, Hwall + t * 0.82);
+    const earTopRelief = Math.min(Math.max(0.8, gap * 2), Hwall * 0.15);
+    const earBottomClearance = Math.min(Math.max(1.2, t * 0.6), Hwall * 0.2);
     const earYMin = lidY1 + earTopRelief;
-    const earYMax = Math.max(earYMin + 8, lidY1 + Hwall - earBottomClearance);
-    const earLen = Math.max(10, Math.min(Hwall * 0.94, Wbase * 0.43));
+    const earYMax = Math.max(earYMin + 1.5, lidY1 + Hwall - earBottomClearance);
+    const earLen = Math.max(1.5, Math.min(Hwall * 0.94, Wbase * 0.43));
 
     // Optional Top Lid display window cutout with transparent PET film.
     const lidHoles: Point2D[][] = [];
@@ -407,24 +437,26 @@ export const FEFCO_0427_MAILER_TEMPLATE: PackagingTemplateDefinition = {
     }
 
     // Optional thumb notch on inner front wall (off by default for clean mailer silhouette).
-    const frontOutline = rawParams.thumbNotch
-      ? notchedRectPoly(
-          -flapBaseHalfL,
-          -halfW - Hwall,
-          flapBaseHalfL,
-          -halfW,
-          'bottom',
-          clampNum(rawParams.thumbNotchRadiusMm * 2, 14, Math.min(48, flapBaseHalfL * 0.7)),
-          clampNum(rawParams.thumbNotchRadiusMm, 6, Math.min(20, Hwall * 0.4)),
-          10,
-        )
-      : rectPoly(-flapBaseHalfL, -halfW - Hwall, flapBaseHalfL, -halfW);
+    const frontOutline =
+      rawParams.thumbNotch && Hwall >= 8 && flapBaseHalfL >= 4
+        ? notchedRectPoly(
+            -flapBaseHalfL,
+            -halfW - Hwall,
+            flapBaseHalfL,
+            -halfW,
+            'bottom',
+            clampNum(rawParams.thumbNotchRadiusMm * 2, Math.min(14, flapBaseHalfL * 0.6), Math.min(48, flapBaseHalfL * 0.7)),
+            clampNum(rawParams.thumbNotchRadiusMm, Math.min(6, Hwall * 0.25), Math.min(20, Hwall * 0.4)),
+            10,
+          )
+        : rectPoly(-flapBaseHalfL, -halfW - Hwall, flapBaseHalfL, -halfW);
 
     // Helper: construct rollover inner wall polygon WITH protruding bottom locking tab(s).
     const buildInnerWallWithTabs = (side: 'left' | 'right'): Point2D[] => {
       const yMin = -halfW + innerInsetY;
       const yMax = halfW - innerInsetY;
-      const chamfer = Math.min(2.0, tabDepth * 0.35);
+      const tabEdgePad = Math.min(2, Wbase * 0.12);
+      const chamfer = Math.min(2.0, tabDepth * 0.35, tabW * 0.22);
       const sortedTabs = [...tabCentersY].sort((a, b) => a - b);
 
       if (side === 'left') {
@@ -436,16 +468,19 @@ export const FEFCO_0427_MAILER_TEMPLATE: PackagingTemplateDefinition = {
           [xHinge, yMax],
           [xBottom, yMax],
         ];
-        for (let i = sortedTabs.length - 1; i >= 0; i--) {
-          const cy = sortedTabs[i];
-          const topY = Math.min(yMax - 2, cy + tabW * 0.5);
-          const botY = Math.max(yMin + 2, cy - tabW * 0.5);
-          pts.push(
-            [xBottom, topY],
-            [xTip, topY - chamfer],
-            [xTip, botY + chamfer],
-            [xBottom, botY],
-          );
+        if (baseHoles.length > 0) {
+          for (let i = sortedTabs.length - 1; i >= 0; i--) {
+            const cy = sortedTabs[i];
+            const topY = Math.min(yMax - tabEdgePad, cy + tabW * 0.5);
+            const botY = Math.max(yMin + tabEdgePad, cy - tabW * 0.5);
+            if (topY - botY < chamfer * 2 + 0.4) continue;
+            pts.push(
+              [xBottom, topY],
+              [xTip, topY - chamfer],
+              [xTip, botY + chamfer],
+              [xBottom, botY],
+            );
+          }
         }
         pts.push([xBottom, yMin]);
         return ensureCCW(pts);
@@ -459,16 +494,19 @@ export const FEFCO_0427_MAILER_TEMPLATE: PackagingTemplateDefinition = {
         [xHinge, yMin],
         [xBottom, yMin],
       ];
-      for (let i = 0; i < sortedTabs.length; i++) {
-        const cy = sortedTabs[i];
-        const botY = Math.max(yMin + 2, cy - tabW * 0.5);
-        const topY = Math.min(yMax - 2, cy + tabW * 0.5);
-        pts.push(
-          [xBottom, botY],
-          [xTip, botY + chamfer],
-          [xTip, topY - chamfer],
-          [xBottom, topY],
-        );
+      if (baseHoles.length > 0) {
+        for (let i = 0; i < sortedTabs.length; i++) {
+          const cy = sortedTabs[i];
+          const botY = Math.max(yMin + tabEdgePad, cy - tabW * 0.5);
+          const topY = Math.min(yMax - tabEdgePad, cy + tabW * 0.5);
+          if (topY - botY < chamfer * 2 + 0.4) continue;
+          pts.push(
+            [xBottom, botY],
+            [xTip, botY + chamfer],
+            [xTip, topY - chamfer],
+            [xBottom, topY],
+          );
+        }
       }
       pts.push([xBottom, yMax]);
       return ensureCCW(pts);

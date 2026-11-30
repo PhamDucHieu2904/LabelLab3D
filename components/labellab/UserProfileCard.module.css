@@ -8,6 +8,12 @@
   padding: clamp(14px, calc(18 * var(--home-unit)), 19px) clamp(16px, calc(20 * var(--home-unit)), 20px);
   color: var(--profile-ink);
   min-height: 0;
+  overflow: visible;
+  z-index: 4;
+}
+
+.card:has(.notifications[open]) {
+  z-index: 40;
 }
 
 .heading {
@@ -50,6 +56,8 @@
 }
 
 .identity {
+  position: relative;
+  z-index: 3;
   display: flex;
   align-items: center;
   gap: clamp(11px, calc(13 * var(--home-unit)), 14px);
@@ -89,6 +97,7 @@
 }
 
 .identityText {
+  flex: 1 1 auto;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -444,6 +453,298 @@
   background: #fff;
   border-color: #a52c56;
   transform: translateY(-1px);
+}
+
+/* Admin notifications bell inside profile identity row */
+.notifications {
+  position: relative;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.notificationButton {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(40px, calc(44 * var(--home-unit)), 44px);
+  height: clamp(40px, calc(44 * var(--home-unit)), 44px);
+  border: 1px solid rgba(176, 36, 86, 0.22);
+  border-radius: 13px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.94), rgba(253, 232, 240, 0.82));
+  color: #8f1d47;
+  cursor: pointer;
+  list-style: none;
+  box-shadow: 0 4px 10px rgba(143, 29, 71, 0.08);
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.14s ease, box-shadow 0.16s ease;
+}
+
+.notificationButton::-webkit-details-marker {
+  display: none;
+}
+
+.card .notificationButton svg {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+}
+
+.notificationButton:hover,
+.notifications[open] .notificationButton {
+  background: #fff;
+  border-color: rgba(215, 25, 92, 0.48);
+  color: #b5134e;
+  box-shadow: 0 6px 14px rgba(176, 36, 86, 0.16);
+  transform: translateY(-1px);
+}
+
+.notificationButton:focus-visible {
+  outline: 3px solid #bc4169;
+  outline-offset: 2px;
+}
+
+.notificationButtonUnread {
+  border-color: rgba(215, 25, 92, 0.42);
+  background: linear-gradient(145deg, #ffffff, #fde4ee);
+  color: #b5134e;
+}
+
+.unreadCountBadge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #d7195c;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 750;
+  line-height: 19px;
+  text-align: center;
+  box-shadow: 0 0 0 2px #fff9fa, 0 2px 6px rgba(215, 25, 92, 0.35);
+}
+
+.notificationPanel {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 45;
+  width: min(360px, calc(100cqw - 32px));
+  max-width: calc(100vw - 32px);
+  padding: 15px;
+  border: 1px solid #eadce2;
+  border-radius: 16px;
+  background: #fffafb;
+  box-shadow: 0 16px 40px rgba(71, 23, 45, 0.22);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: #281d25;
+}
+
+.notificationHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.notificationHeader > strong {
+  font-size: 15px;
+  font-weight: 700;
+  color: #281d25;
+}
+
+.markReadBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #b2124c;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.card .markReadBtn svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.markReadBtn:hover {
+  background: #fbe8ef;
+}
+
+.notificationPanel ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 0;
+  margin: 12px 0 0;
+  list-style: none;
+  max-height: 360px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.notificationPanel li {
+  display: block;
+}
+
+.notificationItem {
+  width: 100%;
+  display: grid;
+  gap: 5px;
+  padding: 10px 12px;
+  border: 1px solid #f0e3e9;
+  border-radius: 11px;
+  background: #fff;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.notificationItem:hover {
+  background: #fdf1f6;
+  border-color: rgba(215, 25, 92, 0.18);
+}
+
+.notificationItemUnread {
+  background: #fff6fa;
+  border-color: rgba(215, 25, 92, 0.24);
+}
+
+.notificationMetaRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.notificationTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.card .notificationTag svg {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+}
+
+.notificationTagReply {
+  background: #fdeaf1;
+  color: #b2124c;
+}
+
+.notificationTagAdmin {
+  background: #eef3fb;
+  color: #2656a3;
+}
+
+.notificationTitle {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 680;
+  color: #2a1a23;
+  line-height: 1.3;
+}
+
+.notificationItemDot {
+  width: 6px;
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: #d7195c;
+  flex-shrink: 0;
+}
+
+.notificationBody {
+  margin: 0;
+  color: #5b4550;
+  font-size: 12.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.notificationBodyExpanded {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+
+.notificationPanel small {
+  color: #8c707e;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.notificationEmpty {
+  margin: 12px 0 2px;
+  color: #765d69;
+  font-size: 13px;
+}
+
+.notificationGuestBox {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid #f0e3e9;
+}
+
+.notificationGuestBox p {
+  margin: 0;
+  color: #6c5360;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.notificationLoginBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9px;
+  background: #d7195c;
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.card .notificationLoginBtn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.notificationLoginBtn:hover {
+  background: #b4114c;
 }
 
 @container labellab-page (max-width: 860px) {

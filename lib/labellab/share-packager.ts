@@ -281,16 +281,22 @@ export async function packageProjectsForShare(
             name?: string;
             settings?: CustomProjectRecord['settings'];
             labelHash?: string;
+            capTopHash?: string;
+            bottomHash?: string;
           }
         | undefined;
       if (rec.bottlePack?.enabled && rec.bottlePack.itemKind !== 'box') {
         const snapshot = rec.packedBottle;
         const labelHash = await registerBlob(snapshot?.labelBlob, 'artwork');
+        const capTopHash = await registerBlob(snapshot?.capTopBlob, 'artwork');
+        const bottomHash = await registerBlob(snapshot?.bottomBlob, 'artwork');
         packedBottle = {
           modelId: snapshot?.modelId ?? rec.bottlePack.modelId,
           ...(snapshot?.name ? { name: snapshot.name } : {}),
           ...(snapshot?.settings ? { settings: snapshot.settings } : {}),
           ...(labelHash ? { labelHash } : {}),
+          ...(capTopHash ? { capTopHash } : {}),
+          ...(bottomHash ? { bottomHash } : {}),
         };
       }
 
@@ -321,10 +327,14 @@ export async function packageProjectsForShare(
       };
     } else {
       const labelHash = await registerBlob(rec.artworkBlob, 'artwork');
+      const capTopHash = await registerBlob(rec.capTopArtworkBlob, 'artwork');
+      const bottomHash = await registerBlob(rec.bottomArtworkBlob, 'artwork');
       payload = {
         kind: 'beverage',
         settings: rec.settings,
         ...(labelHash ? { labelHash } : {}),
+        ...(capTopHash ? { capTopHash } : {}),
+        ...(bottomHash ? { bottomHash } : {}),
       };
     }
 

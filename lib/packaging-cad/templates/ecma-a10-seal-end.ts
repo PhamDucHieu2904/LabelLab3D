@@ -1,9 +1,11 @@
-import type {
-  BoardMaterialPreset,
-  PackagingParams,
-  PackagingTemplateDefinition,
-  PanelNode2D,
-  Point2D,
+import {
+  PACKAGING_MAX_DIMENSION_MM,
+  PACKAGING_MIN_DIMENSION_MM,
+  type BoardMaterialPreset,
+  type PackagingParams,
+  type PackagingTemplateDefinition,
+  type PanelNode2D,
+  type Point2D,
 } from '../types';
 import {
   ensureCCW,
@@ -28,8 +30,8 @@ function buildVerticalRoundedFlapPoly(input: {
   arcSegments?: number;
 }): Point2D[] {
   const { xMin, xMax, yHinge, dirY, arcSegments = 7 } = input;
-  const span = Math.max(4, xMax - xMin);
-  const len = Math.max(4, input.length);
+  const span = Math.max(1, xMax - xMin);
+  const len = Math.max(1, input.length);
   const r = clampNum(input.cornerRadiusMm, 0, Math.min(span * 0.45, len * 0.72));
   const yTip = yHinge + dirY * len;
 
@@ -77,10 +79,11 @@ function buildSteppedGlueFlapPoly(input: {
   dirY: 1 | -1;
 }): Point2D[] {
   const { xMin, xMax, yHinge, dirY } = input;
-  const span = Math.max(10, xMax - xMin);
-  const totalLen = Math.max(8, input.totalLength);
-  const shoulderLen = clampNum(input.shoulderLength, totalLen * 0.35, totalLen - 3);
-  const inset = clampNum(input.stepInsetMm, 2, span * 0.3);
+  const span = Math.max(2, xMax - xMin);
+  const totalLen = Math.max(2, input.totalLength);
+  const shoulderMax = Math.max(totalLen * 0.4, totalLen - Math.min(3, totalLen * 0.25));
+  const shoulderLen = clampNum(input.shoulderLength, Math.min(totalLen * 0.35, shoulderMax), shoulderMax);
+  const inset = clampNum(input.stepInsetMm, Math.min(2, span * 0.12), span * 0.3);
 
   const yShoulder = yHinge + dirY * shoulderLen;
   const yTip = yHinge + dirY * totalLen;
@@ -124,8 +127,17 @@ export const ECMA_A10_SEAL_END_TEMPLATE: PackagingTemplateDefinition = {
     'Commercial paperboard seal-end carton (ECMA A10 overlap style) featuring large rounded side dust flaps, T-shaped stepped inner glue flaps, and rounded outer cover flaps that bond seamlessly with no center gap. Built for 4-can / 6-can beverage multipacks and retail boxes.',
   defaultMaterialId: 'ivory-350',
   defaultDimensions: { length: 110, width: 110, height: 134 },
-  minDimensions: { length: 50, width: 45, height: 55 },
-  maxDimensions: { length: 500, width: 450, height: 500 },
+  minDimensions: {
+    length: PACKAGING_MIN_DIMENSION_MM,
+    width: PACKAGING_MIN_DIMENSION_MM,
+    height: PACKAGING_MIN_DIMENSION_MM,
+  },
+  maxDimensions: {
+    length: PACKAGING_MAX_DIMENSION_MM,
+    width: PACKAGING_MAX_DIMENSION_MM,
+    height: PACKAGING_MAX_DIMENSION_MM,
+  },
+  sliderMaxDimensions: { length: 1000, width: 1000, height: 1000 },
   heroFold: 0.9,
   openPreviewFold: 0.66,
   lidOpenMinFold: 0.62,
@@ -201,9 +213,9 @@ export const ECMA_A10_SEAL_END_TEMPLATE: PackagingTemplateDefinition = {
     const clampNotices: string[] = [];
     const t = clampNum(rawParams.thicknessMm, 0.25, 4.0);
     const gap = clampNum(rawParams.slotClearanceMm, 0.08, 1.0);
-    const Lreq = clampNum(rawParams.lengthMm, 50, 500);
-    const Wreq = clampNum(rawParams.widthMm, 45, 450);
-    const Hreq = clampNum(rawParams.heightMm, 55, 500);
+    const Lreq = clampNum(rawParams.lengthMm, PACKAGING_MIN_DIMENSION_MM, PACKAGING_MAX_DIMENSION_MM);
+    const Wreq = clampNum(rawParams.widthMm, PACKAGING_MIN_DIMENSION_MM, PACKAGING_MAX_DIMENSION_MM);
+    const Hreq = clampNum(rawParams.heightMm, PACKAGING_MIN_DIMENSION_MM, PACKAGING_MAX_DIMENSION_MM);
 
     // 3-layer end stackup at BOTH top and bottom:
     //   dust flap (t) + gap + stepped inner glue flap (t) + gap + outer rounded cover flap (t)
@@ -228,12 +240,12 @@ export const ECMA_A10_SEAL_END_TEMPLATE: PackagingTemplateDefinition = {
       Wouter = Winner + 2 * t;
       Houter = Hinner + heightStackTotal;
     } else {
-      Louter = Lreq;
-      Wouter = Wreq;
-      Houter = Hreq;
-      Linner = Math.max(30, Louter - lengthStackTotal);
-      Winner = Math.max(30, Wouter - 2 * t);
-      Hinner = Math.max(30, Houter - heightStackTotal);
+      Linner = Math.max(2, Lreq - lengthStackTotal);
+      Winner = Math.max(2, Wreq - 2 * t);
+      Hinner = Math.max(2, Hreq - heightStackTotal);
+      Louter = Linner + lengthStackTotal;
+      Wouter = Winner + 2 * t;
+      Houter = Hinner + heightStackTotal;
     }
 
     // Back wall widens leftward by `outerStep` (`t + gap`) so Left Wall wraps cleanly outside
@@ -251,16 +263,25 @@ export const ECMA_A10_SEAL_END_TEMPLATE: PackagingTemplateDefinition = {
     const yFrontTop = Hback + outerStep;
 
     // Exact proportions matching commercial 4-can seal-end dielines (e.g. 85 mm cover & stepped glue flaps,
-    // 51 mm rounded dust flaps on a 110 mm square pack):
-    const majorFlapLen = clampNum(Winner * 0.773, 18, Math.max(18, Winner - 2));
-    const dustFlapLen = Math.max(12, Math.min(Winner * 0.464, Lback * 0.47));
-    const dustCornerR = clampNum(Math.min(dustFlapLen * 0.44, Winner * 0.22), 4, 24);
-    const coverCornerR = clampNum(Math.min(Linner * 0.085, majorFlapLen * 0.12), 2.5, 11);
-    const glueShoulderLen = clampNum(majorFlapLen * 0.62, Math.min(dustFlapLen, majorFlapLen * 0.5), majorFlapLen - 5);
-    const glueStepInset = clampNum(Lback * 0.175, 6, Lback * 0.24);
+    // 51 mm rounded dust flaps on a 110 mm square pack), scaling smoothly down to 5 mm miniature cartons:
+    const maxMajorFlap = Math.max(1.5, Winner - Math.min(2, Winner * 0.15));
+    const majorFlapLen = clampNum(Winner * 0.773, Math.min(18, maxMajorFlap), maxMajorFlap);
+    const dustFlapLen = Math.max(1.5, Math.min(Winner * 0.464, Lback * 0.47));
+    const maxDustR = Math.min(24, dustFlapLen * 0.45, Winner * 0.25);
+    const dustCornerR = clampNum(Math.min(dustFlapLen * 0.44, Winner * 0.22), Math.min(4, maxDustR), maxDustR);
+    const maxCoverR = Math.min(11, Linner * 0.2, majorFlapLen * 0.35);
+    const coverCornerR = clampNum(Math.min(Linner * 0.085, majorFlapLen * 0.12), Math.min(2.5, maxCoverR), maxCoverR);
+    const shoulderMax = Math.max(majorFlapLen * 0.45, majorFlapLen - Math.min(5, majorFlapLen * 0.25));
+    const glueShoulderLen = clampNum(
+      majorFlapLen * 0.62,
+      Math.min(dustFlapLen, shoulderMax * 0.8),
+      shoulderMax,
+    );
+    const glueStepInset = clampNum(Lback * 0.175, Math.min(6, Lback * 0.12), Lback * 0.24);
 
-    const slotRelief = Math.max(0.6, t * 0.8);
-    const glueTabW = clampNum(t * 6 + 13, 12, Math.min(26, Winner * 0.28));
+    const slotRelief = Math.min(Math.max(0.6, t * 0.8), Math.min(Linner, Winner) * 0.15);
+    const maxGlueW = Math.max(2, Math.min(26, Winner * 0.45));
+    const glueTabW = clampNum(t * 6 + 13, Math.min(12, maxGlueW), maxGlueW);
 
     // Internal 2D CAD X layout (horizontally mirrored on Outside print-side-up SVG so it reads
     // left-to-right: [Glue Tab] — [Front (Panel 1)] — [Right (Panel 2)] — [Back (Panel 3)] — [Left (Panel 4)]):
@@ -272,10 +293,16 @@ export const ECMA_A10_SEAL_END_TEMPLATE: PackagingTemplateDefinition = {
     const xFrontR = xRightR + Linner;
     const xFrontCap = xFrontR + t;
 
-    const yGlueMin = yDustBot + gap;
-    const yGlueMax = yDustTop - gap;
-    const glueSpanY = Math.max(12, yGlueMax - yGlueMin);
-    const glueTaper = clampNum(Math.min(10, glueTabW * 0.42, glueSpanY * 0.12), 2, 12);
+    const glueGap = Math.min(gap, Hinner * 0.15);
+    const yGlueMin = yDustBot + glueGap;
+    const yGlueMax = yDustTop - glueGap;
+    const glueSpanY = Math.max(1.5, yGlueMax - yGlueMin);
+    const maxGlueTaper = Math.max(0.2, Math.min(12, glueSpanY * 0.28));
+    const glueTaper = clampNum(
+      Math.min(10, glueTabW * 0.42, glueSpanY * 0.12),
+      Math.min(2, maxGlueTaper),
+      maxGlueTaper,
+    );
 
     // Optional die-cut carry hand holes on Left & Right walls
     const leftHoles: Point2D[][] = [];

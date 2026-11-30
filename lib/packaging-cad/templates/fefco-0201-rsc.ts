@@ -1,9 +1,11 @@
-import type {
-  BoardMaterialPreset,
-  PackagingParams,
-  PackagingTemplateDefinition,
-  PanelNode2D,
-  Point2D,
+import {
+  PACKAGING_MAX_DIMENSION_MM,
+  PACKAGING_MIN_DIMENSION_MM,
+  type BoardMaterialPreset,
+  type PackagingParams,
+  type PackagingTemplateDefinition,
+  type PanelNode2D,
+  type Point2D,
 } from '../types';
 import { ensureCCW, handHolePoly, rectPoly } from '../geometry/polygon-ops';
 import { clampNum, finalizeSolvedDieline } from './helpers';
@@ -38,8 +40,17 @@ export const FEFCO_0201_RSC_TEMPLATE: PackagingTemplateDefinition = {
     'Standard top-loading corrugated shipping carton (FEFCO 0201 / A1 RSC) with four equal-length top & bottom flaps, trapezoidal manufacturer glue joint, configurable flap seam gap, and optional side carry hand holes.',
   defaultMaterialId: 'kraft-b',
   defaultDimensions: { length: 360, width: 240, height: 220 },
-  minDimensions: { length: 100, width: 80, height: 60 },
-  maxDimensions: { length: 1000, width: 800, height: 800 },
+  minDimensions: {
+    length: PACKAGING_MIN_DIMENSION_MM,
+    width: PACKAGING_MIN_DIMENSION_MM,
+    height: PACKAGING_MIN_DIMENSION_MM,
+  },
+  maxDimensions: {
+    length: PACKAGING_MAX_DIMENSION_MM,
+    width: PACKAGING_MAX_DIMENSION_MM,
+    height: PACKAGING_MAX_DIMENSION_MM,
+  },
+  sliderMaxDimensions: { length: 2000, width: 1500, height: 1500 },
   heroFold: 0.89,
   openPreviewFold: 0.68,
   lidOpenMinFold: 0.64,
@@ -114,9 +125,9 @@ export const FEFCO_0201_RSC_TEMPLATE: PackagingTemplateDefinition = {
     const clampNotices: string[] = [];
     const t = clampNum(rawParams.thicknessMm, 0.4, 8);
     const gap = clampNum(rawParams.slotClearanceMm, 0.1, 1.5);
-    const Lreq = clampNum(rawParams.lengthMm, 100, 1000);
-    const Wreq = clampNum(rawParams.widthMm, 80, 800);
-    const Hreq = clampNum(rawParams.heightMm, 60, 800);
+    const Lreq = clampNum(rawParams.lengthMm, PACKAGING_MIN_DIMENSION_MM, PACKAGING_MAX_DIMENSION_MM);
+    const Wreq = clampNum(rawParams.widthMm, PACKAGING_MIN_DIMENSION_MM, PACKAGING_MAX_DIMENSION_MM);
+    const Hreq = clampNum(rawParams.heightMm, PACKAGING_MIN_DIMENSION_MM, PACKAGING_MAX_DIMENSION_MM);
 
     // Each top & bottom end stacks (inner minor flap t + clearance gap + outer major flap t).
     // Along Length (L), the manufacturer glue tab tucks cleanly OUTSIDE the clear interior cavity
@@ -140,12 +151,12 @@ export const FEFCO_0201_RSC_TEMPLATE: PackagingTemplateDefinition = {
       Wouter = Winner + 2 * t;
       Houter = Hinner + heightStackTotal;
     } else {
-      Louter = Lreq;
-      Wouter = Wreq;
-      Houter = Hreq;
-      Linner = Math.max(50, Louter - lengthStackTotal);
-      Winner = Math.max(50, Wouter - 2 * t);
-      Hinner = Math.max(36, Houter - heightStackTotal);
+      Linner = Math.max(2, Lreq - lengthStackTotal);
+      Winner = Math.max(2, Wreq - 2 * t);
+      Hinner = Math.max(2, Hreq - heightStackTotal);
+      Louter = Linner + lengthStackTotal;
+      Wouter = Winner + 2 * t;
+      Houter = Hinner + heightStackTotal;
     }
 
     // Major wall height spans between outer top & bottom major flap creases (`Hinner + 2*outerStep`).
@@ -157,13 +168,14 @@ export const FEFCO_0201_RSC_TEMPLATE: PackagingTemplateDefinition = {
 
     // Flaps: classic FEFCO 0201 has straight rectangular equal-length outer edges across all 4 panels.
     const flapGap = clampNum(rawParams.flapGapMm, 0, Math.min(35, Winner * 0.4));
-    const majorFlapLen = Math.max(14, Winner * 0.5 - flapGap * 0.5 - 0.2);
+    const majorFlapLen = Math.max(1.5, Winner * 0.5 - flapGap * 0.5 - Math.min(0.2, Winner * 0.02));
     // Align minor flap outer edge flush with major flap outer edge (`majorFlapLen + outerStep`),
     // clamping safely below `Lback / 2 - 1.5` so opposing Left & Right minor flaps never touch.
-    const minorFlapLen = Math.max(14, Math.min(majorFlapLen + outerStep, Lback * 0.5 - 1.5));
+    const minorFlapLen = Math.max(1.5, Math.min(majorFlapLen + outerStep, Lback * 0.5 - Math.min(1.5, Lback * 0.1)));
 
-    const slotRelief = Math.max(1.0, t * 0.55);
-    const glueTabW = clampNum(t * 7 + 16, 20, Math.min(40, Winner * 0.32));
+    const slotRelief = Math.min(Math.max(1.0, t * 0.55), Math.min(Linner, Winner) * 0.15);
+    const maxGlueW = Math.max(2, Math.min(40, Winner * 0.45));
+    const glueTabW = clampNum(t * 7 + 16, Math.min(20, maxGlueW), maxGlueW);
 
     // Internal 2D CAD X layout (mirrored horizontally on Outside print-side-up dieline):
     //   Left Wall  (W + t)      : [xLeftOuter, xBackL]  (far RIGHT on Outside SVG)
@@ -184,10 +196,16 @@ export const FEFCO_0201_RSC_TEMPLATE: PackagingTemplateDefinition = {
     //   Major top crease    : Hmajor         | Minor top crease    : Hmajor - outerStep
     const yMinorBot = outerStep;
     const yMinorTop = Hmajor - outerStep;
-    const yGlueMin = yMinorBot + gap;
-    const yGlueMax = yMinorTop - gap;
-    const glueSpanY = Math.max(12, yGlueMax - yGlueMin);
-    const glueTaper = clampNum(Math.min(14, glueTabW * 0.45, glueSpanY * 0.16), 2, 16);
+    const glueGap = Math.min(gap, Hinner * 0.15);
+    const yGlueMin = yMinorBot + glueGap;
+    const yGlueMax = yMinorTop - glueGap;
+    const glueSpanY = Math.max(1.5, yGlueMax - yGlueMin);
+    const maxGlueTaper = Math.max(0.2, Math.min(16, glueSpanY * 0.28));
+    const glueTaper = clampNum(
+      Math.min(14, glueTabW * 0.45, glueSpanY * 0.16),
+      Math.min(2, maxGlueTaper),
+      maxGlueTaper,
+    );
 
     // Optional die-cut carry hand holes centered on upper third of Left & Right side walls
     const leftHoles: Point2D[][] = [];

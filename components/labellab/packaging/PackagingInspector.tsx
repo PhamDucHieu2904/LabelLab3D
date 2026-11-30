@@ -56,6 +56,15 @@ import {
   createDefaultPackagingParams,
   getPackagingTemplate,
 } from "@/lib/packaging-cad/templates/registry";
+import {
+  commitDimensionDraft,
+  formatDimensionInputValue,
+  parseDimensionDraft,
+  resolveDimensionSliderMax,
+  resolveLiveDimensionUpdate,
+  sanitizeDimensionDraft,
+  stepDimensionValue,
+} from "@/lib/packaging-cad/dimension-input";
 import { getLabModel, LAB_MODELS } from "@/lib/labellab/catalog";
 import type { CustomProjectRecord } from "@/lib/labellab/project-store";
 import { useLocale } from "../LocaleProvider";
@@ -144,6 +153,59 @@ export default function PackagingInspector({
   );
   const [colsDraft, setColsDraft] = useState<string | null>(null);
   const [rowsDraft, setRowsDraft] = useState<string | null>(null);
+  type DimAxisKey = "lengthMm" | "widthMm" | "heightMm";
+  const [dimDraftState, setDimDraftState] = useState<{
+    templateId: string;
+    values: Partial<Record<DimAxisKey, string>>;
+  }>(() => ({ templateId: template.id, values: {} }));
+  const [lockedSliderState, setLockedSliderState] = useState<{
+    templateId: string;
+    values: Partial<Record<DimAxisKey, number>>;
+  }>(() => ({ templateId: template.id, values: {} }));
+  const dimInitialOnFocusRef = useRef<Partial<Record<DimAxisKey, number>>>({});
+  const dimSkipNextBlurRef = useRef<Partial<Record<DimAxisKey, boolean>>>({});
+  const dimSelectOnMouseUpRef = useRef<Partial<Record<DimAxisKey, boolean>>>({});
+
+  const dimDrafts = dimDraftState.templateId === template.id ? dimDraftState.values : {};
+  const lockedSliderMax =
+    lockedSliderState.templateId === template.id ? lockedSliderState.values : {};
+
+  const setDimDraft = (key: DimAxisKey, value: string) => {
+    setDimDraftState((prev) => ({
+      templateId: template.id,
+      values: { ...(prev.templateId === template.id ? prev.values : {}), [key]: value },
+    }));
+  };
+
+  const clearDimDraft = (key: DimAxisKey) => {
+    setDimDraftState((prev) => {
+      if (prev.templateId !== template.id || !(key in prev.values)) return prev;
+      const next = { ...prev.values };
+      delete next[key];
+      return { templateId: template.id, values: next };
+    });
+  };
+
+  const setLockedSlider = (key: DimAxisKey, maxVal: number) => {
+    setLockedSliderState((prev) => ({
+      templateId: template.id,
+      values: { ...(prev.templateId === template.id ? prev.values : {}), [key]: maxVal },
+    }));
+  };
+
+  const clearLockedSlider = (key: DimAxisKey) => {
+    setLockedSliderState((prev) => {
+      if (prev.templateId !== template.id || !(key in prev.values)) return prev;
+      const next = { ...prev.values };
+      delete next[key];
+      return { templateId: template.id, values: next };
+    });
+  };
+
+  const clearAllDimDrafts = () => {
+    setDimDraftState({ templateId: template.id, values: {} });
+    setLockedSliderState({ templateId: template.id, values: {} });
+  };
 
   const packModelGroups: ReadonlyArray<{
     label: string;
@@ -267,7 +329,10 @@ export default function PackagingInspector({
             <button
               type="button"
               className={styles.dockIconBtn}
-              onClick={onReset}
+              onClick={() => {
+                clearAllDimDrafts();
+                onReset();
+              }}
               disabled={disabled}
               title={pkg.resetParamsTitle}
               aria-label={pkg.resetParamsTitle}
@@ -286,6 +351,7 @@ export default function PackagingInspector({
               part: "length" as const,
               min: template.minDimensions.length,
               max: template.maxDimensions.length,
+              sliderBaseMax: template.sliderMaxDimensions?.length ?? template.maxDimensions.length,
             },
             {
               key: "widthMm" as const,
@@ -294,6 +360,7 @@ export default function PackagingInspector({
               part: "width" as const,
               min: template.minDimensions.width,
               max: template.maxDimensions.width,
+              sliderBaseMax: template.sliderMaxDimensions?.width ?? template.maxDimensions.width,
             },
             {
               key: "heightMm" as const,
@@ -302,51 +369,142 @@ export default function PackagingInspector({
               part: "height" as const,
               min: template.minDimensions.height,
               max: template.maxDimensions.height,
+              sliderBaseMax: template.sliderMaxDimensions?.height ?? template.maxDimensions.height,
             },
-          ]).map((axis) => (
-            <div
-              key={axis.key}
-              className={styles.dimCard}
-              onMouseEnter={() => onHoverPart(axis.part)}
-              onFocus={() => onHoverPart(axis.part)}
-              onBlur={() => onHoverPart(null)}
-            >
-              <div className={styles.dimCardTop}>
-                <label htmlFor={`pkg-${axis.key}`}>
-                  <span className={styles.dimAxisBadge}>{axis.code}</span>
-                  <span>{axis.label}</span>
-                </label>
-                <div className={styles.dimInputRow}>
-                  <input
-                    id={`pkg-${axis.key}`}
-                    type="number"
-                    min={axis.min}
-                    max={axis.max}
-                    step={1}
-                    disabled={disabled}
-                    value={Math.round(params[axis.key])}
-                    onChange={(e) => {
-                      const n = Number(e.target.value);
-                      if (Number.isFinite(n)) onChange({ [axis.key]: Math.max(axis.min, Math.min(axis.max, n)) });
-                    }}
-                  />
-                  <span>mm</span>
+          ]).map((axis) => {
+            const currentVal = params[axis.key];
+            const draftVal = dimDrafts[axis.key];
+            const isEditing = draftVal !== undefined;
+            const sliderMax =
+              lockedSliderMax[axis.key] ??
+              resolveDimensionSliderMax(currentVal, axis.sliderBaseMax, axis.max);
+
+            const commitDraft = (rawText: string) => {
+              const committed = commitDimensionDraft(rawText, axis.min, axis.max);
+              clearDimDraft(axis.key);
+              if (committed !== null && Math.abs(committed - currentVal) > 1e-4) {
+                onChange({ [axis.key]: committed }, false);
+              }
+            };
+
+            return (
+              <div
+                key={axis.key}
+                className={styles.dimCard}
+                onMouseEnter={() => onHoverPart(axis.part)}
+                onFocus={() => onHoverPart(axis.part)}
+                onBlur={() => onHoverPart(null)}
+              >
+                <div className={styles.dimCardTop}>
+                  <label htmlFor={`pkg-${axis.key}`}>
+                    <span className={styles.dimAxisBadge}>{axis.code}</span>
+                    <span>{axis.label}</span>
+                  </label>
+                  <div className={styles.dimInputRow}>
+                    <input
+                      id={`pkg-${axis.key}`}
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      spellCheck={false}
+                      disabled={disabled}
+                      aria-label={`${axis.label} (mm)`}
+                      title={`${axis.min}–${axis.max} mm`}
+                      value={isEditing ? draftVal : formatDimensionInputValue(currentVal)}
+                      onMouseDown={(e) => {
+                        dimSelectOnMouseUpRef.current[axis.key] = document.activeElement !== e.currentTarget;
+                      }}
+                      onFocus={(e) => {
+                        dimInitialOnFocusRef.current[axis.key] = currentVal;
+                        dimSkipNextBlurRef.current[axis.key] = false;
+                        const text = formatDimensionInputValue(currentVal);
+                        setDimDraft(axis.key, text);
+                        e.currentTarget.select();
+                      }}
+                      onMouseUp={(e) => {
+                        if (dimSelectOnMouseUpRef.current[axis.key]) {
+                          dimSelectOnMouseUpRef.current[axis.key] = false;
+                          e.preventDefault();
+                        }
+                      }}
+                      onChange={(e) => {
+                        dimSelectOnMouseUpRef.current[axis.key] = false;
+                        const sanitized = sanitizeDimensionDraft(e.target.value);
+                        setDimDraft(axis.key, sanitized);
+                        const liveVal = resolveLiveDimensionUpdate(sanitized, axis.min, axis.max);
+                        if (liveVal !== null) {
+                          onChange({ [axis.key]: liveVal }, false);
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        dimSelectOnMouseUpRef.current[axis.key] = false;
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          dimSkipNextBlurRef.current[axis.key] = true;
+                          commitDraft(dimDrafts[axis.key] ?? e.currentTarget.value);
+                          e.currentTarget.blur();
+                        } else if (e.key === "Escape") {
+                          e.preventDefault();
+                          dimSkipNextBlurRef.current[axis.key] = true;
+                          const initialVal = dimInitialOnFocusRef.current[axis.key];
+                          clearDimDraft(axis.key);
+                          if (initialVal !== undefined && Math.abs(initialVal - currentVal) > 1e-4) {
+                            onChange({ [axis.key]: initialVal }, false);
+                          }
+                          e.currentTarget.blur();
+                        } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+                          e.preventDefault();
+                          const delta = (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 10 : 1);
+                          const parsed = parseDimensionDraft(dimDrafts[axis.key] ?? "");
+                          const base = parsed ?? currentVal;
+                          const nextVal = stepDimensionValue(base, delta, axis.min, axis.max);
+                          setDimDraft(axis.key, formatDimensionInputValue(nextVal));
+                          onChange({ [axis.key]: nextVal }, false);
+                        }
+                      }}
+                      onBlur={(e) => {
+                        dimSelectOnMouseUpRef.current[axis.key] = false;
+                        if (dimSkipNextBlurRef.current[axis.key]) {
+                          dimSkipNextBlurRef.current[axis.key] = false;
+                          return;
+                        }
+                        commitDraft(dimDrafts[axis.key] ?? e.currentTarget.value);
+                      }}
+                    />
+                    <span>mm</span>
+                  </div>
                 </div>
+                <input
+                  type="range"
+                  className={styles.rangeInput}
+                  aria-label={`${axis.label} (mm)`}
+                  min={axis.min}
+                  max={sliderMax}
+                  step={1}
+                  disabled={disabled}
+                  value={Math.min(sliderMax, Math.max(axis.min, currentVal))}
+                  onPointerDown={() => {
+                    clearDimDraft(axis.key);
+                    setLockedSlider(axis.key, sliderMax);
+                  }}
+                  onChange={(e) => {
+                    clearDimDraft(axis.key);
+                    onChange({ [axis.key]: Number(e.target.value) }, true);
+                  }}
+                  onPointerUp={() => {
+                    clearLockedSlider(axis.key);
+                    onChange({}, false);
+                  }}
+                  onPointerCancel={() => {
+                    clearLockedSlider(axis.key);
+                  }}
+                  onBlur={() => {
+                    clearLockedSlider(axis.key);
+                  }}
+                />
               </div>
-              <input
-                type="range"
-                className={styles.rangeInput}
-                aria-label={`${axis.label} (mm)`}
-                min={axis.min}
-                max={axis.max}
-                step={1}
-                disabled={disabled}
-                value={params[axis.key]}
-                onChange={(e) => onChange({ [axis.key]: Number(e.target.value) }, true)}
-                onPointerUp={() => onChange({}, false)}
-              />
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         <div className={styles.specSummary}>
@@ -374,6 +532,7 @@ export default function PackagingInspector({
               disabled={disabled}
               title={preset.detail}
               onClick={() => {
+                clearAllDimDrafts();
                 const matPatch = preset.materialId
                   ? (() => {
                       const m = getBoardMaterialPreset(preset.materialId);
@@ -1539,11 +1698,11 @@ export default function PackagingInspector({
                   id="pkg-lid-depth"
                   type="range"
                   className={styles.rangeInput}
-                  min={16}
-                  max={Math.max(24, Math.round(params.heightMm))}
+                  min={Math.min(16, Math.max(2, Math.round(params.heightMm * 0.4)))}
+                  max={Math.max(4, Math.round(params.heightMm))}
                   step={1}
                   disabled={disabled}
-                  value={Math.min(params.lidDepthMm, params.heightMm)}
+                  value={Math.min(Math.max(4, Math.round(params.heightMm)), params.lidDepthMm)}
                   onChange={(e) => onChange({ lidDepthMm: Number(e.target.value) }, true)}
                   onPointerUp={() => onChange({}, false)}
                 />

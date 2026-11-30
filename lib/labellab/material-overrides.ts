@@ -1,6 +1,7 @@
 import type { ScenePreferences } from './preferences';
 import type { LabModel } from './catalog';
 import type { LiveMaterialOverrides } from '../viewer/material-adjustments';
+import { supportsBottomPrint, supportsCapTopPrint } from '../viewer/surface-decals';
 
 type FinishDefaults = Pick<ScenePreferences, 'capColor' | 'bodyColor' | 'capMetalness' | 'capRoughness' | 'bodyMetalness' | 'bodyRoughness'>;
 
@@ -68,5 +69,17 @@ export function createMaterialOverrides(settings: ScenePreferences, model: LabMo
     roughness: settings.roughness,
     metalness: settings.metalness,
   };
+  if (supportsCapTopPrint(model.asset)) {
+    overrides.capTop = {
+      roughness: settings.capTopRoughness ?? 0.28,
+      metalness: settings.capTopMetalness ?? 0,
+    };
+  }
+  if (supportsBottomPrint(model.asset)) {
+    overrides.bottom = {
+      roughness: settings.bottomRoughness ?? 0.42,
+      metalness: settings.bottomMetalness ?? 0,
+    };
+  }
   return overrides;
 }

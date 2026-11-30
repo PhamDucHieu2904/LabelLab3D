@@ -8,6 +8,7 @@ import { addBottleBackdropProjection, createBottleBackdropUniforms, updateBottle
 import { glass280MaterialRole, createGlass280MaterialContext, prepareGlass280Layers } from './glass-280-materials';
 import { preparePetRingGeometry } from './pet-ring-geometry';
 import { configurePetRingMaterial, isPetRingMaterial } from './pet-ring-material';
+import { ensureBottleSurfaceDecals, getSurfaceDecalSlot } from './surface-decals';
 
 type BottleRole = 'body' | 'ring' | 'liquid' | 'liquid-back' | 'inclusions' | 'cap' | 'label';
 const PROFILE = 'nata-pet-v1';
@@ -41,6 +42,7 @@ export function nataJellyReveal(depthMetres: number): number {
 
 /** The authored/exported profile is explicit; ordinary cans and other PETs retain their PBR. */
 export function bottleMaterialRole(asset: ProductAsset, mesh: THREE.Mesh, material: THREE.Material): BottleRole | undefined {
+  if (getSurfaceDecalSlot(mesh)) return undefined;
   const glass280 = glass280MaterialRole(asset, mesh, material);
   if (glass280) return glass280;
   const webBasil = basilWebMaterialRole(asset, mesh, material);
@@ -58,6 +60,7 @@ export function bottleMaterialRole(asset: ProductAsset, mesh: THREE.Mesh, materi
 /** One opaque back surface provides the scattering reservoir for rough refraction.
  * Geometry is shared with the authored liquid; no topology or Blender asset is changed. */
 export function prepareBottleLayers(root: THREE.Object3D, asset: ProductAsset): void {
+  ensureBottleSurfaceDecals(root, asset);
   preparePetRingGeometry(root, asset);
   prepareGlass280Layers(root, asset);
   prepareBasilWebLayers(root, asset);
@@ -135,6 +138,10 @@ function configureAloeCaptureOnlyLayer(mesh: THREE.Mesh): void {
 export function configureBottleRenderOrder(root: THREE.Object3D, asset: ProductAsset): void {
   root.traverse(node => {
     if (!(node instanceof THREE.Mesh)) return;
+    if (getSurfaceDecalSlot(node)) {
+      node.renderOrder = 32;
+      return;
+    }
     if (node.userData.basilWebLabelBackBeauty === true) {
       node.renderOrder = 29;
       return;

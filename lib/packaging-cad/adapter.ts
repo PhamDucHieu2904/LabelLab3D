@@ -386,8 +386,8 @@ export function createPackagingSubject(
     getContactFootprint() {
       const size = cachedBoxBounds.getSize(new THREE.Vector3());
       return {
-        width: Math.max(0.05, size.x),
-        depth: Math.max(0.05, size.z),
+        width: Math.max(0.004, size.x),
+        depth: Math.max(0.004, size.z),
         shape: 'rounded-box',
       };
     },

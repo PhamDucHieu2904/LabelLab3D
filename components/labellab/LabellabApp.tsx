@@ -15,6 +15,7 @@ import {
   Coffee,
   Droplets,
   FileImage,
+  Flower,
   Globe2,
   Grid2X2,
   Layers,
@@ -198,6 +199,12 @@ import ModelVariantsPanel from "./ModelVariantsPanel";
 import CupSizePanel from "./CupSizePanel";
 import PropertiesPanel, { type PropertiesPart } from "./PropertiesPanel";
 import { cupSleeveArtworkId, isPaperCupFamilyId, isPaperCupModel } from "@/lib/labellab/paper-cups";
+import {
+  bottleBottomArtworkId,
+  bottleCapTopArtworkId,
+  supportsBottomPrint,
+  supportsCapTopPrint,
+} from "@/lib/viewer/surface-decals";
 import { useAccount, useAuthDialog } from "./AuthDialog";
 import { useGuideDialog } from "./UserGuideModal";
 import StudioOnboardingTour, {
@@ -221,7 +228,7 @@ import {
 } from "@/lib/client/usage-tracker";
 
 type Modal = "projects" | "guide" | null;
-type BeverageTool = "models" | "size" | "label" | "sleeve" | "liquid" | "cap" | "body" | "backdrop";
+type BeverageTool = "models" | "size" | "label" | "sleeve" | "bottom" | "liquid" | "cap" | "body" | "backdrop";
 type PackagingTool =
   | "models"
   | "pkg-size"
@@ -347,8 +354,12 @@ export default function LabellabApp() {
   const [activeArtworkTarget, setActiveArtworkTarget] = useState<InteractivePickTarget | null>(null);
   const [beverageArtworkOpenSignal, setBeverageArtworkOpenSignal] = useState(0);
   const [sleeveArtworkOpenSignal, setSleeveArtworkOpenSignal] = useState(0);
+  const [capTopArtworkOpenSignal, setCapTopArtworkOpenSignal] = useState(0);
+  const [bottomArtworkOpenSignal, setBottomArtworkOpenSignal] = useState(0);
   const [packBottleLabelUrl, setPackBottleLabelUrl] = useState<string | undefined>(undefined);
   const [customProjectLabelUrl, setCustomProjectLabelUrl] = useState<string | undefined>(undefined);
+  const [customProjectCapTopUrl, setCustomProjectCapTopUrl] = useState<string | undefined>(undefined);
+  const [customProjectBottomUrl, setCustomProjectBottomUrl] = useState<string | undefined>(undefined);
   const [loadedPackedBoxSnapshot, setLoadedPackedBoxSnapshot] = useState<PackedBoxSnapshot | undefined>(undefined);
   const [packedBoxHydrated, setPackedBoxHydrated] = useState<{
     key: string;
@@ -356,6 +367,8 @@ export default function LabellabApp() {
   } | null>(null);
   const [artwork, setArtwork] = useState<string>();
   const [sleeveArtwork, setSleeveArtwork] = useState<string>();
+  const [capTopArtwork, setCapTopArtwork] = useState<string>();
+  const [bottomArtwork, setBottomArtwork] = useState<string>();
   const [artworkEditing, setArtworkEditing] = useState(false);
   const [artworkReset, setArtworkReset] = useState(0);
   const [tourOpen, setTourOpen] = useState(false);
@@ -415,7 +428,15 @@ export default function LabellabApp() {
   const artworkBlobRef = useRef<Blob | undefined>(undefined);
   const artworkIdRef = useRef<string | undefined>(undefined);
   const sleeveArtworkRef = useRef<string | undefined>(undefined);
+  const capTopArtworkRef = useRef<string | undefined>(undefined);
+  const capTopArtworkBlobRef = useRef<Blob | undefined>(undefined);
+  const capTopArtworkIdRef = useRef<string | undefined>(undefined);
+  const bottomArtworkRef = useRef<string | undefined>(undefined);
+  const bottomArtworkBlobRef = useRef<Blob | undefined>(undefined);
+  const bottomArtworkIdRef = useRef<string | undefined>(undefined);
   const suppressLibraryAutoApplyRef = useRef(false);
+  const suppressCapTopAutoApplyRef = useRef(false);
+  const suppressBottomAutoApplyRef = useRef(false);
   const suppressPackagingHydrateRef = useRef(false);
   const resultRef = useRef<string | undefined>(undefined);
   const modelMaterials = useRef(
@@ -489,6 +510,8 @@ export default function LabellabApp() {
   const cloudBeverageMeta = useMemo(() => {
     const records: CustomProjectRecord[] = [];
     const labelUrls: Record<string, string> = {};
+    const capTopUrls: Record<string, string> = {};
+    const bottomUrls: Record<string, string> = {};
     const thumbUrls: Record<string, string> = {};
     for (const cp of cloudProjects) {
       for (const item of cp.items) {
@@ -509,12 +532,18 @@ export default function LabellabApp() {
         if (item.payload.labelHash) {
           labelUrls[item.id] = cloudProjectAssetUrl(cp.id, item.payload.labelHash);
         }
+        if (item.payload.capTopHash) {
+          capTopUrls[item.id] = cloudProjectAssetUrl(cp.id, item.payload.capTopHash);
+        }
+        if (item.payload.bottomHash) {
+          bottomUrls[item.id] = cloudProjectAssetUrl(cp.id, item.payload.bottomHash);
+        }
         if (item.thumbnailHash) {
           thumbUrls[item.id] = cloudProjectAssetUrl(cp.id, item.thumbnailHash);
         }
       }
     }
-    return { records, labelUrls, thumbUrls };
+    return { records, labelUrls, capTopUrls, bottomUrls, thumbUrls };
   }, [cloudProjects]);
 
   const beverageProjects = useMemo(() => {
@@ -690,6 +719,76 @@ export default function LabellabApp() {
       : undefined;
 
   useEffect(() => {
+    const blob = activeCustomPackProject?.capTopArtworkBlob;
+    const cloudUrl = activeCustomPackProject
+      ? cloudBeverageMeta.capTopUrls[activeCustomPackProject.id]
+      : undefined;
+    if (blob) {
+      const url = URL.createObjectURL(blob);
+      const frame = requestAnimationFrame(() => setCustomProjectCapTopUrl(url));
+      return () => {
+        cancelAnimationFrame(frame);
+        URL.revokeObjectURL(url);
+      };
+    }
+    if (!cloudUrl) return;
+    let cancelled = false;
+    let createdUrl: string | undefined;
+    void fetch(cloudUrl, { credentials: "same-origin" })
+      .then((res) => (res.ok ? res.blob() : null))
+      .then((fetched) => {
+        if (cancelled || !fetched) return;
+        createdUrl = URL.createObjectURL(fetched);
+        setCustomProjectCapTopUrl(createdUrl);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
+  }, [activeCustomPackProject, cloudBeverageMeta.capTopUrls]);
+  const effectiveCustomProjectCapTopUrl =
+    activeCustomPackProject &&
+    (activeCustomPackProject.capTopArtworkBlob || cloudBeverageMeta.capTopUrls[activeCustomPackProject.id])
+      ? customProjectCapTopUrl
+      : undefined;
+
+  useEffect(() => {
+    const blob = activeCustomPackProject?.bottomArtworkBlob;
+    const cloudUrl = activeCustomPackProject
+      ? cloudBeverageMeta.bottomUrls[activeCustomPackProject.id]
+      : undefined;
+    if (blob) {
+      const url = URL.createObjectURL(blob);
+      const frame = requestAnimationFrame(() => setCustomProjectBottomUrl(url));
+      return () => {
+        cancelAnimationFrame(frame);
+        URL.revokeObjectURL(url);
+      };
+    }
+    if (!cloudUrl) return;
+    let cancelled = false;
+    let createdUrl: string | undefined;
+    void fetch(cloudUrl, { credentials: "same-origin" })
+      .then((res) => (res.ok ? res.blob() : null))
+      .then((fetched) => {
+        if (cancelled || !fetched) return;
+        createdUrl = URL.createObjectURL(fetched);
+        setCustomProjectBottomUrl(createdUrl);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
+  }, [activeCustomPackProject, cloudBeverageMeta.bottomUrls]);
+  const effectiveCustomProjectBottomUrl =
+    activeCustomPackProject &&
+    (activeCustomPackProject.bottomArtworkBlob || cloudBeverageMeta.bottomUrls[activeCustomPackProject.id])
+      ? customProjectBottomUrl
+      : undefined;
+
+  useEffect(() => {
     const artworkId = bottlePack.packLabelArtworkId;
     if (!artworkId) return;
     let cancelled = false;
@@ -749,6 +848,12 @@ export default function LabellabApp() {
         sleeveColor: s.sleeveColor,
         sleeveMetalness: s.sleeveMetalness,
         sleeveRoughness: s.sleeveRoughness,
+        customCapTopUrl: effectiveCustomProjectCapTopUrl,
+        capTopMetalness: s.capTopMetalness,
+        capTopRoughness: s.capTopRoughness,
+        customBottomUrl: effectiveCustomProjectBottomUrl,
+        bottomMetalness: s.bottomMetalness,
+        bottomRoughness: s.bottomRoughness,
       };
     }
     const targetModel = getLabModel(bottlePack.modelId);
@@ -782,6 +887,12 @@ export default function LabellabApp() {
             sleeveMetalness: settings.sleeveMetalness,
             sleeveRoughness: settings.sleeveRoughness,
             customSleeveUrl: sleeveArtwork,
+            customCapTopUrl: capTopArtwork,
+            capTopMetalness: settings.capTopMetalness,
+            capTopRoughness: settings.capTopRoughness,
+            customBottomUrl: bottomArtwork,
+            bottomMetalness: settings.bottomMetalness,
+            bottomRoughness: settings.bottomRoughness,
           }
         : {}),
     };
@@ -792,9 +903,13 @@ export default function LabellabApp() {
     activeCustomPackProject,
     effectivePackBottleLabelUrl,
     effectiveCustomProjectLabelUrl,
+    effectiveCustomProjectCapTopUrl,
+    effectiveCustomProjectBottomUrl,
     settings,
     artwork,
     sleeveArtwork,
+    capTopArtwork,
+    bottomArtwork,
   ]);
   const activeBottleVisualSourceRef = useRef<BottlePackVisualSource | null>(activeBottleVisualSource);
   useEffect(() => {
@@ -1329,6 +1444,8 @@ export default function LabellabApp() {
     () => () => {
       if (artworkRef.current) releaseLocalArtwork(artworkRef.current);
       if (sleeveArtworkRef.current) releaseLocalArtwork(sleeveArtworkRef.current);
+      if (capTopArtworkRef.current) releaseLocalArtwork(capTopArtworkRef.current);
+      if (bottomArtworkRef.current) releaseLocalArtwork(bottomArtworkRef.current);
       if (resultRef.current) URL.revokeObjectURL(resultRef.current);
     },
     [],
@@ -1354,6 +1471,8 @@ export default function LabellabApp() {
     }));
     clearArtwork();
     clearSleeveArtwork();
+    clearCapTopArtwork();
+    clearBottomArtwork();
     setStatus("loading-model");
   };
   const chooseCupSize = (id: string) => {
@@ -1367,6 +1486,8 @@ export default function LabellabApp() {
     }));
     clearArtwork();
     clearSleeveArtwork();
+    clearCapTopArtwork();
+    clearBottomArtwork();
     setStatus("loading-model");
   };
   const openFamily = (familyId: string) => {
@@ -1406,6 +1527,46 @@ export default function LabellabApp() {
     const previous = sleeveArtworkRef.current;
     sleeveArtworkRef.current = url;
     setSleeveArtwork(url);
+    if (previous) releaseLocalArtwork(previous);
+  };
+  const clearCapTopArtwork = () => {
+    if (capTopArtworkRef.current) releaseLocalArtwork(capTopArtworkRef.current);
+    capTopArtworkRef.current = undefined;
+    capTopArtworkBlobRef.current = undefined;
+    capTopArtworkIdRef.current = undefined;
+    setCapTopArtwork(undefined);
+  };
+  const applyCapTopArtwork = (blob: Blob, _name?: string, artworkId?: string, isAutoRestore = false) => {
+    if (isAutoRestore && suppressCapTopAutoApplyRef.current) {
+      suppressCapTopAutoApplyRef.current = false;
+      return;
+    }
+    const url = createLocalArtwork(blob);
+    const previous = capTopArtworkRef.current;
+    capTopArtworkRef.current = url;
+    capTopArtworkBlobRef.current = blob;
+    capTopArtworkIdRef.current = artworkId;
+    setCapTopArtwork(url);
+    if (previous) releaseLocalArtwork(previous);
+  };
+  const clearBottomArtwork = () => {
+    if (bottomArtworkRef.current) releaseLocalArtwork(bottomArtworkRef.current);
+    bottomArtworkRef.current = undefined;
+    bottomArtworkBlobRef.current = undefined;
+    bottomArtworkIdRef.current = undefined;
+    setBottomArtwork(undefined);
+  };
+  const applyBottomArtwork = (blob: Blob, _name?: string, artworkId?: string, isAutoRestore = false) => {
+    if (isAutoRestore && suppressBottomAutoApplyRef.current) {
+      suppressBottomAutoApplyRef.current = false;
+      return;
+    }
+    const url = createLocalArtwork(blob);
+    const previous = bottomArtworkRef.current;
+    bottomArtworkRef.current = url;
+    bottomArtworkBlobRef.current = blob;
+    bottomArtworkIdRef.current = artworkId;
+    setBottomArtwork(url);
     if (previous) releaseLocalArtwork(previous);
   };
   const applyArtwork = (blob: Blob, _name?: string, artworkId?: string, isAutoRestore = false) => {
@@ -1462,6 +1623,15 @@ export default function LabellabApp() {
             effectiveCustomProjectLabelUrl ??
             (bottlePackRef.current.modelId === settings.modelId ? artworkRef.current : undefined),
           settings,
+          bottlePackRef.current.modelId === settings.modelId
+            ? {
+                capTopUrl: effectiveCustomProjectCapTopUrl ?? capTopArtworkRef.current,
+                bottomUrl: effectiveCustomProjectBottomUrl ?? bottomArtworkRef.current,
+              }
+            : {
+                capTopUrl: effectiveCustomProjectCapTopUrl,
+                bottomUrl: effectiveCustomProjectBottomUrl,
+              },
         )
       : undefined;
     const packedBoxSnapshot =
@@ -1503,6 +1673,10 @@ export default function LabellabApp() {
         settings: { ...settings },
         ...(!isPackaging && artworkIdRef.current ? { artworkId: artworkIdRef.current } : {}),
         ...(!isPackaging && artworkBlobRef.current ? { artworkBlob: artworkBlobRef.current } : {}),
+        ...(!isPackaging && capTopArtworkIdRef.current ? { capTopArtworkId: capTopArtworkIdRef.current } : {}),
+        ...(!isPackaging && capTopArtworkBlobRef.current ? { capTopArtworkBlob: capTopArtworkBlobRef.current } : {}),
+        ...(!isPackaging && bottomArtworkIdRef.current ? { bottomArtworkId: bottomArtworkIdRef.current } : {}),
+        ...(!isPackaging && bottomArtworkBlobRef.current ? { bottomArtworkBlob: bottomArtworkBlobRef.current } : {}),
         ...(savePreviewBlob ? { thumbnailBlob: savePreviewBlob } : {}),
         ...(isPackaging ? { packagingParams: { ...packagingParams }, bottlePack: { ...bottlePack } } : {}),
         ...(packagingArtworkSnapshot ? { packagingArtwork: packagingArtworkSnapshot } : {}),
@@ -1580,6 +1754,10 @@ export default function LabellabApp() {
       settings: { ...settings },
       ...(!isPackaging && artworkIdRef.current ? { artworkId: artworkIdRef.current } : {}),
       ...(!isPackaging && artworkBlobRef.current ? { artworkBlob: artworkBlobRef.current } : {}),
+      ...(!isPackaging && capTopArtworkIdRef.current ? { capTopArtworkId: capTopArtworkIdRef.current } : {}),
+      ...(!isPackaging && capTopArtworkBlobRef.current ? { capTopArtworkBlob: capTopArtworkBlobRef.current } : {}),
+      ...(!isPackaging && bottomArtworkIdRef.current ? { bottomArtworkId: bottomArtworkIdRef.current } : {}),
+      ...(!isPackaging && bottomArtworkBlobRef.current ? { bottomArtworkBlob: bottomArtworkBlobRef.current } : {}),
       ...(savePreviewBlob ? { thumbnailBlob: savePreviewBlob } : {}),
       ...(isPackaging ? { packagingParams: { ...packagingParams }, bottlePack: { ...bottlePack } } : {}),
       ...(packagingArtworkSnapshot ? { packagingArtwork: packagingArtworkSnapshot } : {}),
@@ -1679,6 +1857,8 @@ export default function LabellabApp() {
     }
     clearArtwork();
     clearSleeveArtwork();
+    clearCapTopArtwork();
+    clearBottomArtwork();
     setActiveFamilyId(null);
     modelMaterials.current.clear();
     if (project.artworkBlob) {
@@ -1686,6 +1866,18 @@ export default function LabellabApp() {
       applyArtwork(project.artworkBlob, project.name, project.artworkId);
     } else {
       suppressLibraryAutoApplyRef.current = true;
+    }
+    if (project.capTopArtworkBlob) {
+      suppressCapTopAutoApplyRef.current = true;
+      applyCapTopArtwork(project.capTopArtworkBlob, project.name, project.capTopArtworkId);
+    } else {
+      suppressCapTopAutoApplyRef.current = true;
+    }
+    if (project.bottomArtworkBlob) {
+      suppressBottomAutoApplyRef.current = true;
+      applyBottomArtwork(project.bottomArtworkBlob, project.name, project.bottomArtworkId);
+    } else {
+      suppressBottomAutoApplyRef.current = true;
     }
     setSettings(project.settings);
     setActiveCamera(
@@ -1832,6 +2024,12 @@ export default function LabellabApp() {
         if (target.slot === "sleeve") {
           setActiveTool("sleeve");
           setSleeveArtworkOpenSignal((value) => value + 1);
+        } else if (target.slot === "capTop") {
+          setActiveTool("cap");
+          setCapTopArtworkOpenSignal((value) => value + 1);
+        } else if (target.slot === "bottom") {
+          setActiveTool("bottom");
+          setBottomArtworkOpenSignal((value) => value + 1);
         } else {
           setBeverageArtworkOpenSignal((value) => value + 1);
         }
@@ -2000,6 +2198,8 @@ export default function LabellabApp() {
         }));
         clearArtwork();
         clearSleeveArtwork();
+        clearCapTopArtwork();
+        clearBottomArtwork();
         setStatus("loading-model");
       } else {
         setSettings((cur) => ({ ...cur, sceneMode: beverageSceneModeRef.current }));
@@ -2551,10 +2751,14 @@ export default function LabellabApp() {
     await Promise.all([
       setArtworkSelection(model.id),
       setArtworkSelection(cupSleeveArtworkId(model.id)),
+      setArtworkSelection(bottleCapTopArtworkId(model.id)),
+      setArtworkSelection(bottleBottomArtworkId(model.id)),
       setArtworkSelection(resetModelId),
     ]).catch(() => {});
     clearArtwork();
     clearSleeveArtwork();
+    clearCapTopArtwork();
+    clearBottomArtwork();
     setArtworkReset(value => value + 1);
     modelMaterials.current.clear();
     if (isCupsPouches) {
@@ -2573,6 +2777,8 @@ export default function LabellabApp() {
   const isPaperCup = isPaperCupModel(model.id);
   const hasModelLabel = Boolean(model.asset.materialSlots?.label?.length);
   const hasModelSleeve = Boolean(model.asset.materialSlots?.sleeve?.length);
+  const hasModelCapTop = supportsCapTopPrint(model.asset);
+  const hasModelBottom = supportsBottomPrint(model.asset);
   const hasModelLiquid = Boolean(model.asset.materialSlots?.liquid?.length);
   const hasModelCap = Boolean(model.asset.materialSlots?.cap?.length || model.asset.materialSlots?.tab?.length);
   const hasModelBody = Boolean(model.asset.materialSlots?.body?.length);
@@ -2586,6 +2792,7 @@ export default function LabellabApp() {
     ...(isPaperCup ? [{ id: "size" as const, label: st.rail.cupSize, title: st.rail.headingCupSize, icon: Ruler }] : []),
     ...(hasModelLabel ? [{ id: "label" as const, label: st.rail.label, title: st.rail.label, icon: Sticker }] : []),
     ...(hasModelSleeve ? [{ id: "sleeve" as const, label: st.rail.cupSleeve, title: st.rail.headingCupSleeve, icon: RectangleHorizontal }] : []),
+    ...(hasModelBottom ? [{ id: "bottom" as const, label: st.rail.bottomPrint, title: st.rail.headingBottomPrint, icon: Flower }] : []),
     ...(hasModelLiquid ? [{ id: "liquid" as const, label: st.rail.liquid, title: st.properties.liquidAppearance, icon: Droplets }] : []),
     ...(hasModelCap ? [{ id: "cap" as const, label: model.category === "can" ? st.rail.top : model.category === "cup" ? st.rail.cupLid : st.rail.cap, title: model.category === "can" ? st.rail.headingTopTab : model.category === "cup" ? st.rail.headingCupLid : st.properties.capFinish, icon: Circle }] : []),
     ...(hasModelBody ? [{ id: "body" as const, label: model.category === "can" ? st.rail.body : model.category === "cup" ? st.rail.cupBody : st.rail.bottle, title: model.category === "can" ? st.rail.headingCanBody : model.category === "cup" ? st.rail.headingCupBody : st.properties.surfaceFinish, icon: Layers3 }] : []),
@@ -2625,7 +2832,12 @@ export default function LabellabApp() {
     effectiveTool === "scene" || effectiveTool === "backdrop" ? "scene" : "materials";
 
   const activeBeveragePart: PropertiesPart =
-    effectiveTool === "liquid" || effectiveTool === "cap" || effectiveTool === "body" || effectiveTool === "label" || effectiveTool === "sleeve"
+    effectiveTool === "liquid" ||
+    effectiveTool === "cap" ||
+    effectiveTool === "bottom" ||
+    effectiveTool === "body" ||
+    effectiveTool === "label" ||
+    effectiveTool === "sleeve"
       ? effectiveTool
       : hasModelLabel
         ? "label"
@@ -2668,6 +2880,8 @@ export default function LabellabApp() {
         return { icon: Ruler, title: st.rail.headingCupSize };
       case "sleeve":
         return { icon: RectangleHorizontal, title: st.rail.headingCupSleeve };
+      case "bottom":
+        return { icon: Flower, title: st.rail.headingBottomPrint };
       case "liquid":
         return { icon: Droplets, title: st.rail.liquid };
       case "cap":
@@ -3069,6 +3283,8 @@ export default function LabellabApp() {
                       settings={settings}
                       artwork={artwork}
                       sleeveArtwork={sleeveArtwork}
+                      capTopArtwork={capTopArtwork}
+                      bottomArtwork={bottomArtwork}
                       artworkEditing={artworkEditing || saveDialogOpen}
                       deferSelection={!hydrated}
                       onStatus={(value) => setStatus(value.phase)}
@@ -3095,10 +3311,22 @@ export default function LabellabApp() {
                   ) : (
                     <>
                       <span className={pkgStyles.hoverPillAccent}>
-                        {hoverTarget.slot === "sleeve" ? st.rail.cupSleeve : st.viewport.hoverLabel}
+                        {hoverTarget.slot === "sleeve"
+                          ? st.rail.cupSleeve
+                          : hoverTarget.slot === "capTop"
+                            ? st.rail.capTop
+                            : hoverTarget.slot === "bottom"
+                              ? st.rail.bottomPrint
+                              : st.viewport.hoverLabel}
                       </span>
                       <span>
-                        {hoverTarget.slot === "sleeve" ? st.rail.headingCupSleeve : hoverTarget.label}
+                        {hoverTarget.slot === "sleeve"
+                          ? st.rail.headingCupSleeve
+                          : hoverTarget.slot === "capTop"
+                            ? st.rail.headingCapTop
+                            : hoverTarget.slot === "bottom"
+                              ? st.rail.headingBottomPrint
+                              : hoverTarget.label}
                       </span>
                       <span className={pkgStyles.hoverPillHint}>
                         {hoverTarget.packCount && hoverTarget.packCount > 1
@@ -3755,6 +3983,44 @@ export default function LabellabApp() {
                     sleeveArtwork={hasModelSleeve ? (
                       <ArtworkLibrary key={`${cupSleeveArtworkId(model.id)}:${artworkReset}`} modelId={cupSleeveArtworkId(model.id)} modelName={`${model.name} · ${st.rail.cupSleeve}`} disabled={exportBusy}
                         resetSignal={artworkReset} openSignal={sleeveArtworkOpenSignal} onApply={applySleeveArtwork} onClear={clearSleeveArtwork} onEditorStateChange={setArtworkEditing} />
+                    ) : undefined}
+                    capTopArtwork={hasModelCapTop ? (
+                      <ArtworkLibrary
+                        key={`${bottleCapTopArtworkId(model.id)}:${artworkReset}`}
+                        modelId={bottleCapTopArtworkId(model.id)}
+                        modelName={model.name}
+                        titleSuffix={st.rail.capTop}
+                        editorSubtitle={st.properties.capTopEditorSubtitle}
+                        buttonLabel={st.properties.addCapTopArtwork}
+                        clearLabel={st.properties.clearCapTopArtwork}
+                        backgroundColor="transparent"
+                        previewTintColor={settings.capColor}
+                        disabled={exportBusy}
+                        resetSignal={artworkReset}
+                        openSignal={capTopArtworkOpenSignal}
+                        onApply={applyCapTopArtwork}
+                        onClear={clearCapTopArtwork}
+                        onEditorStateChange={setArtworkEditing}
+                      />
+                    ) : undefined}
+                    bottomArtwork={hasModelBottom ? (
+                      <ArtworkLibrary
+                        key={`${bottleBottomArtworkId(model.id)}:${artworkReset}`}
+                        modelId={bottleBottomArtworkId(model.id)}
+                        modelName={model.name}
+                        titleSuffix={st.rail.bottomPrint}
+                        editorSubtitle={st.properties.bottomEditorSubtitle}
+                        buttonLabel={st.properties.addBottomArtwork}
+                        clearLabel={st.properties.clearBottomArtwork}
+                        backgroundColor="transparent"
+                        previewTintColor={model.category === "can" || model.category === "pp" ? settings.bodyColor : "#cbd5e1"}
+                        disabled={exportBusy}
+                        resetSignal={artworkReset}
+                        openSignal={bottomArtworkOpenSignal}
+                        onApply={applyBottomArtwork}
+                        onClear={clearBottomArtwork}
+                        onEditorStateChange={setArtworkEditing}
+                      />
                     ) : undefined}
                     onChange={(patch) => { if (!exportBusy) setSettings((current) => ({ ...current, ...patch })); }} />
                 </>

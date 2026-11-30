@@ -53,6 +53,10 @@ export type StudioMessages = {
     headingCupLid: string;
     cupBody: string;
     headingCupBody: string;
+    capTop: string;
+    headingCapTop: string;
+    bottomPrint: string;
+    headingBottomPrint: string;
     headingSizeSpec: (code: string) => string;
   };
   cupSizePanel: {
@@ -215,6 +219,16 @@ export type StudioMessages = {
     helpCap: string;
     helpBody: string;
     helpLabel: string;
+    capTopFinish: string;
+    bottomPrintFinish: string;
+    helpCapTop: string;
+    helpBottomPrint: string;
+    addCapTopArtwork: string;
+    addBottomArtwork: string;
+    clearCapTopArtwork: string;
+    clearBottomArtwork: string;
+    capTopEditorSubtitle: string;
+    bottomEditorSubtitle: string;
     addArtwork: string;
     savedLabelHistory: string;
     clearLabel: string;
@@ -636,6 +650,10 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
     headingCupLid: "Nắp ly cà phê",
     cupBody: "Thân ly",
     headingCupBody: "Giấy thân & viền ly",
+    capTop: "Đỉnh nắp",
+    headingCapTop: "Logo & nhãn đỉnh nắp",
+    bottomPrint: "Đáy",
+    headingBottomPrint: "In date & mã đáy chai/lon",
     headingSizeSpec: (code) => `Kích thước · ${code}`,
   },
   cupSizePanel: {
@@ -825,6 +843,16 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
     helpCap: "Giảm độ nhám để bóng loáng; tăng lên để mịn lì.",
     helpBody: "Tăng ánh kim để phản chiếu mạnh, tăng độ nhám để mịn mờ.",
     helpLabel: "Chọn cách bề mặt nhãn in phản chiếu ánh sáng.",
+    capTopFinish: "Nhãn / Logo đỉnh nắp",
+    bottomPrintFinish: "In Date / Mã đáy",
+    helpCapTop: "Tải logo hoặc tem tròn (PNG nền trong suốt hoặc ảnh thường) để dán lên mặt trên nắp chai. Tự xoay góc nhìn lên trên nắp để kiểm tra.",
+    helpBottomPrint: "Tải hình ảnh date, hạn sử dụng hoặc mã lô (ưu tiên PNG nền trong suốt) để in bám sát theo độ cong đáy chai/lon. Tự xoay góc nhìn xuống đáy để kiểm tra.",
+    addCapTopArtwork: "Tải ảnh đỉnh nắp",
+    addBottomArtwork: "Tải ảnh date đáy",
+    clearCapTopArtwork: "Xóa ảnh đỉnh nắp",
+    clearBottomArtwork: "Xóa ảnh date đáy",
+    capTopEditorSubtitle: "Căn logo nằm trong vòng tròn đỉnh nắp. Nền trong suốt của PNG sẽ giữ nguyên chất liệu nắp thật.",
+    bottomEditorSubtitle: "Căn mã date nằm trong vòng tròn đáy chai/lon. Nền trong suốt của PNG sẽ bám sát bề mặt đáy thật.",
     addArtwork: "Tải lên nhãn của bạn",
     savedLabelHistory: "Nhãn đã lưu cho mẫu này",
     clearLabel: "Xóa nhãn hiện tại",
@@ -1366,6 +1394,10 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
     headingCupLid: "Coffee Cup Lid",
     cupBody: "Cup Paper",
     headingCupBody: "Paper Rim & Body",
+    capTop: "Cap Top",
+    headingCapTop: "Cap Top Logo & Sticker",
+    bottomPrint: "Bottom",
+    headingBottomPrint: "Bottom Date & Batch Code",
     headingSizeSpec: (code) => `Size & Spec · ${code}`,
   },
   cupSizePanel: {
@@ -1555,6 +1587,16 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
     helpCap: "Less roughness gives a polished finish. More adds a soft, matte look.",
     helpBody: "Shape reflections with metallic, then soften them with roughness.",
     helpLabel: "Choose how the printed artwork reflects light.",
+    capTopFinish: "Cap top logo / label",
+    bottomPrintFinish: "Bottom date / code print",
+    helpCapTop: "Upload a logo or circular seal (transparent PNG or image) onto the top of the bottle cap. Orbit upward freely to inspect.",
+    helpBottomPrint: "Upload a date or batch-code image (transparent PNG recommended) printed conformally onto the curved bottle or can base. Orbit underneath freely to inspect.",
+    addCapTopArtwork: "Upload cap-top artwork",
+    addBottomArtwork: "Upload bottom date image",
+    clearCapTopArtwork: "Clear cap-top artwork",
+    clearBottomArtwork: "Clear bottom date image",
+    capTopEditorSubtitle: "Align your logo inside the circular cap-top print zone. Transparent PNG areas reveal the real cap finish.",
+    bottomEditorSubtitle: "Align your date/batch code inside the circular base print zone. Transparent PNG areas reveal the real bottom surface.",
     addArtwork: "Add your artwork",
     savedLabelHistory: "Saved label history",
     clearLabel: "Clear label",

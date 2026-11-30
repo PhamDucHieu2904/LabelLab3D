@@ -109,8 +109,8 @@ const GUIDE_CHAPTERS: readonly GuideChapter[] = [
       {
         titleVi: "Chuông thông báo Admin & Thư góp ý",
         titleEn: "Admin Notifications Bell & Feedback",
-        descVi: "Gửi góp ý / báo lỗi / đề xuất mẫu 3D mới ngay tại trang chủ (tối đa 10 thư/ngày). Khi Admin phản hồi hoặc gửi thông báo riêng, biểu tượng Chuông trên Header sẽ báo đỏ.",
-        descEn: "Send suggestions, bug reports, or 3D model requests right from Home (up to 10/day). Admin replies and direct notices appear in the Header Bell icon.",
+        descVi: "Gửi góp ý / báo lỗi / đề xuất mẫu 3D mới ngay tại trang chủ (tối đa 10 thư/ngày). Khi Admin phản hồi hoặc gửi thông báo riêng, biểu tượng Chuông trong thẻ Hồ sơ của bạn sẽ báo đỏ.",
+        descEn: "Send suggestions, bug reports, or 3D model requests right from Home (up to 10/day). Admin replies and direct notices appear on the Bell icon inside your Profile card.",
       },
     ],
     tipVi: "Tài khoản mới đăng ký được tặng sẵn Coin chào mừng để trải nghiệm Render ảnh chất lượng cao và xuất Dieline 1:1 mm ngay lập tức.",

@@ -24,6 +24,12 @@ type Props = {
   disabled: boolean;
   resetSignal: number;
   openSignal?: number;
+  backgroundColor?: string | "transparent";
+  previewTintColor?: string;
+  titleSuffix?: string;
+  editorSubtitle?: string;
+  buttonLabel?: string;
+  clearLabel?: string;
   onApply: (blob: Blob, name: string, artworkId?: string, isAutoRestore?: boolean) => void;
   onClear: () => void;
   onEditorStateChange?: (open: boolean) => void;
@@ -35,6 +41,12 @@ export default function ArtworkLibrary({
   disabled,
   resetSignal,
   openSignal = 0,
+  backgroundColor = "white",
+  previewTintColor,
+  titleSuffix,
+  editorSubtitle,
+  buttonLabel,
+  clearLabel,
   onApply,
   onClear,
   onEditorStateChange,
@@ -182,24 +194,27 @@ export default function ArtworkLibrary({
     openEditorWith(getArtworkEditorInitial(records, selection));
   };
 
+  const resolvedSuffix = titleSuffix || t.studio.rail.label;
   return <div className={styles.library}>
     <button className={styles.choose} type="button" disabled={disabled || busy || loading} onClick={openEditor}
       aria-haspopup="dialog" aria-expanded={editorOpen}>
-      <Upload size={16} aria-hidden="true" /> {t.studio.properties.addArtwork}
+      <Upload size={16} aria-hidden="true" /> {buttonLabel || t.studio.properties.addArtwork}
     </button>
     {error && <p className={styles.error} role="alert">{error}</p>}
     {editor && <ArtworkEditor
       initial={editor.initial}
       editorRevision={editor.revision}
       dieline={dieline}
-      title={`${displayName} · ${t.studio.rail.label}`}
-      subtitle={t.studio.properties.artworkEditorSubtitle}
-      badge={dieline.unit === "mm" ? `${dieline.width} × ${dieline.height} mm` : t.studio.rail.label}
+      title={`${displayName} · ${resolvedSuffix}`}
+      subtitle={editorSubtitle || t.studio.properties.artworkEditorSubtitle}
+      badge={dieline.unit === "mm" ? `${dieline.width} × ${dieline.height} mm` : resolvedSuffix}
+      backgroundColor={backgroundColor}
+      previewTintColor={previewTintColor}
       savedHeading={t.studio.properties.savedLabelHistory}
       savedSubheading={t.studio.properties.savedSubheading(displayName)}
       savedEmptyText={t.studio.properties.savedEmptyText(displayName)}
       canRemove={Boolean(selection)}
-      removeLabel={t.studio.properties.clearLabel}
+      removeLabel={clearLabel || t.studio.properties.clearLabel}
       onRemoveCurrent={() => void removeCurrent()}
       savedArtworks={records}
       savedThumbnails={thumbnails}

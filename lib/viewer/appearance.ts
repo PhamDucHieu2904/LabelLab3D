@@ -6,6 +6,7 @@ import { liquidColorUpdates, type LiveMaterialOverrides } from './material-adjus
 import { configureLiveLiquidOptics, liquidOpticsUpdates } from './liquid-adjustments';
 import { configurePetRingMaterial, isPetRingMaterial } from './pet-ring-material';
 import { createPetRingMaterialContext } from './pet-ring-context';
+import { getSurfaceDecalSlot, isSurfaceDecalSlot } from './surface-decals';
 import {
   applyRoughnessCoupledPhysicalFinish,
   readAuthoredPhysicalFinish,
@@ -134,8 +135,10 @@ export function createAppearanceHandle(root: THREE.Object3D, asset: ProductAsset
         const edit = overrides[slot] ?? {};
         // Profiled water filters color in its volume shader, not twice through
         // both the PBR surface and scattering. Its surface tint stays calibrated.
-        // Printed cup-sleeve or flexible-pouch artwork stays untinted white while blank foil takes its chosen color.
-        const preserveArtworkWhite = (slot === 'sleeve' || (slot === 'label' && asset.packaging === 'pouch')) && Boolean(material.map);
+        // Printed cup-sleeve, flexible-pouch, or surface-decal artwork stays untinted white.
+        const preserveArtworkWhite =
+          (slot === 'sleeve' || isSurfaceDecalSlot(slot) || (slot === 'label' && asset.packaging === 'pouch')) &&
+          Boolean(material.map);
         const color = preserveArtworkWhite
           ? '#ffffff'
           : (!liquidColorUpdates.has(material) && /^#[0-9a-f]{6}$/i.test(edit.color ?? '') ? edit.color! : base.color);
@@ -194,8 +197,15 @@ export function createAppearanceHandle(root: THREE.Object3D, asset: ProductAsset
       const nextMaterials = new Map<MaterialBinding, THREE.Material>();
       // Imported catalogs used to group the neck finish with Body. Give Ring
       // an independent binding so body pigment/finish never flattens its optics.
-      const slotFor = (binding: MaterialBinding) => isPetRingMaterial(asset, binding.original) ? 'ring' : Object.entries(asset.materialSlots ?? {}).find(([, names]) =>
-        names.includes(binding.original.name) || names.includes(binding.mesh.name))?.[0];
+      const slotFor = (binding: MaterialBinding) => {
+        const decalSlot = getSurfaceDecalSlot(binding.mesh);
+        if (decalSlot) return decalSlot;
+        return isPetRingMaterial(asset, binding.original)
+          ? 'ring'
+          : Object.entries(asset.materialSlots ?? {}).find(([, names]) =>
+              names.includes(binding.original.name) || names.includes(binding.mesh.name),
+            )?.[0];
+      };
       const requiredSlots = new Set(appearance?.requiredSlots ?? []);
       const appliedSlots = new Set<string>();
       try {
@@ -250,7 +260,22 @@ export function createAppearanceHandle(root: THREE.Object3D, asset: ProductAsset
           if (printTexture && slot === labelSlot) { material.map = printTexture; material.color.set('#ffffff'); }
           if (override.baseColorMap) {
             material.map = await loadTexture(override.baseColorMap, true, sampler);
-            if (slot === 'sleeve' || (slot === 'label' && asset.packaging === 'pouch')) material.color.set('#ffffff');
+            if (slot === 'sleeve' || isSurfaceDecalSlot(slot) || (slot === 'label' && asset.packaging === 'pouch')) {
+              material.color.set('#ffffff');
+            }
+          }
+          if (isSurfaceDecalSlot(slot)) {
+            const hasMap = Boolean(material.map);
+            material.visible = hasMap;
+            material.transparent = true;
+            material.opacity = hasMap ? 1 : 0;
+            material.alphaTest = 0.01;
+            material.depthWrite = false;
+            material.depthTest = true;
+            material.side = THREE.FrontSide;
+            material.polygonOffset = true;
+            material.polygonOffsetFactor = -2;
+            material.polygonOffsetUnits = -2;
           }
           if (override.normalMap) material.normalMap = await loadTexture(override.normalMap, false, sampler);
           if (override.roughnessMap) material.roughnessMap = await loadTexture(override.roughnessMap, false, sampler);

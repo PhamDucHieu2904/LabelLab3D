@@ -109,6 +109,21 @@ const {
 } = loadSource(path.join(root, 'lib/packaging-cad/exporters/vector-dieline'));
 
 const {
+  PACKAGING_MIN_DIMENSION_MM,
+  PACKAGING_MAX_DIMENSION_MM,
+} = loadSource(path.join(root, 'lib/packaging-cad/types'));
+
+const {
+  formatDimensionInputValue,
+  sanitizeDimensionDraft,
+  parseDimensionDraft,
+  resolveLiveDimensionUpdate,
+  commitDimensionDraft,
+  stepDimensionValue,
+  resolveDimensionSliderMax,
+} = loadSource(path.join(root, 'lib/packaging-cad/dimension-input'));
+
+const {
   createPackagingTextureComposer,
 } = loadSource(path.join(root, 'lib/packaging-cad/artwork-composer'));
 
@@ -164,8 +179,8 @@ test('all registered packaging templates solve valid 2D dielines, finite 3D rigs
 
     for (const cfg of configs) {
       const solved = solvePackagingTemplate(cfg);
-      assert.ok(solved.blankBounds.width > 50, `${tpl.id} blank width positive`);
-      assert.ok(solved.blankBounds.height > 50, `${tpl.id} blank height positive`);
+      assert.ok(solved.blankBounds.width > 10, `${tpl.id} blank width positive`);
+      assert.ok(solved.blankBounds.height > 10, `${tpl.id} blank height positive`);
       assert.ok(solved.blankAreaM2 > 0, `${tpl.id} net area positive`);
       assert.ok(solved.estimatedWeightG > 0, `${tpl.id} weight positive`);
       assert.ok(solved.outerMm.length >= solved.innerMm.length, `${tpl.id} outer >= inner length`);
@@ -310,8 +325,8 @@ test('packaging preferences sanitize hostile inputs, clamp bounds and round-trip
     foldProgress: Infinity,
   });
   assert.equal(hostile.templateId, 'fefco-0421-tray');
-  assert.equal(hostile.lengthMm, 900);
-  assert.equal(hostile.widthMm, 65);
+  assert.equal(hostile.lengthMm, PACKAGING_MAX_DIMENSION_MM);
+  assert.equal(hostile.widthMm, PACKAGING_MIN_DIMENSION_MM);
   assert.equal(hostile.thicknessMm, 8);
   assert.equal(hostile.outsideColor, getBoardMaterialPreset('kraft-e').outsideColor);
   assert.equal(BOARD_MATERIAL_PRESETS.length, 8);
@@ -2194,4 +2209,154 @@ test('Expanded pack grid supports 30-can trays, 2x10/3x10 coffee stick boxes, an
   });
   assert.ok(div30 && div30.getAttribute('position').count > 0, '6×5 honeycomb dividers build valid geometry');
   div30.dispose();
+});
+
+test('all 7 templates support 5 mm miniature, playing-card (63×18×90 mm), asymmetric, and 10,000 mm oversized dimensions cleanly', () => {
+  assert.equal(PACKAGING_MIN_DIMENSION_MM, 5);
+  assert.equal(PACKAGING_MAX_DIMENSION_MM, 10000);
+
+  for (const tpl of PACKAGING_TEMPLATES) {
+    assert.deepEqual(tpl.minDimensions, { length: 5, width: 5, height: 5 }, `${tpl.id} minDimensions = 5 mm`);
+    assert.deepEqual(
+      tpl.maxDimensions,
+      { length: 10000, width: 10000, height: 10000 },
+      `${tpl.id} maxDimensions = 10000 mm`,
+    );
+    assert.ok(
+      tpl.sliderMaxDimensions &&
+        tpl.sliderMaxDimensions.length >= 1000 &&
+        tpl.sliderMaxDimensions.width >= 1000 &&
+        tpl.sliderMaxDimensions.height >= 600,
+      `${tpl.id} exposes generous sliderMaxDimensions`,
+    );
+
+    const cases = [
+      { label: '5x5x5 inner', lengthMm: 5, widthMm: 5, heightMm: 5, dimensionMode: 'inner' },
+      { label: '5x5x5 outer', lengthMm: 5, widthMm: 5, heightMm: 5, dimensionMode: 'outer' },
+      { label: 'playing-card 63x18x90 inner', lengthMm: 63, widthMm: 18, heightMm: 90, dimensionMode: 'inner' },
+      { label: 'playing-card 63x18x90 outer', lengthMm: 63, widthMm: 18, heightMm: 90, dimensionMode: 'outer' },
+      { label: 'flat 300x200x5', lengthMm: 300, widthMm: 200, heightMm: 5, dimensionMode: 'inner' },
+      { label: 'slender 5x300x5', lengthMm: 5, widthMm: 300, heightMm: 5, dimensionMode: 'inner' },
+      { label: 'giant 5000x3000x2000', lengthMm: 5000, widthMm: 3000, heightMm: 2000, dimensionMode: 'inner' },
+    ];
+
+    for (const c of cases) {
+      const solved = solvePackagingTemplate({
+        ...createDefaultPackagingParams(tpl.id),
+        lengthMm: c.lengthMm,
+        widthMm: c.widthMm,
+        heightMm: c.heightMm,
+        dimensionMode: c.dimensionMode,
+      });
+
+      assert.ok(solved.blankBounds.width > 0 && Number.isFinite(solved.blankBounds.width), `${tpl.id} ${c.label} blank W`);
+      assert.ok(solved.blankBounds.height > 0 && Number.isFinite(solved.blankBounds.height), `${tpl.id} ${c.label} blank H`);
+      assert.ok(solved.blankAreaM2 > 0 && Number.isFinite(solved.blankAreaM2), `${tpl.id} ${c.label} net area`);
+      assert.ok(solved.outerMm.length >= solved.innerMm.length, `${tpl.id} ${c.label} outer L >= inner L`);
+      assert.ok(solved.outerMm.width >= solved.innerMm.width, `${tpl.id} ${c.label} outer W >= inner W`);
+      assert.ok(solved.outerMm.height >= solved.innerMm.height, `${tpl.id} ${c.label} outer H >= inner H`);
+
+      const materials = createPackagingMaterialSet(solved.params, solved.material);
+      const rig = buildPackagingRig(solved, materials);
+      for (const { mesh } of rig.panelMeshes.values()) {
+        const pos = mesh.geometry.getAttribute('position');
+        assert.ok(pos && pos.count > 0, `${tpl.id} ${c.label} ${mesh.name} has vertices`);
+        for (let i = 0; i < pos.count; i++) {
+          assert.ok(
+            Number.isFinite(pos.getX(i)) && Number.isFinite(pos.getY(i)) && Number.isFinite(pos.getZ(i)),
+            `${tpl.id} ${c.label} ${mesh.name} vertex finite`,
+          );
+        }
+      }
+      rig.setFoldProgress(1);
+      const foldedSize = rig.measureBounds().getSize(new THREE.Vector3());
+      assert.ok(
+        Number.isFinite(foldedSize.x) && foldedSize.x > 0 &&
+        Number.isFinite(foldedSize.y) && foldedSize.y > 0 &&
+        Number.isFinite(foldedSize.z) && foldedSize.z > 0,
+        `${tpl.id} ${c.label} folded bounds finite`,
+      );
+      rig.dispose();
+      materials.dispose();
+    }
+  }
+
+  // Exact real-world playing card box (63×18×90 mm inner) on ECMA A21 must fold to accurate outer envelope!
+  const cardSolved = solvePackagingTemplate({
+    ...createDefaultPackagingParams('ecma-a21-snap-lock'),
+    dimensionMode: 'inner',
+    lengthMm: 63,
+    widthMm: 18,
+    heightMm: 90,
+  });
+  assert.equal(cardSolved.innerMm.length, 63);
+  assert.equal(cardSolved.innerMm.width, 18);
+  assert.equal(cardSolved.innerMm.height, 90);
+  const cardMats = createPackagingMaterialSet(cardSolved.params, cardSolved.material);
+  const cardRig = buildPackagingRig(cardSolved, cardMats);
+  cardRig.setFoldProgress(1);
+  const cardSize = cardRig.measureBounds().getSize(new THREE.Vector3());
+  assert.ok(Math.abs(cardSize.x * 1000 - cardSolved.outerMm.length) < 3, `card box L ~${cardSolved.outerMm.length}mm, got ${(cardSize.x * 1000).toFixed(2)}`);
+  assert.ok(Math.abs(cardSize.z * 1000 - cardSolved.outerMm.width) < 3, `card box W ~${cardSolved.outerMm.width}mm, got ${(cardSize.z * 1000).toFixed(2)}`);
+  assert.ok(Math.abs(cardSize.y * 1000 - cardSolved.outerMm.height) < 3, `card box H ~${cardSolved.outerMm.height}mm, got ${(cardSize.y * 1000).toFixed(2)}`);
+  cardRig.dispose();
+  cardMats.dispose();
+
+  // Verify SVG, DXF, PDF exporters emit valid output at both 5 mm miniature and 5000 mm oversized scales.
+  for (const dim of [5, 5000]) {
+    const solved = solvePackagingTemplate({
+      ...createDefaultPackagingParams('ecma-a21-snap-lock'),
+      lengthMm: dim,
+      widthMm: dim,
+      heightMm: dim,
+    });
+    assert.ok(exportDielineSvg(solved).includes('id="Cut"'));
+    assert.ok(exportDielineDxf(solved).trimEnd().endsWith('EOF'));
+    assert.ok(new TextDecoder().decode(exportDielinePdf(solved)).includes('%%EOF'));
+  }
+});
+
+test('dimension input helpers allow free clearing, multi-digit typing, decimals, blur clamping, arrow stepping & dynamic slider max', () => {
+  // Formatting integers cleanly and preserving 0.1 mm decimals
+  assert.equal(formatDimensionInputValue(63), '63');
+  assert.equal(formatDimensionInputValue(63.5), '63.5');
+  assert.equal(formatDimensionInputValue(18.04), '18');
+
+  // Sanitizing user drafts: allows empty, digits, one decimal dot or Vietnamese comma
+  assert.equal(sanitizeDimensionDraft(''), '');
+  assert.equal(sanitizeDimensionDraft('18'), '18');
+  assert.equal(sanitizeDimensionDraft('63,5'), '63.5');
+  assert.equal(sanitizeDimensionDraft('63.5.9'), '63.59');
+  assert.equal(sanitizeDimensionDraft('-12abc3'), '123');
+
+  // Parsing drafts cleanly
+  assert.equal(parseDimensionDraft(''), null);
+  assert.equal(parseDimensionDraft('.'), null);
+  assert.equal(parseDimensionDraft('1'), 1);
+  assert.equal(parseDimensionDraft('18'), 18);
+  assert.equal(parseDimensionDraft('63.5'), 63.5);
+
+  // Live typing must NOT snap prematurely to min when empty or typing first digit below min (e.g. typing 1 -> 18)
+  assert.equal(resolveLiveDimensionUpdate('', 5, 10000), null);
+  assert.equal(resolveLiveDimensionUpdate('1', 5, 10000), null);
+  assert.equal(resolveLiveDimensionUpdate('18', 5, 10000), 18);
+  assert.equal(resolveLiveDimensionUpdate('63.5', 5, 10000), 63.5);
+  assert.equal(resolveLiveDimensionUpdate('15000', 5, 10000), 10000);
+
+  // Commit on Enter/blur clamps finite values to [min, max] and signals revert (null) on empty
+  assert.equal(commitDimensionDraft('', 5, 10000), null);
+  assert.equal(commitDimensionDraft('2', 5, 10000), 5);
+  assert.equal(commitDimensionDraft('18', 5, 10000), 18);
+  assert.equal(commitDimensionDraft('25000', 5, 10000), 10000);
+
+  // ArrowUp / ArrowDown stepping with clamping
+  assert.equal(stepDimensionValue(18, 1, 5, 10000), 19);
+  assert.equal(stepDimensionValue(18, -10, 5, 10000), 8);
+  assert.equal(stepDimensionValue(8, -10, 5, 10000), 5);
+  assert.equal(stepDimensionValue(9995, 10, 5, 10000), 10000);
+
+  // Dynamic slider max stays ergonomic for normal boxes and expands automatically for larger typed values
+  assert.equal(resolveDimensionSliderMax(63, 1000, 10000), 1000);
+  assert.equal(resolveDimensionSliderMax(2500, 1000, 10000), 2500);
+  assert.equal(resolveDimensionSliderMax(12000, 1000, 10000), 10000);
 });

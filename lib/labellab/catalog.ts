@@ -1121,6 +1121,10 @@ export function getModelMaterialDefaults(id?: string | null): MaterialPreference
     labelOffset: (model.appearance.slots?.label?.textureOffsetX ?? 0) * 100,
     roughness: model.appearance.slots?.label?.roughness ?? 0.15,
     metalness: model.appearance.slots?.label?.metalness ?? 0,
+    capTopRoughness: model.appearance.slots?.capTop?.roughness ?? 0.28,
+    capTopMetalness: model.appearance.slots?.capTop?.metalness ?? 0,
+    bottomRoughness: model.appearance.slots?.bottom?.roughness ?? 0.42,
+    bottomMetalness: model.appearance.slots?.bottom?.metalness ?? 0,
     ...BATCH_MATERIAL_DEFAULTS[model.id],
     ...PAPER_CUP_MATERIAL_DEFAULTS[model.id],
   };

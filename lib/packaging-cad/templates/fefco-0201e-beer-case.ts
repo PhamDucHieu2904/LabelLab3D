@@ -1,9 +1,11 @@
-import type {
-  BoardMaterialPreset,
-  PackagingParams,
-  PackagingTemplateDefinition,
-  PanelNode2D,
-  Point2D,
+import {
+  PACKAGING_MAX_DIMENSION_MM,
+  PACKAGING_MIN_DIMENSION_MM,
+  type BoardMaterialPreset,
+  type PackagingParams,
+  type PackagingTemplateDefinition,
+  type PanelNode2D,
+  type Point2D,
 } from '../types';
 import { ensureCCW, handHolePoly, rectPoly } from '../geometry/polygon-ops';
 import { clampNum, finalizeSolvedDieline } from './helpers';
@@ -23,8 +25,8 @@ function buildHorizontalRoundedFlapPoly(input: {
   arcSegments?: number;
 }): Point2D[] {
   const { xHinge, yMin, yMax, length, dirX, arcSegments = 5 } = input;
-  const span = Math.max(4, yMax - yMin);
-  const len = Math.max(4, length);
+  const span = Math.max(1, yMax - yMin);
+  const len = Math.max(1, length);
   const taper = clampNum(input.taperMm, 0, Math.min(span * 0.28, len * 0.45));
   const alpha = Math.atan2(taper, len);
   const maxR = Math.min(len * 0.42, (span - 2 * taper) * 0.36);
@@ -86,8 +88,8 @@ function buildBottomGlueTabPoly(input: {
   arcSegments?: number;
 }): Point2D[] {
   const { xMin, xMax, yHinge, depth, arcSegments = 5 } = input;
-  const span = Math.max(10, xMax - xMin);
-  const d = Math.max(6, depth);
+  const span = Math.max(1.5, xMax - xMin);
+  const d = Math.max(1.5, depth);
   const taper = clampNum(input.taperMm, 0, Math.min(span * 0.2, d * 0.65));
   const alpha = Math.atan2(taper, d);
   const maxR = Math.min(d * 0.38, (span - 2 * taper) * 0.25);
@@ -144,8 +146,17 @@ export const FEFCO_0201E_BEER_CASE_TEMPLATE: PackagingTemplateDefinition = {
     'Classic side-loading carton (end-load RSC) that opens from the left and right ends. Ideal for beverages, cans, jars, packaged foods, and multi-unit shipments. Features offset outer flap creases, tapered rounded major & dust flaps, manufacturer glue tab, and optional carry hand holes.',
   defaultMaterialId: 'kraft-b',
   defaultDimensions: { length: 406, width: 272, height: 122 },
-  minDimensions: { length: 120, width: 90, height: 60 },
-  maxDimensions: { length: 900, width: 700, height: 500 },
+  minDimensions: {
+    length: PACKAGING_MIN_DIMENSION_MM,
+    width: PACKAGING_MIN_DIMENSION_MM,
+    height: PACKAGING_MIN_DIMENSION_MM,
+  },
+  maxDimensions: {
+    length: PACKAGING_MAX_DIMENSION_MM,
+    width: PACKAGING_MAX_DIMENSION_MM,
+    height: PACKAGING_MAX_DIMENSION_MM,
+  },
+  sliderMaxDimensions: { length: 2000, width: 1500, height: 1200 },
   heroFold: 0.91,
   openPreviewFold: 0.72,
   lidOpenMinFold: 0.5,
@@ -222,9 +233,9 @@ export const FEFCO_0201E_BEER_CASE_TEMPLATE: PackagingTemplateDefinition = {
     const clampNotices: string[] = [];
     const t = clampNum(rawParams.thicknessMm, 0.4, 8);
     const gap = clampNum(rawParams.slotClearanceMm, 0.1, 1.5);
-    const Lreq = clampNum(rawParams.lengthMm, 120, 900);
-    const Wreq = clampNum(rawParams.widthMm, 90, 700);
-    const Hreq = clampNum(rawParams.heightMm, 60, 500);
+    const Lreq = clampNum(rawParams.lengthMm, PACKAGING_MIN_DIMENSION_MM, PACKAGING_MAX_DIMENSION_MM);
+    const Wreq = clampNum(rawParams.widthMm, PACKAGING_MIN_DIMENSION_MM, PACKAGING_MAX_DIMENSION_MM);
+    const Hreq = clampNum(rawParams.heightMm, PACKAGING_MIN_DIMENSION_MM, PACKAGING_MAX_DIMENSION_MM);
 
     // Outer major flaps fold over inner dust flaps: each end adds (inner dust t + gap + outer major t).
     const outerStep = t + gap;
@@ -245,12 +256,12 @@ export const FEFCO_0201E_BEER_CASE_TEMPLATE: PackagingTemplateDefinition = {
       Wouter = Winner + 2 * t;
       Houter = Hinner + 2 * t;
     } else {
-      Louter = Lreq;
-      Wouter = Wreq;
-      Houter = Hreq;
-      Linner = Math.max(60, Louter - endStackTotal);
-      Winner = Math.max(50, Wouter - 2 * t);
-      Hinner = Math.max(36, Houter - 2 * t);
+      Linner = Math.max(2, Lreq - endStackTotal);
+      Winner = Math.max(2, Wreq - 2 * t);
+      Hinner = Math.max(2, Hreq - 2 * t);
+      Louter = Linner + endStackTotal;
+      Wouter = Winner + 2 * t;
+      Houter = Hinner + 2 * t;
     }
 
     const halfL = Linner * 0.5;
@@ -258,7 +269,7 @@ export const FEFCO_0201E_BEER_CASE_TEMPLATE: PackagingTemplateDefinition = {
     const Hwall = Hinner;
     // Front wall height reserves (t + gap) so the attached manufacturer glue tab folds 90° inward
     // directly underneath the Top Panel's interior surface with exact `gap` clearance.
-    const Hfront = Math.max(20, Hwall - t - gap);
+    const Hfront = Math.max(Math.min(2, Hwall * 0.65), Hwall - t - gap);
 
     // Outer crease X coordinates for Base & Top major flaps (stepped outward by `outerStep` over Front/Back).
     const xInnerL = -halfL;
@@ -268,23 +279,26 @@ export const FEFCO_0201E_BEER_CASE_TEMPLATE: PackagingTemplateDefinition = {
 
     // Flap lengths & shapes
     const flapGap = clampNum(rawParams.flapGapMm, 0, Math.min(25, Hwall * 0.35));
-    const majorFlapLen = Math.max(18, Hwall * 0.5 - flapGap * 0.5 - 0.2);
+    const majorFlapLen = Math.max(1.5, Hwall * 0.5 - flapGap * 0.5 - Math.min(0.2, Hwall * 0.02));
     // Match the flat-sheet outer tip line of major flaps (`majorFlapLen + outerStep`) whenever W permits,
     // while clamping safely below `Winner * 0.46` so opposing Front & Back dust flaps never collide.
-    const dustFlapLen = Math.max(16, Math.min(majorFlapLen + outerStep, Winner * 0.46));
+    const dustFlapLen = Math.max(1.5, Math.min(majorFlapLen + outerStep, Winner * 0.46));
 
     const taperDeg = clampNum(rawParams.dustFlapTaperDeg, 0, 20);
     const taperTan = Math.tan((taperDeg * Math.PI) / 180);
     // Gentle authentic corrugated major-flap taper (~3.3° at default 6° slider) so closed side ends stay tight.
     const majorTaperMm = Math.min(Winner * 0.1, taperTan * majorFlapLen * 0.55);
     const dustTaperMm = Math.min(Hfront * 0.16, taperTan * dustFlapLen * 0.7);
-    const flapCornerR = clampNum(Math.min(majorFlapLen * 0.14, 6), 2, 6);
-    const slotRelief = Math.max(1.0, t * 0.55);
-    const majorSlotRelief = Math.max(0.7, t * 0.32);
+    const maxFlapCornerR = Math.min(6, majorFlapLen * 0.35, dustFlapLen * 0.35);
+    const flapCornerR = clampNum(Math.min(majorFlapLen * 0.14, 6), Math.min(2, maxFlapCornerR), maxFlapCornerR);
+    const slotRelief = Math.min(Math.max(1.0, t * 0.55), Math.min(Linner, Hfront) * 0.15);
+    const majorSlotRelief = Math.min(Math.max(0.7, t * 0.32), Winner * 0.15);
 
-    const glueTabW = clampNum(t * 7 + 14, 18, Math.min(38, Winner * 0.32));
-    const glueTabTaper = Math.min(12, glueTabW * 0.42, Linner * 0.08);
-    const glueCornerR = clampNum(glueTabW * 0.16, 2, 4.5);
+    const maxGlueW = Math.max(2, Math.min(38, Winner * 0.45));
+    const glueTabW = clampNum(t * 7 + 14, Math.min(18, maxGlueW), maxGlueW);
+    const glueTabTaper = Math.min(12, glueTabW * 0.42, Linner * 0.15);
+    const maxGlueCornerR = Math.min(4.5, glueTabW * 0.32);
+    const glueCornerR = clampNum(glueTabW * 0.16, Math.min(2, maxGlueCornerR), maxGlueCornerR);
 
     // Optional carry hand holes punched cleanly on Front & Back walls
     const frontHoles: Point2D[][] = [];
