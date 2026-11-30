@@ -288,6 +288,7 @@ export default function LabellabApp() {
         { id: "all", label: st.library.catAll, count: modelCategoryCounts.all ?? 0 },
         { id: "cup", label: st.library.catCup, count: modelCategoryCounts.cup ?? 0 },
         { id: "pouch", label: st.library.catPouch, count: modelCategoryCounts.pouch ?? 0 },
+        { id: "carton", label: st.library.catPaperCarton, count: modelCategoryCounts.carton ?? 0 },
       ]
     : [
         { id: "all", label: st.library.catAll, count: modelCategoryCounts.all ?? 0 },
@@ -295,7 +296,6 @@ export default function LabellabApp() {
         { id: "can", label: st.library.catCans, count: modelCategoryCounts.can ?? 0 },
         { id: "pet", label: st.library.catPet, count: modelCategoryCounts.pet ?? 0 },
         { id: "pp", label: st.library.catPp, count: modelCategoryCounts.pp ?? 0 },
-        { id: "carton", label: st.library.catTetraCarton, count: modelCategoryCounts.carton ?? 0 },
       ];
   const lastBeverageModelIdRef = useRef<string>(DEFAULT_PREFERENCES.modelId);
   const lastCupsPouchesModelIdRef = useRef<string>("cup-paper-12oz");

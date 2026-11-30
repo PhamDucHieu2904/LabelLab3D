@@ -86,7 +86,7 @@ export type StudioMessages = {
     catCans: string;
     catPet: string;
     catPp: string;
-    catTetraCarton: string;
+    catPaperCarton: string;
     catCup: string;
     catPouch: string;
     catTrays: string;
@@ -673,7 +673,7 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
     modelLibrary: "Thư viện mẫu 3D",
     boxTemplates: "Mẫu hộp & khay",
     searchPackaging: "Tìm chai, lon...",
-    searchCupsPouches: "Tìm ly giấy, gói que...",
+    searchCupsPouches: "Tìm ly giấy, gói que, hộp giấy...",
     searchTemplates: "Tìm mã FEFCO / hộp...",
     filterCategory: "Lọc loại hộp",
     filterModels: "Lọc loại mẫu",
@@ -687,7 +687,7 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
     catCans: "Lon nhôm",
     catPet: "PET",
     catPp: "PP",
-    catTetraCarton: "Hộp giấy",
+    catPaperCarton: "Hộp giấy",
     catCup: "Ly giấy",
     catPouch: "Túi / Gói",
     catTrays: "Khay",
@@ -700,7 +700,7 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
     kindCan: "Lon nhôm",
     kindPet: "Chai PET",
     kindPp: "Chai PP",
-    kindCarton: "Hộp giấy Tetra Pak",
+    kindCarton: "Hộp giấy tiệt trùng",
     kindCup: "Ly giấy",
     kindPouch: "Gói que",
     noModels: "Không tìm thấy mẫu phù hợp.",
@@ -1120,7 +1120,7 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
     groupGlass: "Chai thủy tinh",
     groupPet: "Chai PET",
     groupPp: "Chai PP",
-    groupCartons: "Hộp giấy Tetra Pak",
+    groupCartons: "Hộp giấy tiệt trùng",
     groupCups: "Ly giấy",
     groupPouches: "Túi & Gói cà phê",
     boxOrientation: "Hướng đặt hộp",
@@ -1421,7 +1421,7 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
     modelLibrary: "Model library",
     boxTemplates: "Box templates",
     searchPackaging: "Search packaging...",
-    searchCupsPouches: "Search cups, pouches...",
+    searchCupsPouches: "Search cups, pouches, cartons...",
     searchTemplates: "Search FEFCO / box...",
     filterCategory: "Filter category",
     filterModels: "Filter category",
@@ -1435,7 +1435,7 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
     catCans: "Cans",
     catPet: "PET",
     catPp: "PP",
-    catTetraCarton: "Tetra Pak",
+    catPaperCarton: "Paper Cartons",
     catCup: "Paper Cups",
     catPouch: "Pouches",
     catTrays: "Trays",
@@ -1448,7 +1448,7 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
     kindCan: "Alu can",
     kindPet: "PET bottle",
     kindPp: "PP bottle",
-    kindCarton: "Tetra Pak carton",
+    kindCarton: "Aseptic carton",
     kindCup: "Paper cup",
     kindPouch: "Stick pack",
     noModels: "No matching models found.",
@@ -1869,7 +1869,7 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
     groupGlass: "Glass Bottles",
     groupPet: "PET Bottles",
     groupPp: "PP Bottles",
-    groupCartons: "Tetra Pak Cartons",
+    groupCartons: "Aseptic Cartons",
     groupCups: "Paper Cups",
     groupPouches: "Pouches & Stick Packs",
     boxOrientation: "Box orientation",

@@ -689,14 +689,14 @@ const pouchStick18gModel: LabModel = {
 
 const cartonTetraPrisma1000Model: LabModel = {
   id: "tetra-prisma-1000ml",
-  name: "Tetra Prisma - 1 L",
-  description: "1000 mL Tetra Prisma® Aseptic Square carton · HeliCap™ 26 Pro screw cap · 260×305 mm official keyline.",
+  name: "Carton - 1 L",
+  description: "1000 mL octagonal aseptic paper carton · tilted screw cap · 260×305 mm keyline.",
   category: "carton",
   volume: "1 L",
   poster: withPosterVer(tetraPrisma1000Manifest.poster),
   asset: {
     id: "tetra-prisma-1000ml",
-    name: "Tetra Prisma - 1 L",
+    name: "Carton - 1 L",
     volumeMl: 1000,
     packaging: "carton",
     src: `${tetraPrisma1000Manifest.src}?v=${tetraPrisma1000Manifest.sha256.slice(0, 12)}`,
@@ -764,14 +764,14 @@ export const LAB_MODELS: LabModel[] = [
   findBatch("pp-1250"),
   findBatch("pp-2000"),
 
-  // Aseptic Beverage Cartons (Tetra Pak)
-  cartonTetraPrisma1000Model,
-
   // Paper Coffee Cups (4 oz → 22 oz / 120 mL → 650 mL)
   ...PAPER_CUP_MODELS,
 
   // Flexible Pouches & Stick Packs
   pouchStick18gModel,
+
+  // Aseptic Paper Cartons
+  cartonTetraPrisma1000Model,
 ];
 
 /** Keep the home showcase focused on three representative beverage geometries. */
@@ -1044,17 +1044,6 @@ export const LAB_MODEL_FAMILIES: LabModelFamily[] = [
     variants: [{ id: "standard", label: "Standard", order: 0, modelId: "pp-2000", available: true }],
   },
 
-  // --- ASEPTIC BEVERAGE CARTONS (TETRA PAK) ---
-  {
-    id: "tetra-prisma-1000ml",
-    name: "Tetra Prisma - 1 L",
-    description: "1000 mL Tetra Prisma® Aseptic Square · HeliCap™ 26 Pro · 260×305 mm keyline",
-    category: "carton",
-    volume: "1 L",
-    poster: cartonTetraPrisma1000Model.poster,
-    variants: [{ id: "standard", label: "1000 mL (HeliCap 26 Pro)", order: 0, modelId: cartonTetraPrisma1000Model.id, available: true }],
-  },
-
   // --- PAPER CUPS ---
   ...PAPER_CUP_FAMILIES,
 
@@ -1067,6 +1056,17 @@ export const LAB_MODEL_FAMILIES: LabModelFamily[] = [
     volume: "18 g",
     poster: pouchStick18gModel.poster,
     variants: [{ id: "standard", label: "18 g (35×154 mm)", order: 0, modelId: pouchStick18gModel.id, available: true }],
+  },
+
+  // --- ASEPTIC PAPER CARTONS ---
+  {
+    id: "tetra-prisma-1000ml",
+    name: "Carton - 1 L",
+    description: "1000 mL octagonal aseptic paper carton · tilted screw cap · 260×305 mm keyline",
+    category: "carton",
+    volume: "1 L",
+    poster: cartonTetraPrisma1000Model.poster,
+    variants: [{ id: "standard", label: "1000 mL (Screw cap)", order: 0, modelId: cartonTetraPrisma1000Model.id, available: true }],
   },
 ];
 

@@ -37,7 +37,7 @@ export const STUDIO_DOMAINS: readonly StudioDomainMeta[] = Object.freeze([
     id: 'cups-pouches',
     label: 'Cups & Pouches',
     shortLabel: 'Cups & Pouches',
-    description: 'Paper coffee cups (4–22 oz with sleeves & lids) and flexible pouches / stick packs.',
+    description: 'Paper coffee cups (4–22 oz with sleeves & lids), flexible pouches / stick packs, and aseptic paper cartons.',
     available: true,
     defaultSceneMode: 'website',
     capabilities: {
@@ -85,7 +85,7 @@ export function isStudioDomainId(value: unknown): value is StudioDomainId {
 }
 
 export function domainForModelCategory(category?: string | null): 'beverage' | 'cups-pouches' {
-  return category === 'cup' || category === 'pouch' ? 'cups-pouches' : 'beverage';
+  return category === 'cup' || category === 'pouch' || category === 'carton' ? 'cups-pouches' : 'beverage';
 }
 
 export function getStudioDomain(id?: string | null): StudioDomainMeta {

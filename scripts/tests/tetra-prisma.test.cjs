@@ -43,6 +43,7 @@ const { parsePreferences } = loadSource(path.join(root, 'lib/labellab/preference
 const { createMaterialOverrides } = loadSource(path.join(root, 'lib/labellab/material-overrides'));
 const { getArtworkDieline } = loadSource(path.join(root, 'lib/labellab/artwork-transform'));
 const { getBeverageFootprintMm } = loadSource(path.join(root, 'lib/packaging-cad/pack-layout'));
+const { domainForModelCategory } = loadSource(path.join(root, 'lib/domains/registry'));
 
 test('tetra-prisma-1000ml: Draco GLB is compact, verified by SHA-256, and decodes all 4 CAD parts cleanly', async () => {
   const glbPath = path.join(root, 'public/models/cartons/tetra-prisma-1000ml.glb');
@@ -82,9 +83,10 @@ test('tetra-prisma-1000ml registers in catalog, overrides, 260x305mm dieline SVG
   assert.equal(model.category, 'carton');
   assert.equal(model.asset.packaging, 'carton');
   assert.equal(model.asset.volumeMl, 1000);
-  assert.equal(family.name, 'Tetra Prisma - 1 L');
+  assert.equal(family.name, 'Carton - 1 L');
+  assert.equal(domainForModelCategory(model.category), 'cups-pouches');
   assert.deepEqual(filterLabModelFamilies('', 'carton').map((f) => f.id), ['tetra-prisma-1000ml']);
-  assert.deepEqual(filterLabModelFamilies('tetra').map((f) => f.id), ['tetra-prisma-1000ml']);
+  assert.deepEqual(filterLabModelFamilies('aseptic').map((f) => f.id), ['tetra-prisma-1000ml']);
 
   const defaults = getModelMaterialDefaults('tetra-prisma-1000ml');
   const prefs = parsePreferences({ modelId: 'tetra-prisma-1000ml' });

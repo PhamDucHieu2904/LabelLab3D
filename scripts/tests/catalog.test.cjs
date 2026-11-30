@@ -195,13 +195,13 @@ test('searches match variant names while preserving one packaging card and categ
 });
 
 test('all models use blank labels, unified category-volume names, grouped order, and lightweight WebP thumbnails', () => {
-  const categoryOrder = { glass: 0, can: 1, pet: 2, pp: 3, carton: 4, cup: 5, pouch: 6 };
+  const categoryOrder = { glass: 0, can: 1, pet: 2, pp: 3, cup: 4, pouch: 5, carton: 6 };
   let lastCatRank = -1;
   for (const family of LAB_MODEL_FAMILIES) {
     const rank = categoryOrder[family.category];
     assert.ok(rank >= lastCatRank, `families must be grouped by category: ${family.name}`);
     lastCatRank = rank;
-    assert.match(family.name, /^((Glass|Can|PET|PP|Tetra Prisma) - \d+(\.\d+)? (mL|L)( .+)?|(Paper cup|Stick pack) \d+)$/, `unified naming format: ${family.name}`);
+    assert.match(family.name, /^((Glass|Can|PET|PP|Carton) - \d+(\.\d+)? (mL|L)( .+)?|(Paper cup|Stick pack) \d+)$/, `unified naming format: ${family.name}`);
   }
   for (const model of LAB_MODELS) {
     assert.equal(model.appearance.slots?.label?.baseColorMap, undefined, `${model.id} must start with blank label`);
