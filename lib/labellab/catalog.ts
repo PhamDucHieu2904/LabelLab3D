@@ -689,14 +689,14 @@ const pouchStick18gModel: LabModel = {
 
 const cartonTetraPrisma1000Model: LabModel = {
   id: "tetra-prisma-1000ml",
-  name: "Carton - 1 L",
-  description: "1000 mL octagonal aseptic paper carton · tilted screw cap · 260×305 mm keyline.",
+  name: "Prism Pack - 1 L",
+  description: "1000 mL octagonal aseptic drink pack · tilted screw cap · 260×305 mm keyline.",
   category: "carton",
   volume: "1 L",
   poster: withPosterVer(tetraPrisma1000Manifest.poster),
   asset: {
     id: "tetra-prisma-1000ml",
-    name: "Carton - 1 L",
+    name: "Prism Pack - 1 L",
     volumeMl: 1000,
     packaging: "carton",
     src: `${tetraPrisma1000Manifest.src}?v=${tetraPrisma1000Manifest.sha256.slice(0, 12)}`,
@@ -1058,11 +1058,11 @@ export const LAB_MODEL_FAMILIES: LabModelFamily[] = [
     variants: [{ id: "standard", label: "18 g (35×154 mm)", order: 0, modelId: pouchStick18gModel.id, available: true }],
   },
 
-  // --- ASEPTIC PAPER CARTONS ---
+  // --- ASEPTIC DRINK PACKS ---
   {
     id: "tetra-prisma-1000ml",
-    name: "Carton - 1 L",
-    description: "1000 mL octagonal aseptic paper carton · tilted screw cap · 260×305 mm keyline",
+    name: "Prism Pack - 1 L",
+    description: "1000 mL octagonal aseptic drink pack · tilted screw cap · 260×305 mm keyline",
     category: "carton",
     volume: "1 L",
     poster: cartonTetraPrisma1000Model.poster,

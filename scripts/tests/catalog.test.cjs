@@ -201,7 +201,7 @@ test('all models use blank labels, unified category-volume names, grouped order,
     const rank = categoryOrder[family.category];
     assert.ok(rank >= lastCatRank, `families must be grouped by category: ${family.name}`);
     lastCatRank = rank;
-    assert.match(family.name, /^((Glass|Can|PET|PP|Carton) - \d+(\.\d+)? (mL|L)( .+)?|(Paper cup|Stick pack) \d+)$/, `unified naming format: ${family.name}`);
+    assert.match(family.name, /^((Glass|Can|PET|PP|Prism Pack) - \d+(\.\d+)? (mL|L)( .+)?|(Paper cup|Stick pack) \d+)$/, `unified naming format: ${family.name}`);
   }
   for (const model of LAB_MODELS) {
     assert.equal(model.appearance.slots?.label?.baseColorMap, undefined, `${model.id} must start with blank label`);

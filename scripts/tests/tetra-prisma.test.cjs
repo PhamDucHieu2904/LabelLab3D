@@ -83,10 +83,10 @@ test('tetra-prisma-1000ml registers in catalog, overrides, 260x305mm dieline SVG
   assert.equal(model.category, 'carton');
   assert.equal(model.asset.packaging, 'carton');
   assert.equal(model.asset.volumeMl, 1000);
-  assert.equal(family.name, 'Carton - 1 L');
+  assert.equal(family.name, 'Prism Pack - 1 L');
   assert.equal(domainForModelCategory(model.category), 'cups-pouches');
   assert.deepEqual(filterLabModelFamilies('', 'carton').map((f) => f.id), ['tetra-prisma-1000ml']);
-  assert.deepEqual(filterLabModelFamilies('aseptic').map((f) => f.id), ['tetra-prisma-1000ml']);
+  assert.deepEqual(filterLabModelFamilies('prism').map((f) => f.id), ['tetra-prisma-1000ml']);
 
   const defaults = getModelMaterialDefaults('tetra-prisma-1000ml');
   const prefs = parsePreferences({ modelId: 'tetra-prisma-1000ml' });

@@ -37,7 +37,7 @@ export const STUDIO_DOMAINS: readonly StudioDomainMeta[] = Object.freeze([
     id: 'cups-pouches',
     label: 'Cups & Pouches',
     shortLabel: 'Cups & Pouches',
-    description: 'Paper coffee cups (4–22 oz with sleeves & lids), flexible pouches / stick packs, and aseptic paper cartons.',
+    description: 'Paper coffee cups (4–22 oz with sleeves & lids), flexible pouches / stick packs, and aseptic drink packs.',
     available: true,
     defaultSceneMode: 'website',
     capabilities: {
