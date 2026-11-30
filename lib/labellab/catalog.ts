@@ -689,14 +689,14 @@ const pouchStick18gModel: LabModel = {
 
 const cartonTetraPrisma1000Model: LabModel = {
   id: "tetra-prisma-1000ml",
-  name: "Prism Pack - 1 L",
+  name: "Tetra Prisma 1L",
   description: "1000 mL octagonal aseptic drink pack · tilted screw cap · 260×305 mm keyline.",
   category: "carton",
   volume: "1 L",
   poster: withPosterVer(tetraPrisma1000Manifest.poster),
   asset: {
     id: "tetra-prisma-1000ml",
-    name: "Prism Pack - 1 L",
+    name: "Tetra Prisma 1L",
     volumeMl: 1000,
     packaging: "carton",
     src: `${tetraPrisma1000Manifest.src}?v=${tetraPrisma1000Manifest.sha256.slice(0, 12)}`,
@@ -1061,7 +1061,7 @@ export const LAB_MODEL_FAMILIES: LabModelFamily[] = [
   // --- ASEPTIC DRINK PACKS ---
   {
     id: "tetra-prisma-1000ml",
-    name: "Prism Pack - 1 L",
+    name: "Tetra Prisma 1L",
     description: "1000 mL octagonal aseptic drink pack · tilted screw cap · 260×305 mm keyline",
     category: "carton",
     volume: "1 L",
