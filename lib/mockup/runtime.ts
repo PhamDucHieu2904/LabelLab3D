@@ -1236,7 +1236,8 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
         } else {
           const relative = camera.position.clone().sub(controls.target);
           const spherical = new THREE.Spherical().setFromVector3(relative);
-          spherical.theta += yawStep;
+          // Match object-turn direction: positive yaw turns the object right (camera orbits left).
+          spherical.theta -= yawStep;
           spherical.phi = THREE.MathUtils.clamp(spherical.phi + pitchStep, controls.minPolarAngle, controls.maxPolarAngle);
           camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(spherical));
           camera.lookAt(controls.target);
@@ -2647,7 +2648,8 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
       pauseFromInteraction();
       const relative = camera.position.clone().sub(controls.target);
       const spherical = new THREE.Spherical().setFromVector3(relative);
-      spherical.theta += yawRadians;
+      // Match object-turn direction: positive yaw turns the object right (camera orbits left).
+      spherical.theta -= yawRadians;
       spherical.phi = THREE.MathUtils.clamp(spherical.phi + pitchRadians, controls.minPolarAngle, controls.maxPolarAngle);
       camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(spherical));
       camera.lookAt(controls.target);
