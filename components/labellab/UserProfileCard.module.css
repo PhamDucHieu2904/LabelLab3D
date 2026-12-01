@@ -1,4 +1,4 @@
-.card {
+.card.card {
   --profile-ink: #311d29;
   --profile-muted: #7c5868;
   --profile-accent: #b02456;
@@ -12,8 +12,9 @@
   z-index: 4;
 }
 
-.card:has(.notifications[open]) {
-  z-index: 40;
+.card.cardOpen,
+.card.card:has(.notifications[open]) {
+  z-index: 45;
 }
 
 .heading {
@@ -55,13 +56,17 @@
   flex-shrink: 0;
 }
 
-.identity {
+.card > .identity {
   position: relative;
-  z-index: 3;
+  z-index: 20;
   display: flex;
   align-items: center;
   gap: clamp(11px, calc(13 * var(--home-unit)), 14px);
   min-width: 0;
+}
+
+.card > .identity.identityOpen {
+  z-index: 30;
 }
 
 .avatar {
@@ -748,7 +753,7 @@
 }
 
 @container labellab-page (max-width: 860px) {
-  .card {
+  .card.card {
     gap: 12px;
     padding: 16px;
   }

@@ -195,6 +195,7 @@ export default function UserProfileCard({
   const [unreadCount, setUnreadCount] = useState(0);
   const [loadingNotices, setLoadingNotices] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [noticesOpen, setNoticesOpen] = useState(false);
   const detailsRef = useRef<HTMLDetailsElement>(null);
 
   const loadNotifications = useCallback(async () => {
@@ -227,6 +228,7 @@ export default function UserProfileCard({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && detailsRef.current?.open) {
         detailsRef.current.open = false;
+        setNoticesOpen(false);
         detailsRef.current.querySelector("summary")?.focus();
       }
     };
@@ -234,6 +236,7 @@ export default function UserProfileCard({
       const el = detailsRef.current;
       if (el?.open && !el.contains(event.target as Node | null)) {
         el.open = false;
+        setNoticesOpen(false);
       }
     };
     document.addEventListener("keydown", onKeyDown);
@@ -294,7 +297,7 @@ export default function UserProfileCard({
   };
 
   return (
-    <article className={`home-card ${styles.card}`} aria-label={pr.ariaLabel}>
+    <article className={`home-card ${styles.card} ${noticesOpen ? styles.cardOpen : ""}`} aria-label={pr.ariaLabel}>
       <div className={styles.heading}>
         <span className={styles.eyebrow}>{pr.eyebrow}</span>
         {signedIn && (
@@ -305,7 +308,7 @@ export default function UserProfileCard({
         )}
       </div>
 
-      <div className={styles.identity}>
+      <div className={`${styles.identity} ${noticesOpen ? styles.identityOpen : ""}`}>
         <div className={`${styles.avatar} ${!signedIn ? styles.guestAvatar : styles.initialsAvatar}`}>
           {avatarUrl ? (
             <Image src={avatarUrl} alt="" fill sizes="56px" unoptimized />
@@ -326,13 +329,16 @@ export default function UserProfileCard({
           ref={detailsRef}
           className={styles.notifications}
           onToggle={(event) => {
-            if (event.currentTarget.open && signedIn) {
+            const isOpen = event.currentTarget.open;
+            setNoticesOpen(isOpen);
+            if (isOpen && signedIn) {
               void loadNotifications();
             }
           }}
           onKeyDown={(event) => {
             if (event.key === "Escape") {
               event.currentTarget.open = false;
+              setNoticesOpen(false);
               event.currentTarget.querySelector("summary")?.focus();
             }
           }}
@@ -372,6 +378,7 @@ export default function UserProfileCard({
                   className={styles.notificationLoginBtn}
                   onClick={() => {
                     if (detailsRef.current) detailsRef.current.open = false;
+                    setNoticesOpen(false);
                     openAuth("login");
                   }}
                 >
