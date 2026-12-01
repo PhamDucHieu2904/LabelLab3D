@@ -47,6 +47,10 @@ export type UiMessages = {
     lightMoodDaylight: string;
     switchLightAria: string;
     centerColumnAria: string;
+    featuredTitle: string;
+    featuredSubtitle: string;
+    featuredViewAll: string;
+    featuredOpenModelAria: (name: string) => string;
     updatesHeading: string;
     openStudio: string;
     unreadLabel: string;
@@ -64,6 +68,7 @@ export type UiMessages = {
     promoDescVietnam: string;
     promoDescInternational: string;
     promoCta: string;
+    promoTopupCta: string;
     promoDotsAria: string;
     rightColumnAria: string;
     checkinTitle: string;
@@ -118,6 +123,8 @@ export type UiMessages = {
     singleInternationalTitle: string;
     singleInternationalSub: string;
     packsAria: (regionLabel: string) => string;
+    chooseAmountHeading: string;
+    chooseAmountHint: string;
     badgePopular: (bonusPct: number) => string;
     badgeBest: (bonusPct: number) => string;
     badgeBonus: (bonusPct: number) => string;
@@ -315,6 +322,8 @@ export type UiMessages = {
     daysCheckedIn: string;
     daysUnit: string;
     coinBalance: string;
+    topupCta: string;
+    topupAria: string;
     signInShort: string;
     badges: string;
     defaultBadge: string;
@@ -449,7 +458,11 @@ const VI_MESSAGES: UiMessages = {
     lightMoodDramatic: "Tương phản",
     lightMoodDaylight: "Ánh sáng tự nhiên",
     switchLightAria: "Đổi ánh sáng studio 3D",
-    centerColumnAria: "Gói nạp coin và cập nhật",
+    centerColumnAria: "Thư viện mẫu 3D nổi bật và cập nhật",
+    featuredTitle: "Mẫu mockup 3D nổi bật",
+    featuredSubtitle: "Đa ngành nghề: Đồ uống, F&B, Cà phê & Bao bì CAD — bấm vào mẫu để thiết kế ngay.",
+    featuredViewAll: "Mở Studio",
+    featuredOpenModelAria: (name) => `Mở mẫu 3D ${name} trong Mockup Studio`,
     updatesHeading: "Cập nhật hệ thống",
     openStudio: "Mở Studio",
     unreadLabel: "Chưa đọc",
@@ -467,6 +480,7 @@ const VI_MESSAGES: UiMessages = {
     promoDescVietnam: "Nạp coin VietQR tức thì, tự động cộng ngay sau vài giây.",
     promoDescInternational: "Nạp coin nhanh qua thẻ quốc tế, Apple Pay hoặc Google Pay.",
     promoCta: "Mở Studio",
+    promoTopupCta: "Nạp coin",
     promoDotsAria: "Slide khuyến mãi",
     rightColumnAria: "Tài khoản và điểm danh hằng ngày",
     checkinTitle: "Điểm danh hằng ngày",
@@ -526,6 +540,8 @@ const VI_MESSAGES: UiMessages = {
     singleInternationalTitle: "Quốc tế · USD",
     singleInternationalSub: "Polar.sh (Merchant of Record)",
     packsAria: (regionLabel) => `Danh sách gói coin ${regionLabel}`,
+    chooseAmountHeading: "Chọn mệnh giá",
+    chooseAmountHint: "Bấm chọn mệnh giá bên trên — mã QR và thông tin chuyển khoản bên cạnh sẽ cập nhật ngay.",
     badgePopular: (bonusPct) => `Phổ biến · +${bonusPct}%`,
     badgeBest: (bonusPct) => `Tốt nhất · +${bonusPct}%`,
     badgeBonus: (bonusPct) => `Tặng +${bonusPct}%`,
@@ -730,6 +746,8 @@ const VI_MESSAGES: UiMessages = {
     daysCheckedIn: "Ngày điểm danh",
     daysUnit: "ngày",
     coinBalance: "Số dư coin",
+    topupCta: "Nạp",
+    topupAria: "Mở bảng nạp coin",
     signInShort: "Đăng nhập",
     badges: "Huy hiệu",
     defaultBadge: "Starter",
@@ -868,7 +886,11 @@ const EN_MESSAGES: UiMessages = {
     lightMoodDramatic: "Contrast",
     lightMoodDaylight: "Daylight",
     switchLightAria: "Switch 3D studio lighting preset",
-    centerColumnAria: "Coin packages and updates",
+    centerColumnAria: "Featured 3D models and updates",
+    featuredTitle: "Featured 3D models",
+    featuredSubtitle: "Multi-industry library: Beverages, Café, Coffee & CAD Packaging — click any model to launch Studio.",
+    featuredViewAll: "Open Studio",
+    featuredOpenModelAria: (name) => `Open ${name} in Mockup Studio`,
     updatesHeading: "System updates",
     openStudio: "Open Studio",
     unreadLabel: "Unread",
@@ -886,6 +908,7 @@ const EN_MESSAGES: UiMessages = {
     promoDescVietnam: "Instant VietQR coin top-up with automatic credit confirmation.",
     promoDescInternational: "Instant coin top-up via Card, Apple Pay, or Google Pay.",
     promoCta: "Open Studio",
+    promoTopupCta: "Top up",
     promoDotsAria: "Promotion slides",
     rightColumnAria: "Account and daily rewards",
     checkinTitle: "Daily check-in",
@@ -945,6 +968,8 @@ const EN_MESSAGES: UiMessages = {
     singleInternationalTitle: "International · USD",
     singleInternationalSub: "Polar.sh Merchant of Record",
     packsAria: (regionLabel) => `${regionLabel} coin packages`,
+    chooseAmountHeading: "Choose amount",
+    chooseAmountHint: "Pick any amount above — the QR code and payment summary on the right update instantly.",
     badgePopular: (bonusPct) => `Popular · +${bonusPct}%`,
     badgeBest: (bonusPct) => `Best · +${bonusPct}%`,
     badgeBonus: (bonusPct) => `+${bonusPct}% bonus`,
@@ -1149,6 +1174,8 @@ const EN_MESSAGES: UiMessages = {
     daysCheckedIn: "Days checked in",
     daysUnit: "days",
     coinBalance: "Coin balance",
+    topupCta: "Top up",
+    topupAria: "Open coin top-up panel",
     signInShort: "Sign in",
     badges: "Badges",
     defaultBadge: "Starter",

@@ -5065,8 +5065,11 @@ select {
 .home-promo-tag { padding: calc(5 * var(--home-unit)) calc(10 * var(--home-unit)); color: #fff2ad; background: #fff3; font-size: var(--home-label); font-weight: 600; letter-spacing: .02em; line-height: 1.3; text-transform: none; }
 .home-promo-content h2 { margin-top: calc(8 * var(--home-unit)); font-family: var(--font-ui); font-size: var(--home-feature-title); font-weight: 800; letter-spacing: -.025em; line-height: 1.12; text-wrap: balance; }
 .home-promo-content p { max-width: calc(530 * var(--home-unit)); margin-top: calc(6 * var(--home-unit)); color: #fff; font-size: var(--home-meta); line-height: 1.4; text-wrap: pretty; }
-.home-promo-cta { flex-shrink: 0; min-height: calc(52 * var(--home-unit)); display: inline-flex; align-items: center; gap: calc(10 * var(--home-unit)); margin-top: calc(10 * var(--home-unit)); padding: 0 calc(16 * var(--home-unit)); border-radius: calc(10 * var(--home-unit)); background: white; color: var(--home-berry-deep); font-size: var(--home-ui); font-weight: 600; }
+.home-promo-actions { display: flex; align-items: center; flex-wrap: wrap; gap: calc(10 * var(--home-unit)); margin-top: calc(10 * var(--home-unit)); }
+.home-promo-cta { flex-shrink: 0; min-height: calc(50 * var(--home-unit)); display: inline-flex; align-items: center; gap: calc(8 * var(--home-unit)); padding: 0 calc(16 * var(--home-unit)); border-radius: calc(10 * var(--home-unit)); background: white; color: var(--home-berry-deep); font-size: var(--home-ui); font-weight: 600; cursor: pointer; }
 .home-promo-cta:hover { transform: translateY(calc(-2 * var(--home-unit))); }
+.home-promo-cta-secondary { border: calc(1 * var(--home-unit)) solid rgba(255, 255, 255, .44); background: rgba(255, 255, 255, .16); color: #fff; backdrop-filter: blur(8px); }
+.home-promo-cta-secondary:hover { background: rgba(255, 255, 255, .26); border-color: rgba(255, 255, 255, .72); }
 .home-promo-dots { position: absolute; right: calc(20 * var(--home-unit)); bottom: calc(17 * var(--home-unit)); z-index: 3; display: flex; gap: calc(6 * var(--home-unit)); }
 .home-promo-dots span { width: calc(7 * var(--home-unit)); height: calc(7 * var(--home-unit)); border-radius: calc(99 * var(--home-unit)); background: #fff9; transition: width .2s var(--home-spring), background .2s ease; }
 .home-promo-dots span.is-active { width: calc(22 * var(--home-unit)); background: #fff; }

@@ -6,12 +6,14 @@ import {
   ArrowRight,
   Check,
   Gift,
+  Plus,
   Sparkles,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import MovingGrid from "./MovingGrid";
 import SiteHeader from "./SiteHeader";
 import CoinPricing from "./CoinPricing";
+import HomeFeaturedModelsCard from "./HomeFeaturedModelsCard";
 import UserProfileCard from "./UserProfileCard";
 import { useAuthDialog } from "./AuthDialog";
 import HomeHeroShowcase from "./HomeHeroShowcase";
@@ -25,6 +27,11 @@ import {
   useAnnouncementReadState,
   type PublicAnnouncement,
 } from "@/lib/client/announcements";
+import {
+  DEFAULT_TOPUP_MULTIPLIER,
+  sanitizeTopupMultiplier,
+  type TopupMultiplierConfig,
+} from "@/lib/promotions/topup-multiplier";
 import type { CoinRegion } from "@/lib/payments/packages";
 
 type CheckInState = {
@@ -50,6 +57,8 @@ export default function HomePage({ initialLegal }: { initialLegal?: Partial<Publ
   });
   const [liveAnnouncements, setLiveAnnouncements] = useState<PublicAnnouncement[] | null>(null);
   const [visitorRegion, setVisitorRegion] = useState<CoinRegion>("vietnam");
+  const [topupMultiplier, setTopupMultiplier] = useState<TopupMultiplierConfig>(DEFAULT_TOPUP_MULTIPLIER);
+  const [topupOpen, setTopupOpen] = useState(false);
   const [currentUser, setCurrentUser] = useState<{ name: string; email: string } | null>(null);
   const [checkinBusy, setCheckinBusy] = useState(false);
   const openAuth = useAuthDialog();
@@ -63,6 +72,7 @@ export default function HomePage({ initialLegal }: { initialLegal?: Partial<Publ
         fetchSiteConfigCached<{
           announcements?: PublicAnnouncement[];
           checkIn?: { enabled: boolean; schedule: number[]; reward: number };
+          topupMultiplier?: Partial<TopupMultiplierConfig>;
           visitor?: { region?: CoinRegion };
         }>(),
         fetchAccountMeCached<{ user?: { id?: string; name?: string; email?: string } | null }>(),
@@ -89,6 +99,9 @@ export default function HomePage({ initialLegal }: { initialLegal?: Partial<Publ
         }
         if (cfg.visitor?.region === "international" || cfg.visitor?.region === "vietnam") {
           setVisitorRegion(cfg.visitor.region);
+        }
+        if (cfg.topupMultiplier !== undefined) {
+          setTopupMultiplier(sanitizeTopupMultiplier(cfg.topupMultiplier));
         }
         if (cfg.checkIn && !checkInRes.ok) {
           const schedule = cfg.checkIn.schedule.length > 0 ? cfg.checkIn.schedule : DEFAULT_SCHEDULE;
@@ -184,7 +197,7 @@ export default function HomePage({ initialLegal }: { initialLegal?: Partial<Publ
           <HomeHeroShowcase />
 
           <section className="home-center-column" aria-label={t.home.centerColumnAria}>
-            <CoinPricing />
+            <HomeFeaturedModelsCard />
 
             <SystemUpdatesCard
               announcements={announcements}
@@ -201,14 +214,27 @@ export default function HomePage({ initialLegal }: { initialLegal?: Partial<Publ
                 <span className="home-promo-tag"><Sparkles size={12} /> {t.home.promoTag}</span>
                 <h2>{t.home.promoTitle}</h2>
                 <p>{visitorRegion === "international" ? t.home.promoDescInternational : t.home.promoDescVietnam}</p>
-                <Link href="/studio#workspace" className="home-promo-cta home-sheen">{t.home.promoCta} <ArrowRight size={15} /></Link>
+                <div className="home-promo-actions">
+                  <Link href="/studio#workspace" className="home-promo-cta home-sheen">{t.home.promoCta} <ArrowRight size={15} /></Link>
+                  <button
+                    type="button"
+                    className="home-promo-cta home-promo-cta-secondary"
+                    onClick={() => setTopupOpen(true)}
+                  >
+                    <Plus size={15} aria-hidden="true" /> {t.home.promoTopupCta}
+                  </button>
+                </div>
               </div>
               <div className="home-promo-dots" aria-label={t.home.promoDotsAria}><span className="is-active" /><span /><span /></div>
             </article>
           </section>
 
           <aside className="home-right-column" aria-label={t.home.rightColumnAria}>
-            <UserProfileCard visitorRegion={visitorRegion} />
+            <UserProfileCard
+              visitorRegion={visitorRegion}
+              onOpenTopup={() => setTopupOpen(true)}
+              promoMultiplier={topupMultiplier.enabled ? topupMultiplier.multiplier : 1}
+            />
 
             <article className="home-card home-checkin-card" id="home-checkin">
               <div className="home-checkin-heading">
@@ -273,6 +299,8 @@ export default function HomePage({ initialLegal }: { initialLegal?: Partial<Publ
 
         <LegalFooter initialLegal={initialLegal} />
       </div>
+
+      <CoinPricing open={topupOpen} onClose={() => setTopupOpen(false)} />
     </main>
   );
 }

@@ -14,6 +14,7 @@ import {
   LogIn,
   Mail,
   MessageSquareReply,
+  Plus,
   Ruler,
   ShieldCheck,
   UserPlus,
@@ -35,6 +36,8 @@ type WalletPayload = { balance?: number; entries?: WalletEntry[]; badges?: Badge
 type CheckinPayload = { history?: Array<{ day: string; coins: number }>; completedCount?: number };
 type UserProfileCardProps = {
   visitorRegion?: CoinRegion;
+  onOpenTopup?: () => void;
+  promoMultiplier?: number;
 };
 
 function entryLabel(entry: WalletEntry, pr: UiMessages["profile"]) {
@@ -96,6 +99,8 @@ function formatNotificationTime(iso: string, locale: "vi" | "en"): string {
 
 export default function UserProfileCard({
   visitorRegion = "vietnam",
+  onOpenTopup,
+  promoMultiplier = 1,
 }: UserProfileCardProps) {
   const { locale, t } = useLocale();
   const pr = t.profile;
@@ -438,8 +443,23 @@ export default function UserProfileCard({
             <div className={`${styles.stat} ${styles.balance}`}>
               <dt>{pr.coinBalance}</dt>
               <dd>
-                <Image src="/branding/hypermockup-coin.svg" alt="" width={22} height={22} />
-                {(account?.balance ?? 0).toLocaleString(numLocale)}
+                <span className={styles.balanceValue}>
+                  <Image src="/branding/hypermockup-coin.svg" alt="" width={21} height={21} />
+                  {(account?.balance ?? 0).toLocaleString(numLocale)}
+                </span>
+                {onOpenTopup && (
+                  <button
+                    type="button"
+                    className={styles.topupBtn}
+                    onClick={onOpenTopup}
+                    aria-label={pr.topupAria}
+                    title={pr.topupAria}
+                  >
+                    <Plus strokeWidth={2.6} aria-hidden="true" />
+                    <span>{pr.topupCta}</span>
+                    {promoMultiplier > 1 && <em className={styles.topupPromo}>×{promoMultiplier}</em>}
+                  </button>
+                )}
               </dd>
             </div>
           </dl>
@@ -496,8 +516,23 @@ export default function UserProfileCard({
             <div className={`${styles.stat} ${styles.balance}`}>
               <dt>{pr.coinBalance}</dt>
               <dd className={styles.guestMetric}>
-                <Image src="/branding/hypermockup-coin.svg" alt="" width={22} height={22} />
-                —
+                <span className={styles.balanceValue}>
+                  <Image src="/branding/hypermockup-coin.svg" alt="" width={21} height={21} />
+                  —
+                </span>
+                {onOpenTopup && (
+                  <button
+                    type="button"
+                    className={styles.topupBtn}
+                    onClick={onOpenTopup}
+                    aria-label={pr.topupAria}
+                    title={pr.topupAria}
+                  >
+                    <Plus strokeWidth={2.6} aria-hidden="true" />
+                    <span>{pr.topupCta}</span>
+                    {promoMultiplier > 1 && <em className={styles.topupPromo}>×{promoMultiplier}</em>}
+                  </button>
+                )}
               </dd>
             </div>
           </dl>

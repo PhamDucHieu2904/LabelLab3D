@@ -85,8 +85,8 @@ const GUIDE_CHAPTERS: readonly GuideChapter[] = [
     introEn:
       "The Home dashboard gathers everything in one place: live 3D mockup preview, daily coin check-in, wallet statements, Admin notifications, and direct feedback.",
     image: "/guide/home-dashboard.webp",
-    captionVi: "Giao diện Trang chủ: Mockup 3D tương tác bên trái, Gói nạp & Cập nhật ở giữa, Hồ sơ & Điểm danh bên phải.",
-    captionEn: "Home dashboard: interactive 3D hero on the left, Coin packages & Updates in the center, Profile & Daily Check-in on the right.",
+    captionVi: "Giao diện Trang chủ: Mockup 3D tương tác bên trái, Thư viện mẫu nổi bật & Cập nhật ở giữa, Hồ sơ (kèm nút + Nạp coin) & Điểm danh bên phải.",
+    captionEn: "Home dashboard: interactive 3D hero on the left, Featured 3D Models & Updates in the center, Profile (with + Top up button) & Daily Check-in on the right.",
     items: [
       {
         titleVi: "Thử nhanh 3D ngay tại Trang chủ",
