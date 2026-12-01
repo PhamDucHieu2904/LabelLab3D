@@ -89,7 +89,9 @@ export const ARTWORK_DIELINES: Readonly<Partial<Record<string, ArtworkDieline>>>
   // Flexible pouches & coffee stick packs (1:1 mm flat rectangular film roll dieline)
   'pouch-stick-18g': { width: 70, height: 154, unit: 'mm', guideSrc: '/assets/dielines/pouch-stick-18g.svg' },
 
-  // Aseptic beverage cartons (1:1 mm Tetra Pak Cropped_Design keyline, 260 x 305 mm)
+  // Aseptic beverage cartons (1:1 mm Cropped_Design keylines)
+  'tetra-prisma-330ml': { width: 202, height: 190, unit: 'mm', guideSrc: '/assets/dielines/tetra-prisma-330ml.svg' },
+  'tetra-prisma-500ml': { width: 227, height: 216, unit: 'mm', guideSrc: '/assets/dielines/tetra-prisma-500ml.svg' },
   'tetra-prisma-1000ml': { width: 260, height: 305, unit: 'mm', guideSrc: '/assets/dielines/tetra-prisma-1000ml.svg' },
 };
 

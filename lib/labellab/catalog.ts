@@ -24,6 +24,8 @@ import pet1500FullManifest from "../../public/models/bottles/pet-1500-juice.mani
 import { BATCH_MODELS, BATCH_MATERIAL_DEFAULTS } from './bottle-batch';
 import { PAPER_CUP_FAMILIES, PAPER_CUP_MATERIAL_DEFAULTS, PAPER_CUP_MODELS } from './paper-cups';
 import stickPack18gManifest from "../../public/models/pouches/stick-pack-18g.manifest.json";
+import tetraPrisma330Manifest from "../../public/models/cartons/tetra-prisma-330ml.manifest.json";
+import tetraPrisma500Manifest from "../../public/models/cartons/tetra-prisma-500ml.manifest.json";
 import tetraPrisma1000Manifest from "../../public/models/cartons/tetra-prisma-1000ml.manifest.json";
 
 /** Published source snapshot. Private draft records are never imported. */
@@ -687,6 +689,76 @@ const pouchStick18gModel: LabModel = {
   frontYaw: 0,
 };
 
+const cartonTetraPrisma330Model: LabModel = {
+  id: "tetra-prisma-330ml",
+  name: "Tetra Prisma 300ml",
+  description: "330 mL octagonal aseptic drink pack · over-edge screw cap · 202×190 mm keyline.",
+  category: "carton",
+  volume: "300 ml",
+  poster: withPosterVer(tetraPrisma330Manifest.poster),
+  asset: {
+    id: "tetra-prisma-330ml",
+    name: "Tetra Prisma 300ml",
+    volumeMl: 330,
+    packaging: "carton",
+    src: `${tetraPrisma330Manifest.src}?v=${tetraPrisma330Manifest.sha256.slice(0, 12)}`,
+    poster: withPosterVer(tetraPrisma330Manifest.poster),
+    materialSlots: {
+      label: [...tetraPrisma330Manifest.materialSlots.label],
+      cap: [...tetraPrisma330Manifest.materialSlots.cap],
+    },
+    textureSamplers: {
+      label: { wrapS: "clamp", wrapT: "clamp" },
+    },
+    orientation: [0, 0, 0],
+    cameraFraming: "bounds",
+  },
+  appearance: {
+    id: "tetra-prisma-330ml:blank",
+    requiredSlots: ["label", "cap"],
+    slots: {
+      label: { color: "#fbfbfa", metalness: 0, roughness: 0.42, clearcoat: 0.14, clearcoatRoughness: 0.36 },
+      cap: { color: "#f7f8f8", metalness: 0, roughness: 0.28, clearcoat: 0.18, clearcoatRoughness: 0.22 },
+    },
+  },
+  frontYaw: 0,
+};
+
+const cartonTetraPrisma500Model: LabModel = {
+  id: "tetra-prisma-500ml",
+  name: "Tetra Prisma 500ml",
+  description: "500 mL sloped-top octagonal aseptic drink pack · over-edge screw cap · 227×216 mm keyline.",
+  category: "carton",
+  volume: "500 ml",
+  poster: withPosterVer(tetraPrisma500Manifest.poster),
+  asset: {
+    id: "tetra-prisma-500ml",
+    name: "Tetra Prisma 500ml",
+    volumeMl: 500,
+    packaging: "carton",
+    src: `${tetraPrisma500Manifest.src}?v=${tetraPrisma500Manifest.sha256.slice(0, 12)}`,
+    poster: withPosterVer(tetraPrisma500Manifest.poster),
+    materialSlots: {
+      label: [...tetraPrisma500Manifest.materialSlots.label],
+      cap: [...tetraPrisma500Manifest.materialSlots.cap],
+    },
+    textureSamplers: {
+      label: { wrapS: "clamp", wrapT: "clamp" },
+    },
+    orientation: [0, 0, 0],
+    cameraFraming: "bounds",
+  },
+  appearance: {
+    id: "tetra-prisma-500ml:blank",
+    requiredSlots: ["label", "cap"],
+    slots: {
+      label: { color: "#fbfbfa", metalness: 0, roughness: 0.42, clearcoat: 0.14, clearcoatRoughness: 0.36 },
+      cap: { color: "#f7f8f8", metalness: 0, roughness: 0.28, clearcoat: 0.18, clearcoatRoughness: 0.22 },
+    },
+  },
+  frontYaw: 0,
+};
+
 const cartonTetraPrisma1000Model: LabModel = {
   id: "tetra-prisma-1000ml",
   name: "Tetra Prisma 1L",
@@ -770,7 +842,9 @@ export const LAB_MODELS: LabModel[] = [
   // Flexible Pouches & Stick Packs
   pouchStick18gModel,
 
-  // Aseptic Paper Cartons
+  // Aseptic Paper Cartons (300 ml → 1 L)
+  cartonTetraPrisma330Model,
+  cartonTetraPrisma500Model,
   cartonTetraPrisma1000Model,
 ];
 
@@ -1059,6 +1133,24 @@ export const LAB_MODEL_FAMILIES: LabModelFamily[] = [
   },
 
   // --- ASEPTIC DRINK PACKS ---
+  {
+    id: "tetra-prisma-330ml",
+    name: "Tetra Prisma 300ml",
+    description: "330 mL octagonal aseptic drink pack · over-edge screw cap · 202×190 mm keyline",
+    category: "carton",
+    volume: "300 ml",
+    poster: cartonTetraPrisma330Model.poster,
+    variants: [{ id: "standard", label: "300 ml (Over-edge cap)", order: 0, modelId: cartonTetraPrisma330Model.id, available: true }],
+  },
+  {
+    id: "tetra-prisma-500ml",
+    name: "Tetra Prisma 500ml",
+    description: "500 mL sloped-top octagonal aseptic drink pack · over-edge screw cap · 227×216 mm keyline",
+    category: "carton",
+    volume: "500 ml",
+    poster: cartonTetraPrisma500Model.poster,
+    variants: [{ id: "standard", label: "500 ml (Sloped top)", order: 0, modelId: cartonTetraPrisma500Model.id, available: true }],
+  },
   {
     id: "tetra-prisma-1000ml",
     name: "Tetra Prisma 1L",

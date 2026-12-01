@@ -1,0 +1,80 @@
+{
+  "id": "tetra-prisma-500ml",
+  "src": "/models/cartons/tetra-prisma-500ml.glb",
+  "poster": "/models/cartons/tetra-prisma-500ml-poster.webp",
+  "bytes": 288628,
+  "sha256": "c711da2f6616784ba09d49bc286a4828d7fe13c6e067a5971ceaaa780329c5ac",
+  "keyline": "TPA_500_E_PLH25_HOE (Keyline no: 1945)",
+  "dimensionsMm": {
+    "baseWidthMm": 57,
+    "baseDepthMm": 53.5,
+    "waistWidthMm": 67.9,
+    "waistDepthMm": 64.9,
+    "bodyHeightMm": 149.78,
+    "totalHeightMm": 163,
+    "perimeterMm": 221,
+    "capDiameterMm": 26.6
+  },
+  "materialSlots": {
+    "label": [
+      "Carton"
+    ],
+    "cap": [
+      "PlasticCap"
+    ]
+  },
+  "dieline": {
+    "widthMm": 227,
+    "heightMm": 216,
+    "guideSrc": "/assets/dielines/tetra-prisma-500ml.svg"
+  },
+  "compression": {
+    "extension": "KHR_draco_mesh_compression",
+    "encoder": "draco3dgltf 1.5.7",
+    "method": "edgebreaker",
+    "precisionBits": {
+      "POSITION": 18,
+      "NORMAL": 14,
+      "TEXCOORD_0": 16
+    },
+    "lossless": false,
+    "simplification": false,
+    "uncompressedBytes": 2538292,
+    "savedPercent": 88.63,
+    "triangles": 76680,
+    "topologyPreserved": true,
+    "maxPositionErrorMeters": 4.851073255518429e-7,
+    "maxNormalAngleDegrees": 0.014225014100610472,
+    "maxUvError": 0.00000762939453125,
+    "maxUvErrorAt4096px": 0.03125,
+    "sceneSha256": "f3506d7cef8ed922e6fbe3e13512fb5961046572b0714c134754c0b4198095ea",
+    "decodedPositionHashes": [
+      "426666045b1af717cdb501571905d2b281aabeb76096be315aa22aedb71b4185",
+      "ab9dabf7db77a29930a2e1a23e43354d4557a6363b145051d203552c2a65d160",
+      "13c927777e9a1c9d3ff501213865d3e5df5cab7a0dd5a8b836e1c1d666f1c80b",
+      "b7c9908eeb647c427a7ab7e7be57db9de773035fc08dbd584d7267db559cd394"
+    ],
+    "decodedAttributeHashes": [
+      {
+        "POSITION": "426666045b1af717cdb501571905d2b281aabeb76096be315aa22aedb71b4185",
+        "NORMAL": "0fff95ba349be84ad3a0b6d513136de106731163f6e8b4ec5067e0038ebefbb8",
+        "TEXCOORD_0": "709af3d633d7a82fd7b62796a3e1159564ff1b68f88f6e27b1ed661a589b634a"
+      },
+      {
+        "POSITION": "ab9dabf7db77a29930a2e1a23e43354d4557a6363b145051d203552c2a65d160",
+        "NORMAL": "82f810509e5231098c39b5937588e7cd41bf22e141c026d4c3c6ea561d78d52c",
+        "TEXCOORD_0": "da9961f1fd362bdba7ea43abfe8bc353be05a914f41d659cbab38b403082c5a8"
+      },
+      {
+        "POSITION": "13c927777e9a1c9d3ff501213865d3e5df5cab7a0dd5a8b836e1c1d666f1c80b",
+        "NORMAL": "dea014260af50daaab9e59a2914d1467c79a096bf0d6318ae23a2b154c9f4321",
+        "TEXCOORD_0": "067d9be49b9fef3cf6aafef71659777a4e6dbc352d6eb7e02f3301f8c45c11c9"
+      },
+      {
+        "POSITION": "b7c9908eeb647c427a7ab7e7be57db9de773035fc08dbd584d7267db559cd394",
+        "NORMAL": "d2ca9b7133cb042398880bbfc1585e60257e570ee6b2666e08af313248a7490c",
+        "TEXCOORD_0": "fe22cbbffae6686147f2b830905452df437a25ab2282ca4889060e345add084d"
+      }
+    ]
+  }
+}

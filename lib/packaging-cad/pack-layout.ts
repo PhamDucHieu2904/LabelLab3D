@@ -107,7 +107,9 @@ export const KNOWN_BEVERAGE_FOOTPRINTS_MM: Readonly<Record<string, BeverageFootp
   // Flexible pouches & coffee stick packs (measured directly from stick-pack-18g.glb)
   'pouch-stick-18g': { diameterXMm: 34.9, diameterZMm: 13.7, heightMm: 154.0 },
 
-  // Aseptic beverage cartons (measured directly from tetra-prisma-1000ml.glb)
+  // Aseptic beverage cartons (measured directly from Draco GLBs)
+  'tetra-prisma-330ml': { diameterXMm: 60.7, diameterZMm: 59.5, heightMm: 142.1 },
+  'tetra-prisma-500ml': { diameterXMm: 67.9, diameterZMm: 64.9, heightMm: 163.0 },
   'tetra-prisma-1000ml': { diameterXMm: 79.0, diameterZMm: 74.5, heightMm: 241.6 },
 });
 
@@ -225,6 +227,8 @@ const SQUARE_SECTION_MODEL_IDS = new Set([
   'pet-1500-juice',
   'pp-1000',
   'pp-2000',
+  'tetra-prisma-330ml',
+  'tetra-prisma-500ml',
   'tetra-prisma-1000ml',
 ]);
 

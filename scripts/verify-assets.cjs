@@ -90,7 +90,7 @@ for (const pouchManifestId of ['stick-pack-18g']) {
   const svgPath = path.join(root, 'public', manifest.dieline.guideSrc);
   if (!fs.existsSync(svgPath) || fs.statSync(svgPath).size === 0) throw new Error(`Missing pouch dieline SVG for ${pouchManifestId}`);
 }
-for (const cartonManifestId of ['tetra-prisma-1000ml']) {
+for (const cartonManifestId of ['tetra-prisma-330ml', 'tetra-prisma-500ml', 'tetra-prisma-1000ml']) {
   const manifest = JSON.parse(fs.readFileSync(path.join(root, `public/models/cartons/${cartonManifestId}.manifest.json`), 'utf8'));
   const bytes = fs.readFileSync(path.join(root, 'public', manifest.src));
   if (bytes.length !== manifest.bytes || crypto.createHash('sha256').update(bytes).digest('hex') !== manifest.sha256) throw new Error(`${cartonManifestId} Draco asset mismatch`);

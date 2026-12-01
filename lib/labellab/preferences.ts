@@ -204,6 +204,8 @@ const modelIds = [
   "can-320",
   "can-500",
   "pouch-stick-18g",
+  "tetra-prisma-330ml",
+  "tetra-prisma-500ml",
   "tetra-prisma-1000ml",
 ];
 const color = (value: unknown, fallback: string) =>
@@ -238,7 +240,7 @@ export function parsePreferences(value: unknown): ScenePreferences {
     const pet = selectedModelId.startsWith("pet-");
     const can = selectedModelId.startsWith("can-");
     const pouchStick = selectedModelId === "pouch-stick-18g";
-    const tetraCarton = selectedModelId === "tetra-prisma-1000ml";
+    const tetraCarton = selectedModelId.startsWith("tetra-prisma-");
     const coffeeGlass = selectedModelId === "glass-280-latte" || selectedModelId === "glass-280-short-latte";
     const shortCoffeeGlass = selectedModelId === "glass-280-short-latte";
     const glass290Chia = selectedModelId === "glass-290-chia" || selectedModelId === "glass-290-pullcap-chia";
