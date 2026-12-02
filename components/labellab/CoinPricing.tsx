@@ -439,10 +439,29 @@ export default function CoinPricing({ open, onClose }: CoinPricingProps) {
       setEmbedOpening(true);
       setPaymentError("");
       setManualCheckHint("");
+      const cleanupOrphanedEmbed = () => {
+        document.querySelectorAll('iframe[data-lenis-prevent]').forEach((node) => {
+          if (node.getAttribute("src")?.includes("polar.sh")) node.remove();
+        });
+        document.querySelectorAll(".polar-loader-spinner").forEach((spinner) => {
+          spinner.parentElement?.remove();
+        });
+        document.body.classList.remove("polar-no-scroll");
+      };
+
       try {
         embedInstanceRef.current?.close();
+        cleanupOrphanedEmbed();
         const { PolarEmbedCheckout } = await import("@polar-sh/checkout/embed");
-        const embed = await PolarEmbedCheckout.create(url, { theme: "light" });
+        let timeoutId: number | undefined;
+        const embed = await Promise.race([
+          PolarEmbedCheckout.create(url, { theme: "light" }),
+          new Promise<never>((_, reject) => {
+            timeoutId = window.setTimeout(() => reject(new Error("POLAR_EMBED_TIMEOUT")), 12_000);
+          }),
+        ]).finally(() => {
+          if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+        });
         embedInstanceRef.current = embed;
         setEmbedOpening(false);
 
@@ -480,6 +499,7 @@ export default function CoinPricing({ open, onClose }: CoinPricingProps) {
           setEmbedOpening(false);
         });
       } catch {
+        cleanupOrphanedEmbed();
         setEmbedOpening(false);
         setPaymentError(p.errEmbedOpenFailed);
       }
@@ -991,7 +1011,7 @@ export default function CoinPricing({ open, onClose }: CoinPricingProps) {
               </dl>
             </div>
 
-            {paymentState === "error" && (
+            {Boolean(paymentError) && (
               <p className={styles.paymentError} role="alert">
                 {paymentError}
               </p>
