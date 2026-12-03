@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { memo, useState, type CSSProperties, type ReactNode } from "react";
 import { Check, ChevronDown, Circle, Droplets, Flower, Layers3, RectangleHorizontal, RotateCcw, Sticker } from "lucide-react";
 import { getModelMaterialDefaults, type LabModel } from "@/lib/labellab/catalog";
 import { getLiquidPresetSettings, getLiquidType, LIQUID_TYPES } from "@/lib/labellab/liquid-presets";
@@ -81,7 +81,7 @@ function PropertyColor({ id, label, value, onChange }: { id: string; label: stri
   </div>;
 }
 
-export default function PropertiesPanel({ model, settings, onChange, artwork, sleeveArtwork, capTopArtwork, bottomArtwork, activePart: controlledPart, hidden = false }: Props) {
+function PropertiesPanel({ model, settings, onChange, artwork, sleeveArtwork, capTopArtwork, bottomArtwork, activePart: controlledPart, hidden = false }: Props) {
   const { t } = useLocale();
   const p = t.studio.properties;
   const hasLiquid = Boolean(model.asset.materialSlots?.liquid?.length);
@@ -324,3 +324,5 @@ export default function PropertiesPanel({ model, settings, onChange, artwork, sl
     </>}
   </section>;
 }
+
+export default memo(PropertiesPanel);

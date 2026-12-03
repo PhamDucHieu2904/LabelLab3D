@@ -6,9 +6,20 @@ import { createPetRingTraceData } from './pet-ring-trace-data';
 import { configurePetRingMaterial, isPetRingMaterial, PET_RING_OPTICS } from './pet-ring-material';
 import { PET_RING_OPTICS_GLSL } from './pet-ring-optics';
 
-// Pool preparation clones share geometries. Reuse their immutable BVH while
-// each appearance keeps its own live material uniforms and transforms.
+function cloneDataTex(src:THREE.DataTexture):THREE.DataTexture{
+  const tex=new THREE.DataTexture(src.image.data as Float32Array,src.image.width,src.image.height,THREE.RGBAFormat,THREE.FloatType);
+  tex.name=src.name;tex.minFilter=THREE.NearestFilter;tex.magFilter=THREE.NearestFilter;tex.generateMipmaps=false;tex.colorSpace=THREE.NoColorSpace;tex.needsUpdate=true;
+  return tex;
+}
+function rewrapRingTrace(template:ReturnType<typeof createPetRingTraceData>):ReturnType<typeof createPetRingTraceData>{
+  const triangles=cloneDataTex(template.triangles),nodes=cloneDataTex(template.nodes),uvs=cloneDataTex(template.uvs);
+  return {...template,triangles,nodes,uvs,dispose(){triangles.dispose();nodes.dispose();uvs.dispose();}};
+}
+// Pool preparation clones share geometries. Active & parked models share live GPU DataTextures
+// until the final owner disposes; CPU BVH float arrays remain WeakMap-cached on the geometry
+// so re-acquiring never rebuilds the 24k-triangle BVH tree.
 const traces=new WeakMap<THREE.BufferGeometry,Map<string,{data:ReturnType<typeof createPetRingTraceData>;owners:number}>>();
+const cpuTraces=new WeakMap<THREE.BufferGeometry,Map<string,ReturnType<typeof createPetRingTraceData>>>();
 function acquireTrace(root:THREE.Object3D,asset:ProductAsset){
   root.updateMatrixWorld(true);
   const inverse=root.matrixWorld.clone().invert(),parts:string[]=[];
@@ -23,10 +34,28 @@ function acquireTrace(root:THREE.Object3D,asset:ProductAsset){
   });
   const key=parts.join('|'),map=traces.get(first!)??new Map();traces.set(first!,map);
   let entry=map.get(key);
-  if(!entry){entry={data:createPetRingTraceData(root,asset),owners:0};map.set(key,entry);}
+  if(!entry){
+    const cpuMap=first?(cpuTraces.get(first)??new Map()):undefined;
+    if(first&&cpuMap)cpuTraces.set(first,cpuMap);
+    const cachedTemplate=cpuMap?.get(key);
+    const built=cachedTemplate?rewrapRingTrace(cachedTemplate):createPetRingTraceData(root,asset);
+    if(cpuMap&&!cachedTemplate)cpuMap.set(key,built);
+    entry={data:built,owners:0};
+    map.set(key,entry);
+  }
   entry.owners++;
   let released=false;
-  return {data:entry.data,release(){if(released)return;released=true;if(--entry.owners===0){entry.data.dispose();map.delete(key);}}};
+  return {
+    data:entry.data,
+    release(){
+      if(released)return;
+      released=true;
+      if(--entry!.owners===0){
+        entry!.data.dispose();
+        map.delete(key);
+      }
+    },
+  };
 }
 
 /** The rendered mesh remains untouched. Only optical intersections receive an

@@ -94,13 +94,13 @@ const SceneCanvas = forwardRef<SceneCanvasHandle, Props>(function SceneCanvas(
   const panKeysRef = useRef<Set<"w" | "a" | "s" | "d">>(new Set());
   const orbitKeysRef = useRef<Set<"left" | "right">>(new Set());
   const fovKeysRef = useRef<Set<"up" | "down">>(new Set());
-  const propsRef = useRef({ model, settings, artwork, sleeveArtwork, capTopArtwork, bottomArtwork, artworkEditing, onStatus, onQualityChange, qualityPreference, paintBackground, onHoverTarget, onPickTarget });
+  const propsRef = useRef({ model, settings, artwork, sleeveArtwork, capTopArtwork, bottomArtwork, artworkEditing, onStatus, onQualityChange, qualityPreference, displayScale, paintBackground, onHoverTarget, onPickTarget });
   const [readyVersion, setReadyVersion] = useState(0);
   const [status, setStatus] = useState("loading-model");
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   useEffect(() => {
-    propsRef.current = { model, settings, artwork, sleeveArtwork, capTopArtwork, bottomArtwork, artworkEditing, onStatus, onQualityChange, qualityPreference, paintBackground, onHoverTarget, onPickTarget };
+    propsRef.current = { model, settings, artwork, sleeveArtwork, capTopArtwork, bottomArtwork, artworkEditing, onStatus, onQualityChange, qualityPreference, displayScale, paintBackground, onHoverTarget, onPickTarget };
   });
 
   useImperativeHandle(
@@ -160,7 +160,7 @@ const SceneCanvas = forwardRef<SceneCanvasHandle, Props>(function SceneCanvas(
         try {
           owned = createMockupRuntime(hostRef.current, {
             enableWheelZoom: interaction !== "drag-only",
-            displayScale,
+            displayScale: propsRef.current.displayScale,
             environmentPreset: propsRef.current.settings.environment,
             spotLight: propsRef.current.settings.spotLight,
             qualityPreference: propsRef.current.qualityPreference ?? loadQualityPreference(),
@@ -223,7 +223,11 @@ const SceneCanvas = forwardRef<SceneCanvasHandle, Props>(function SceneCanvas(
       owned?.dispose();
       runtimeRef.current = null;
     };
-  }, [retry, interaction, displayScale]);
+  }, [retry, interaction]);
+
+  useEffect(() => {
+    runtimeRef.current?.setDisplayScale(displayScale);
+  }, [displayScale, readyVersion]);
 
   useEffect(() => {
     const runtime = runtimeRef.current;
@@ -269,10 +273,50 @@ const SceneCanvas = forwardRef<SceneCanvasHandle, Props>(function SceneCanvas(
         ? { type: "white" }
         : { type: "transparent" },
     );
-    if (!proceduralSubject) {
-      runtime.setMaterialOverrides(createMaterialOverrides(settings, model, getModelMaterialDefaults(model.id)));
-    }
-  }, [model, proceduralSubject, settings, readyVersion]);
+  }, [settings.sceneMode, readyVersion]);
+
+  useEffect(() => {
+    const runtime = runtimeRef.current;
+    if (!runtime || proceduralSubject) return;
+    runtime.setMaterialOverrides(createMaterialOverrides(settings, model, getModelMaterialDefaults(model.id)));
+    // Only re-sync WebGL material overrides when material-bearing preferences or model change
+    // (never on frame, resolution, grid, highlight, environment, or spotlight changes).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    model,
+    proceduralSubject,
+    readyVersion,
+    settings.metalness,
+    settings.roughness,
+    settings.labelOffset,
+    settings.liquidCustomized,
+    settings.liquidColor,
+    settings.liquidClarity,
+    settings.liquidDensity,
+    settings.liquidTurbidity,
+    settings.liquidBrightness,
+    settings.liquidScattering,
+    settings.liquidRoughness,
+    settings.liquidIor,
+    settings.liquidType,
+    settings.liquidSparkling,
+    settings.capColor,
+    settings.capMetalness,
+    settings.capRoughness,
+    settings.capTopMetalness,
+    settings.capTopRoughness,
+    settings.bottomMetalness,
+    settings.bottomRoughness,
+    settings.cupLidVisible,
+    settings.cupLidHoleSize,
+    settings.sleeveVisible,
+    settings.sleeveColor,
+    settings.sleeveMetalness,
+    settings.sleeveRoughness,
+    settings.bodyColor,
+    settings.bodyMetalness,
+    settings.bodyRoughness,
+  ]);
 
   useEffect(() => {
     if (qualityPreference !== undefined) {

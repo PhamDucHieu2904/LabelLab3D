@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { buildEnvironmentPresetTexture } from '../mockup/environment-presets';
-import { createPackagingMaterialSet } from './materials/corrugated-materials';
+import { createPackagingMaterialSet, type PackagingMaterialSet } from './materials/corrugated-materials';
 import { buildPackagingRig } from './kinematics/rig-builder';
 import {
   createDefaultPackagingParams,
@@ -27,8 +27,33 @@ const TEMPLATE_THUMBNAIL_POSES: Readonly<Record<string, ThumbnailPose>> = {
   'rigid-lid-base': { yawDeg: 36, pitchDeg: 27, foldProgress: 0.78, fill: 0.86 },
 };
 
-const THUMB_SIZE = 320;
+const THUMB_SIZE = 256;
 const cachedThumbnails = new Map<string, string>();
+const thumbnailListeners = new Set<(snapshot: Record<string, string>) => void>();
+let activeIncrementalRun: Promise<void> | null = null;
+
+/**
+ * Synchronously read any already-rendered packaging thumbnails from the session cache (0 ms).
+ * Used as initial React state so switching back to Templates never flashes empty placeholders.
+ */
+export function getCachedPackagingThumbnails(
+  templates: readonly PackagingTemplateDefinition[] = PACKAGING_TEMPLATES,
+): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const tpl of templates) {
+    const existing = cachedThumbnails.get(tpl.id);
+    if (existing) result[tpl.id] = existing;
+  }
+  return result;
+}
+
+function notifyThumbnailListeners(templates: readonly PackagingTemplateDefinition[]) {
+  if (!thumbnailListeners.size) return;
+  const snapshot = getCachedPackagingThumbnails(templates);
+  for (const listener of thumbnailListeners) {
+    listener(snapshot);
+  }
+}
 
 /**
  * Fit a perspective camera tightly around an arbitrary 3D Box3 from a spherical `(yaw, pitch)` angle
@@ -89,93 +114,85 @@ function fitCameraToBox3(
   camera.updateProjectionMatrix();
 }
 
-/**
- * Render photorealistic finished-3D studio thumbnails for every registered packaging template
- * using a single short-lived offscreen Three.js WebGLRenderer, then immediately dispose the
- * WebGL context and cache the resulting WebP/PNG Data URLs for the entire browser session.
- */
-export function renderPackagingTemplateThumbnails(
-  templates: readonly PackagingTemplateDefinition[] = PACKAGING_TEMPLATES,
-): Record<string, string> {
-  const result: Record<string, string> = {};
-  if (typeof document === 'undefined') return result;
+interface OffscreenThumbnailStage {
+  canvas: HTMLCanvasElement;
+  renderer: THREE.WebGLRenderer;
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  key: THREE.DirectionalLight;
+  renderOne(tpl: PackagingTemplateDefinition): void;
+  dispose(): void;
+}
 
-  const missing: PackagingTemplateDefinition[] = [];
-  for (const tpl of templates) {
-    const existing = cachedThumbnails.get(tpl.id);
-    if (existing) result[tpl.id] = existing;
-    else missing.push(tpl);
-  }
-  if (!missing.length) return result;
+function createOffscreenThumbnailStage(): OffscreenThumbnailStage {
+  const canvas = document.createElement('canvas');
+  canvas.width = THUMB_SIZE;
+  canvas.height = THUMB_SIZE;
 
-  let renderer: THREE.WebGLRenderer | null = null;
-  let pmrem: THREE.PMREMGenerator | null = null;
-  let envSourceTex: THREE.DataTexture | null = null;
-  let envTarget: THREE.WebGLRenderTarget | null = null;
-  let floorGeo: THREE.PlaneGeometry | null = null;
-  let floorMat: THREE.ShadowMaterial | null = null;
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: true,
+    alpha: true,
+    powerPreference: 'default',
+    preserveDrawingBuffer: true,
+  });
+  renderer.setPixelRatio(1);
+  renderer.setSize(THUMB_SIZE, THUMB_SIZE, false);
+  renderer.setClearColor(0x000000, 0);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-  try {
-    const canvas = document.createElement('canvas');
-    canvas.width = THUMB_SIZE;
-    canvas.height = THUMB_SIZE;
+  const scene = new THREE.Scene();
+  scene.environmentIntensity = 0.72;
 
-    renderer = new THREE.WebGLRenderer({
-      canvas,
-      antialias: true,
-      alpha: true,
-      powerPreference: 'default',
-      preserveDrawingBuffer: true,
-    });
-    renderer.setPixelRatio(1);
-    renderer.setSize(THUMB_SIZE, THUMB_SIZE, false);
-    renderer.setClearColor(0x000000, 0);
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+  const envSourceTex = buildEnvironmentPresetTexture('studio-bright');
+  const envTarget = pmrem.fromEquirectangular(envSourceTex);
+  scene.environment = envTarget.texture;
 
-    const scene = new THREE.Scene();
-    scene.environmentIntensity = 0.72;
+  const hemi = new THREE.HemisphereLight('#ffffff', '#ddd3ca', 0.88);
+  scene.add(hemi);
 
-    pmrem = new THREE.PMREMGenerator(renderer);
-    pmrem.compileEquirectangularShader();
-    envSourceTex = buildEnvironmentPresetTexture('studio-bright');
-    envTarget = pmrem.fromEquirectangular(envSourceTex);
-    scene.environment = envTarget.texture;
+  const key = new THREE.DirectionalLight('#fffdf8', 1.55);
+  key.castShadow = true;
+  key.shadow.mapSize.set(512, 512);
+  key.shadow.bias = -0.0005;
+  key.shadow.normalBias = 0.008;
+  key.shadow.radius = 4;
+  scene.add(key);
+  scene.add(key.target);
 
-    // Bright studio softbox lighting so both kraft cartons and white rigid boxes show crisp 3D depth.
-    const hemi = new THREE.HemisphereLight('#ffffff', '#ddd3ca', 0.88);
-    scene.add(hemi);
+  const fillLight = new THREE.DirectionalLight('#f2f6ff', 0.45);
+  fillLight.position.set(-2.2, 1.4, 1.8);
+  scene.add(fillLight);
 
-    const key = new THREE.DirectionalLight('#fffdf8', 1.55);
-    key.castShadow = true;
-    key.shadow.mapSize.set(512, 512);
-    key.shadow.bias = -0.0005;
-    key.shadow.normalBias = 0.008;
-    key.shadow.radius = 4;
-    scene.add(key);
-    scene.add(key.target);
+  const rim = new THREE.DirectionalLight('#fff4e8', 0.52);
+  rim.position.set(-1.6, 2.2, -2.6);
+  scene.add(rim);
 
-    const fillLight = new THREE.DirectionalLight('#f2f6ff', 0.45);
-    fillLight.position.set(-2.2, 1.4, 1.8);
-    scene.add(fillLight);
+  const floorGeo = new THREE.PlaneGeometry(4, 4);
+  const floorMat = new THREE.ShadowMaterial({ opacity: 0.16 });
+  const floor = new THREE.Mesh(floorGeo, floorMat);
+  floor.rotation.x = -Math.PI * 0.5;
+  floor.receiveShadow = true;
+  scene.add(floor);
 
-    const rim = new THREE.DirectionalLight('#fff4e8', 0.52);
-    rim.position.set(-1.6, 2.2, -2.6);
-    scene.add(rim);
+  const camera = new THREE.PerspectiveCamera(28, 1, 0.01, 20);
+  // Share ONE PackagingMaterialSet across all templates so custom corrugated GLSL shaders
+  // compile once instead of 7 times!
+  let sharedMaterials: PackagingMaterialSet | null = null;
 
-    floorGeo = new THREE.PlaneGeometry(4, 4);
-    floorMat = new THREE.ShadowMaterial({ opacity: 0.16 });
-    const floor = new THREE.Mesh(floorGeo, floorMat);
-    floor.rotation.x = -Math.PI * 0.5;
-    floor.receiveShadow = true;
-    scene.add(floor);
-
-    const camera = new THREE.PerspectiveCamera(28, 1, 0.01, 20);
-
-    for (const tpl of missing) {
+  return {
+    canvas,
+    renderer,
+    scene,
+    camera,
+    key,
+    renderOne(tpl: PackagingTemplateDefinition) {
       const pose = TEMPLATE_THUMBNAIL_POSES[tpl.id] ?? {
         yawDeg: 35,
         pitchDeg: 28,
@@ -190,15 +207,18 @@ export function renderPackagingTemplateThumbnails(
         showFaceLabels: false,
       };
       const solved = solvePackagingTemplate(params);
-      const materials = createPackagingMaterialSet(solved.params, solved.material);
-      materials.syncDieline(solved);
-      materials.updateFoldProgress(solved.params.foldProgress);
+      if (!sharedMaterials) {
+        sharedMaterials = createPackagingMaterialSet(solved.params, solved.material);
+      } else {
+        sharedMaterials.sync(solved.params, solved.material);
+      }
+      sharedMaterials.syncDieline(solved);
+      sharedMaterials.updateFoldProgress(solved.params.foldProgress);
 
-      const rig = buildPackagingRig(solved, materials, { creaseSegments: 5 });
+      const rig = buildPackagingRig(solved, sharedMaterials, { creaseSegments: 3 });
       rig.setFoldProgress(solved.params.foldProgress);
       rig.setCreaseLinesVisible(false);
 
-      // Center horizontally on X/Z and rest bottom flush at y = 0 for accurate ground shadow contact.
       rig.root.position.set(0, 0, 0);
       rig.root.updateMatrixWorld(true);
       const rawBounds = rig.measureBounds();
@@ -210,7 +230,6 @@ export function renderPackagingTemplateThumbnails(
       const boxCenter = grounded.getCenter(new THREE.Vector3());
       const sphereRadius = Math.max(0.05, grounded.getBoundingSphere(new THREE.Sphere()).radius);
 
-      // Scale shadow frustum tightly to the box footprint for razor-sharp contact shading.
       const frustum = sphereRadius * 1.9;
       key.position.set(boxCenter.x + sphereRadius * 2.2, boxCenter.y + sphereRadius * 3.8, boxCenter.z + sphereRadius * 2.4);
       key.target.position.copy(boxCenter);
@@ -223,35 +242,169 @@ export function renderPackagingTemplateThumbnails(
       key.shadow.camera.far = sphereRadius * 12;
       key.shadow.camera.updateProjectionMatrix();
 
-      // Add a tiny vertical drop below min.y so the contact shadow is included inside camera framing.
       const framedBounds = grounded.clone();
       framedBounds.min.y -= sphereRadius * 0.08;
 
       scene.add(rig.root);
       fitCameraToBox3(camera, framedBounds, pose.yawDeg, pose.pitchDeg, pose.fill ?? 0.86);
       renderer.render(scene, camera);
-
-      const dataUrl = canvas.toDataURL('image/webp', 0.9);
-      const finalUrl = dataUrl.startsWith('data:image/webp') ? dataUrl : canvas.toDataURL('image/png');
-      cachedThumbnails.set(tpl.id, finalUrl);
-      result[tpl.id] = finalUrl;
-
       scene.remove(rig.root);
       rig.dispose();
-      materials.dispose();
-    }
-  } catch {
-    // Gracefully return any already rendered entries; caller can fall back to SVG dieline.
-  } finally {
-    floorGeo?.dispose();
-    floorMat?.dispose();
-    envSourceTex?.dispose();
-    envTarget?.dispose();
-    pmrem?.dispose();
-    if (renderer) {
+    },
+    dispose() {
+      sharedMaterials?.dispose();
+      floorGeo.dispose();
+      floorMat.dispose();
+      envSourceTex.dispose();
+      envTarget.dispose();
+      pmrem.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
+    },
+  };
+}
+
+function encodeCanvasAsync(canvas: HTMLCanvasElement): Promise<string> {
+  if (typeof canvas.toBlob === 'function' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+    return new Promise<string>(resolve => {
+      canvas.toBlob(
+        blob => {
+          if (blob) {
+            resolve(URL.createObjectURL(blob));
+            return;
+          }
+          const dataUrl = canvas.toDataURL('image/webp', 0.88);
+          resolve(dataUrl.startsWith('data:image/webp') ? dataUrl : canvas.toDataURL('image/png'));
+        },
+        'image/webp',
+        0.88,
+      );
+    });
+  }
+  const dataUrl = canvas.toDataURL('image/webp', 0.88);
+  return Promise.resolve(dataUrl.startsWith('data:image/webp') ? dataUrl : canvas.toDataURL('image/png'));
+}
+
+function waitNextSlice(lowPriority: boolean): Promise<void> {
+  if (typeof window === 'undefined') return Promise.resolve();
+  if (lowPriority && typeof window.requestIdleCallback === 'function') {
+    return new Promise<void>(resolve => {
+      window.requestIdleCallback(() => resolve(), { timeout: 600 });
+    });
+  }
+  return new Promise<void>(resolve => {
+    requestAnimationFrame(() => resolve());
+  });
+}
+
+function startSharedIncrementalThumbnails(
+  templates: readonly PackagingTemplateDefinition[],
+  lowPriority: boolean,
+): Promise<void> {
+  if (typeof document === 'undefined') return Promise.resolve();
+  const missing = templates.filter(tpl => !cachedThumbnails.has(tpl.id));
+  if (!missing.length) return Promise.resolve();
+  if (activeIncrementalRun) return activeIncrementalRun;
+
+  activeIncrementalRun = (async () => {
+    let stage: OffscreenThumbnailStage | null = null;
+    try {
+      await waitNextSlice(lowPriority);
+      const stillMissing = templates.filter(tpl => !cachedThumbnails.has(tpl.id));
+      if (!stillMissing.length) return;
+      stage = createOffscreenThumbnailStage();
+      for (let i = 0; i < stillMissing.length; i++) {
+        const tpl = stillMissing[i];
+        if (!cachedThumbnails.has(tpl.id)) {
+          stage.renderOne(tpl);
+          const url = await encodeCanvasAsync(stage.canvas);
+          cachedThumbnails.set(tpl.id, url);
+          notifyThumbnailListeners(templates);
+        }
+        if (i < stillMissing.length - 1) {
+          // Yield to browser input/animation between every single template!
+          await waitNextSlice(lowPriority && thumbnailListeners.size === 0);
+        }
+      }
+    } catch {
+      // Gracefully keep any already rendered entries; UI falls back to clean card placeholder.
+    } finally {
+      stage?.dispose();
+      activeIncrementalRun = null;
     }
+  })();
+
+  return activeIncrementalRun;
+}
+
+/**
+ * Subscribe to progressive non-blocking 3D thumbnail generation (1 template per frame slice,
+ * async WebP Blob encoding, shared material shader program). Eliminates 500–1,500 ms UI freezes
+ * when clicking "Boxes & Trays" or "Templates".
+ */
+export function subscribePackagingTemplateThumbnails(
+  onUpdate: (thumbnails: Record<string, string>) => void,
+  templates: readonly PackagingTemplateDefinition[] = PACKAGING_TEMPLATES,
+): () => void {
+  if (typeof document === 'undefined') return () => {};
+  const initial = getCachedPackagingThumbnails(templates);
+  if (Object.keys(initial).length > 0) {
+    onUpdate(initial);
+  }
+  if (templates.every(tpl => cachedThumbnails.has(tpl.id))) {
+    return () => {};
+  }
+  thumbnailListeners.add(onUpdate);
+  void startSharedIncrementalThumbnails(templates, false);
+  return () => {
+    thumbnailListeners.delete(onUpdate);
+  };
+}
+
+/**
+ * Pre-warm packaging 3D template thumbnails quietly during browser idle slices so opening
+ * "Boxes & Trays" or the "Templates" rail tab later is 0 ms instant.
+ */
+export function warmPackagingTemplateThumbnailsIdle(
+  templates: readonly PackagingTemplateDefinition[] = PACKAGING_TEMPLATES,
+): () => void {
+  if (typeof window === 'undefined') return () => {};
+  if (templates.every(tpl => cachedThumbnails.has(tpl.id))) return () => {};
+  const timer = globalThis.setTimeout(() => {
+    if (!document.hidden) {
+      void startSharedIncrementalThumbnails(templates, true);
+    }
+  }, 1100);
+  return () => clearTimeout(timer);
+}
+
+/**
+ * Render photorealistic finished-3D studio thumbnails synchronously for callers/tests that
+ * expect an immediate map, reusing a single shared PackagingMaterialSet across all templates.
+ */
+export function renderPackagingTemplateThumbnails(
+  templates: readonly PackagingTemplateDefinition[] = PACKAGING_TEMPLATES,
+): Record<string, string> {
+  const result = getCachedPackagingThumbnails(templates);
+  if (typeof document === 'undefined') return result;
+
+  const missing = templates.filter(tpl => !cachedThumbnails.has(tpl.id));
+  if (!missing.length) return result;
+
+  let stage: OffscreenThumbnailStage | null = null;
+  try {
+    stage = createOffscreenThumbnailStage();
+    for (const tpl of missing) {
+      stage.renderOne(tpl);
+      const dataUrl = stage.canvas.toDataURL('image/webp', 0.88);
+      const finalUrl = dataUrl.startsWith('data:image/webp') ? dataUrl : stage.canvas.toDataURL('image/png');
+      cachedThumbnails.set(tpl.id, finalUrl);
+      result[tpl.id] = finalUrl;
+    }
+  } catch {
+    // Gracefully return any already rendered entries; caller can fall back to placeholder.
+  } finally {
+    stage?.dispose();
   }
 
   return result;

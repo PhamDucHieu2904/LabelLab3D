@@ -32,8 +32,25 @@ export default function MovingGrid({ enabled, style = "pink" }: { enabled: boole
     const surface = track.closest<HTMLElement>(".creative-space");
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const drift = new BackgroundAutodrift(backgroundConfig);
+    const measureTarget = surface ?? track;
+    let rectLeft = 0;
+    let rectTop = 0;
+    let rectHalfW = 1;
+    let rectHalfH = 1;
+    const updateBounds = () => {
+      const rect = measureTarget.getBoundingClientRect();
+      rectLeft = rect.left;
+      rectTop = rect.top;
+      rectHalfW = rect.width * 0.5;
+      rectHalfH = rect.height * 0.5;
+    };
+    updateBounds();
+    const boundsObserver = new ResizeObserver(updateBounds);
+    boundsObserver.observe(measureTarget);
+
     let raf = 0,
       last = 0,
+      lastPaint = 0,
       elapsed = 0,
       x = 0,
       y = 0,
@@ -41,10 +58,9 @@ export default function MovingGrid({ enabled, style = "pink" }: { enabled: boole
     let pointerAngle: number | undefined;
     const move = (event: PointerEvent) => {
       if (event.pointerType !== "mouse") return;
-      const rect = (surface ?? track).getBoundingClientRect();
       const velocity = backgroundPointerVelocity(
-        event.clientX - rect.left - rect.width / 2,
-        event.clientY - rect.top - rect.height / 2,
+        event.clientX - rectLeft - rectHalfW,
+        event.clientY - rectTop - rectHalfH,
         backgroundConfig.maxSpeed,
       );
       pointerAngle = Math.atan2(velocity.y, velocity.x);
@@ -54,8 +70,15 @@ export default function MovingGrid({ enabled, style = "pink" }: { enabled: boole
       drift.reset();
     };
     const tick = (now: number) => {
-      const dt = Math.min((now - last) / 1000, 0.05);
+      // Cap ambient grid DOM transform commits to ~30 FPS so backdrop-filter glass panels
+      // don't re-composite blurred backgrounds at 60–144 Hz while 3D WebGL renders.
+      if (lastPaint > 0 && now - lastPaint < 31) {
+        raf = requestAnimationFrame(tick);
+        return;
+      }
+      const dt = Math.min((now - last) / 1000, 0.06);
       last = now;
+      lastPaint = now;
       elapsed += dt;
       const target = pointerAngle ?? drift.direction(elapsed);
       angle +=
@@ -63,16 +86,18 @@ export default function MovingGrid({ enabled, style = "pink" }: { enabled: boole
         (1 - Math.exp(-dt / backgroundConfig.dampingSeconds));
       x = (x + Math.cos(angle) * backgroundConfig.maxSpeed * dt) % period;
       y = (y + Math.sin(angle) * backgroundConfig.maxSpeed * dt) % period;
-      track.style.transform = `translate3d(${x}px,${y}px,0)`;
+      track.style.transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0)`;
       raf = requestAnimationFrame(tick);
     };
     const sync = () => {
       cancelAnimationFrame(raf);
       if (!document.hidden && !reduced.matches) {
         last = performance.now();
+        lastPaint = 0;
         raf = requestAnimationFrame(tick);
       }
     };
+    window.addEventListener("scroll", updateBounds, { passive: true });
     surface?.addEventListener("pointermove", move, { passive: true });
     surface?.addEventListener("pointerleave", release);
     document.addEventListener("visibilitychange", sync);
@@ -80,6 +105,8 @@ export default function MovingGrid({ enabled, style = "pink" }: { enabled: boole
     sync();
     return () => {
       cancelAnimationFrame(raf);
+      boundsObserver.disconnect();
+      window.removeEventListener("scroll", updateBounds);
       surface?.removeEventListener("pointermove", move);
       surface?.removeEventListener("pointerleave", release);
       document.removeEventListener("visibilitychange", sync);

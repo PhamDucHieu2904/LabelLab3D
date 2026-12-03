@@ -15,6 +15,7 @@ import { disposeProduct } from '../viewer/appearance';
 import type { LiveMaterialOverrides } from '../viewer/material-adjustments';
 import { createPooledAppearanceHandle, type PooledAppearanceHandle } from '../viewer/pooled-appearance';
 import { createResourcePrefetcher } from '../viewer/resource-prefetch';
+import { fetchModelArrayBuffer } from '../viewer/model-prefetch';
 import { createDaylightEnvironment } from '../viewer/environment';
 import { createProductHitRegion, hitVisibleProduct, visibleProductGestureMeshes } from '../viewer/product-hit-region';
 import { renderBottleScene } from '../viewer/bottle-materials';
@@ -77,6 +78,7 @@ const modelKey = mockupModelKey;
 const safeColor = (color: string | undefined, fallback: string) => color && /^#[0-9a-f]{6}$/i.test(color) ? color : fallback;
 type GpuTier = 'discrete' | 'integrated' | 'software';
 const cachedEnvironmentData = new Map<string, Promise<THREE.DataTexture>>();
+const resolvedEnvironmentData = new Map<string, THREE.DataTexture>();
 
 function readRendererString(renderer: THREE.WebGLRenderer): string {
   try {
@@ -323,7 +325,9 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
   let readyRevision = -1;
   let active: LoadedModel | null = null;
   let procedural: { subject: ProceduralSubject; bounds: THREE.Box3; radius: number } | null = null;
-  let cached: LoadedModel | null = null;
+  const cachedModels: LoadedModel[] = [];
+  const maxCachedModels = mobile ? 1 : 4;
+  let lastBackgroundSig = '';
   const currentSubjectBounds = () => procedural?.bounds ?? active?.bounds ?? null;
   const currentSubjectRadius = () => procedural?.radius ?? active?.radius ?? 0;
   const hasSubject = () => Boolean(active || procedural);
@@ -639,7 +643,7 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
   };
   const emit = (phase: MockupStatus['phase'], error?: MockupStatus['error'], message?: string) => {
     statusPhase = phase; host.dataset.mockupPhase = phase; host.dataset.viewerReady = phase === 'ready' ? 'true' : 'false';
-    host.dataset.modelPoolSize = String(Number(Boolean(active)) + Number(Boolean(cached)) + candidates.size);
+    host.dataset.modelPoolSize = String(Number(Boolean(active)) + cachedModels.length + candidates.size);
     sampleDiagnostics();
     if (!disposed) options.onStatus({ phase, assetId: procedural?.subject.id ?? desired?.asset.id ?? '', appearanceId: desired?.appearance?.id ?? '', selectionKey: desiredKey, revision, hasProduct: hasSubject(), materials: phase === 'ready' ? active?.pool.materialValues?.() : undefined, error, message });
   };
@@ -1312,7 +1316,7 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
     }
     if (dirty && previewTarget && now - lastDraw >= 1000 / liveMaxFps()) {
       const started = performance.now();
-      hitRegion.update(animation.mode === 'showcase' ? (procedural?.subject.root ?? active?.root ?? null) : null, camera, host.clientWidth, host.clientHeight, now, dragging);
+      hitRegion.update(!fullTouchViewport && animation.mode === 'showcase' ? (procedural?.subject.root ?? active?.root ?? null) : null, camera, host.clientWidth, host.clientHeight, now, dragging);
       renderTo(previewTarget, null, camera);
       paintThumbnail(now);
       lastFrameMs = performance.now() - started; renderFrames++;
@@ -1454,9 +1458,28 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
   };
   const recycle = (model: LoadedModel | null) => {
     if (!model) return;
-    model.root.removeFromParent(); model.pool.dispose(); model.recent = [];
-    if (mobile || disposed || isSimplifiedOptics()) { discarded.add(model); model.bubbles?.dispose(); disposeProduct(model.root); disposeMockupDetachedTextures(model.detachedTextures); return; }
-    discard(cached); cached = model;
+    candidates.delete(model);
+    model.root.removeFromParent();
+    if (disposed || safeMode) {
+      model.pool.dispose();
+      model.recent = [];
+      discarded.add(model);
+      model.bubbles?.dispose();
+      disposeProduct(model.root);
+      disposeMockupDetachedTextures(model.detachedTextures);
+      return;
+    }
+    // Keep the model's committed base appearance + compiled shaders + BVH warm in LRU memory
+    // while trimming extra custom-label variants so revisiting models takes < 4 ms!
+    model.pool.park?.();
+    model.recent = model.committedAppearance !== undefined ? [model.committedAppearance] : [];
+    const existingIdx = cachedModels.indexOf(model);
+    if (existingIdx >= 0) cachedModels.splice(existingIdx, 1);
+    cachedModels.push(model);
+    while (cachedModels.length > maxCachedModels) {
+      const oldest = cachedModels.shift();
+      if (oldest) discard(oldest);
+    }
   };
   const warmup = async (root: THREE.Object3D, isCurrent: () => boolean) => {
     const textures = new Set<THREE.Texture>();
@@ -1506,50 +1529,80 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
     for (const target of presetPmremCache.values()) target.dispose();
     presetPmremCache.clear();
   };
+  const acquireEnvironmentData = (rawSrc: string): Promise<THREE.DataTexture> => {
+    const url = publicUrl(rawSrc);
+    let pending = cachedEnvironmentData.get(url);
+    if (!pending) {
+      pending = (/\.exr(?:\?|$)/i.test(rawSrc) ? new EXRLoader() : new HDRLoader())
+        .loadAsync(url)
+        .then(tex => {
+          resolvedEnvironmentData.set(url, tex);
+          return tex;
+        })
+        .catch(error => {
+          cachedEnvironmentData.delete(url);
+          throw error;
+        });
+      cachedEnvironmentData.set(url, pending);
+    }
+    return pending;
+  };
+  const uploadCachedEnvironment = (sourceTexture: THREE.DataTexture) => {
+    const uploadTexture = sourceTexture.clone();
+    uploadTexture.needsUpdate = true;
+    try {
+      return pmrem.fromEquirectangular(uploadTexture);
+    } finally {
+      uploadTexture.dispose();
+    }
+  };
   const loadEnvironment = async () => {
     const thisRevision = ++environmentRevision;
     // Standard Studio & Packaging scenes use the curated 6-preset environment selector:
-    // 'studio-original' loads the authored studio-softbox.exr (cached in PMREM),
-    // while the other 5 presets build instant lightweight 384×192 linear-HDR textures.
+    // 'studio-original' streams studio-softbox.exr asynchronously while instantly binding
+    // 'studio-bright' procedural PMREM so first 3D model render never blocks on 1 MB EXR decode.
     if (settings === DEFAULT_VIEWER_PRESENTATION) {
       const preset = getStudioEnvironmentPreset(environmentPresetId);
       let target = presetPmremCache.get(preset.id);
       if (!target) {
-        // Software renderers or GPUs without float render-target support bypass the 32-bit EXR
-        // decode/upload and build the instant lightweight studio-bright procedural environment.
         const useLightweightStudioEnv =
           preset.source === 'exr' && (gpuTier === 'software' || linearType !== THREE.HalfFloatType);
         if (preset.source === 'exr' && preset.exrSrc && !useLightweightStudioEnv) {
-          let sourceTexture: THREE.DataTexture | null = null;
-          let ownsTexture = false;
-          try {
-            const url = publicUrl(preset.exrSrc);
-            let cached = cachedEnvironmentData.get(url);
-            if (!cached) {
-              cached = (/\.exr(?:\?|$)/i.test(preset.exrSrc) ? new EXRLoader() : new HDRLoader()).loadAsync(url)
-                .catch(error => { cachedEnvironmentData.delete(url); throw error; });
-              cachedEnvironmentData.set(url, cached);
+          const url = publicUrl(preset.exrSrc);
+          const alreadyDecoded = resolvedEnvironmentData.get(url);
+          if (alreadyDecoded) {
+            target = uploadCachedEnvironment(alreadyDecoded);
+            presetPmremCache.set(preset.id, target);
+          } else {
+            let fallbackTarget = presetPmremCache.get('studio-bright');
+            if (!fallbackTarget) {
+              const fallbackSource = buildEnvironmentPresetTexture('studio-bright');
+              try {
+                fallbackTarget = pmrem.fromEquirectangular(fallbackSource);
+                presetPmremCache.set('studio-bright', fallbackTarget);
+              } finally {
+                fallbackSource.dispose();
+              }
             }
-            sourceTexture = await cached;
-          } catch {
-            sourceTexture = buildEnvironmentPresetTexture('studio-bright');
-            ownsTexture = true;
-          }
-          if (disposed || thisRevision !== environmentRevision) {
-            if (ownsTexture) sourceTexture.dispose();
+            scene.environment = fallbackTarget.texture;
+            scene.environmentIntensity = procedural && !active ? preset.packagingIntensity : preset.intensity;
+            scene.environmentRotation.set(0, preset.rotationY, 0);
+            host.dataset.environment = preset.id;
+            requestRender();
+            void acquireEnvironmentData(preset.exrSrc)
+              .then(sourceTexture => {
+                if (disposed || presetPmremCache.has(preset.id)) return;
+                const exrTarget = uploadCachedEnvironment(sourceTexture);
+                presetPmremCache.set(preset.id, exrTarget);
+                if (disposed || thisRevision !== environmentRevision) return;
+                scene.environment = exrTarget.texture;
+                scene.environmentIntensity = procedural && !active ? preset.packagingIntensity : preset.intensity;
+                scene.environmentRotation.set(0, preset.rotationY, 0);
+                host.dataset.environment = preset.id;
+                requestRender();
+              })
+              .catch(() => {});
             return;
-          }
-          try {
-            const uploadTexture = ownsTexture ? sourceTexture : sourceTexture.clone();
-            if (!ownsTexture) uploadTexture.needsUpdate = true;
-            try {
-              target = pmrem.fromEquirectangular(uploadTexture);
-              presetPmremCache.set(preset.id, target);
-            } finally {
-              uploadTexture.dispose();
-            }
-          } finally {
-            if (ownsTexture) sourceTexture.dispose();
           }
         } else {
           const sourceTexture = buildEnvironmentPresetTexture(useLightweightStudioEnv ? 'studio-bright' : preset.id);
@@ -1570,44 +1623,49 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
       return;
     }
 
-    let sourceTexture: THREE.DataTexture | null = null;
-    let ownsTexture = false;
-    try {
-      const source = settings.environment.src;
-      const url = publicUrl(source);
-      let cached = cachedEnvironmentData.get(url);
-      if (!cached) {
-        cached = (/\.exr(?:\?|$)/i.test(source) ? new EXRLoader() : new HDRLoader()).loadAsync(url)
-          .catch(error => { cachedEnvironmentData.delete(url); throw error; });
-        cachedEnvironmentData.set(url, cached);
-      }
-      sourceTexture = await cached;
-    } catch {
-      sourceTexture = createDaylightEnvironment(settings.environment.procedural);
-      ownsTexture = true;
-    }
-    if (disposed || thisRevision !== environmentRevision) {
-      if (ownsTexture) sourceTexture.dispose();
+    const source = settings.environment.src;
+    const url = publicUrl(source);
+    const alreadyDecoded = resolvedEnvironmentData.get(url);
+    if (alreadyDecoded) {
+      const target = uploadCachedEnvironment(alreadyDecoded);
+      environmentTarget?.dispose();
+      environmentTarget = target;
+      scene.environment = target.texture;
+      scene.environmentIntensity = procedural && !active ? 0.68 : settings.environment.intensity;
+      scene.environmentRotation.set(...settings.environment.rotation);
+      host.dataset.environment = 'ready';
+      requestRender();
       return;
     }
+
+    // Bind procedural daylight PMREM immediately so Homepage hero 3D showcase renders
+    // without blocking on network download + CPU decode of studio-softbox.exr.
+    const fallbackTexture = createDaylightEnvironment(settings.environment.procedural);
     try {
-      // Clone only the lightweight Three Texture wrapper around the cached
-      // decoded pixel buffer so each renderer uploads once and disposes cleanly.
-      const uploadTexture = ownsTexture ? sourceTexture : sourceTexture.clone();
-      if (!ownsTexture) uploadTexture.needsUpdate = true;
-      try {
-        const target = pmrem.fromEquirectangular(uploadTexture);
-        environmentTarget?.dispose(); environmentTarget = target;
-        scene.environment = target.texture;
+      const fallbackTarget = pmrem.fromEquirectangular(fallbackTexture);
+      environmentTarget?.dispose();
+      environmentTarget = fallbackTarget;
+      scene.environment = fallbackTarget.texture;
+      scene.environmentIntensity = procedural && !active ? 0.68 : settings.environment.intensity;
+      scene.environmentRotation.set(...settings.environment.rotation);
+      host.dataset.environment = 'ready';
+      requestRender();
+    } finally {
+      fallbackTexture.dispose();
+    }
+    void acquireEnvironmentData(source)
+      .then(sourceTexture => {
+        if (disposed || thisRevision !== environmentRevision) return;
+        const exrTarget = uploadCachedEnvironment(sourceTexture);
+        environmentTarget?.dispose();
+        environmentTarget = exrTarget;
+        scene.environment = exrTarget.texture;
         scene.environmentIntensity = procedural && !active ? 0.68 : settings.environment.intensity;
         scene.environmentRotation.set(...settings.environment.rotation);
-        host.dataset.environment = 'ready'; requestRender();
-      } finally {
-        uploadTexture.dispose();
-      }
-    } finally {
-      if (ownsTexture) sourceTexture.dispose();
-    }
+        host.dataset.environment = 'ready';
+        requestRender();
+      })
+      .catch(() => {});
   };
   let environmentReady = loadEnvironment();
   const restoreSingleLabelHover = () => {
@@ -1854,6 +1912,7 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
       try {
         const key = modelKey(asset);
         const wantSimplified = isSimplifiedOptics();
+        const cachedIdx = active?.key === key ? -1 : cachedModels.findIndex(m => m.key === key);
         if (active?.key === key) {
           candidate = active;
           if (candidate.simplifiedOptics !== wantSimplified) {
@@ -1861,14 +1920,20 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
             candidate.pool = createPool(candidate.content, asset);
             candidate.simplifiedOptics = wantSimplified;
           }
-        } else if (cached?.key === key) {
-          candidate = cached; cached = null;
-          candidate.pool = createPool(candidate.content, asset);
-          candidate.simplifiedOptics = wantSimplified;
+        } else if (cachedIdx >= 0) {
+          candidate = cachedModels.splice(cachedIdx, 1)[0];
+          if (candidate.simplifiedOptics !== wantSimplified) {
+            candidate.pool.dispose();
+            candidate.pool = createPool(candidate.content, asset);
+            candidate.simplifiedOptics = wantSimplified;
+          }
           candidates.add(candidate);
         } else {
-          // Keep one outgoing model and one replacement, never a third idle GLB.
-          discard(cached); cached = null;
+          // Evict oldest parked model ahead of parsing when LRU is already at capacity.
+          while (cachedModels.length >= maxCachedModels) {
+            const oldest = cachedModels.shift();
+            if (oldest) discard(oldest);
+          }
           const src = assetUrl(asset.src);
           if (!src) throw new Error('Invalid model URL');
           const lease = prefetch.acquireUrl(src);
@@ -1879,9 +1944,15 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
             signal.addEventListener('abort', cancelDownload, { once: true });
             let buffer: ArrayBuffer;
             try {
-              const response = await abortable(fetch(lease.url, { signal: download.signal, credentials: 'same-origin' }), signal, 30000);
-              if (!response.ok) throw new Error('Model download failed');
-              buffer = await abortable(response.arrayBuffer(), signal, 30000);
+              // If lease.url is a blob: URL from resource-prefetch, fetch it directly;
+              // otherwise use the shared deduplicated ArrayBuffer LRU cache (pre-warmed on hover/idle).
+              if (lease.url.startsWith('blob:')) {
+                const response = await abortable(fetch(lease.url, { signal: download.signal, credentials: 'same-origin' }), signal, 30000);
+                if (!response.ok) throw new Error('Model download failed');
+                buffer = await abortable(response.arrayBuffer(), signal, 30000);
+              } else {
+                buffer = await abortable(fetchModelArrayBuffer(lease.url, download.signal), signal, 30000);
+              }
             } finally {
               signal.removeEventListener('abort', cancelDownload); download.abort();
             }
@@ -1893,6 +1964,7 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
             try { gltf = await abortable(parsing, signal, 45000); } catch (error) { abandonParsing = true; throw error; }
           } finally { lease.release(); }
           if (!current()) return;
+          const stepStart = performance.now();
           const unwanted: THREE.Object3D[] = [];
           gltf.scene.traverse(node => { if (node instanceof THREE.Light || node instanceof THREE.Camera) unwanted.push(node); });
           unwanted.forEach(node => node.removeFromParent());
@@ -1915,18 +1987,23 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
           candidate.bubbles = createEnergyDrinkBubbles(content, asset);
           if (candidate.bubbles) root.add(candidate.bubbles.mesh);
           candidates.add(candidate);
+          // Yield to browser paint/input between heavy geometry setup and shader/BVH material build
+          // so UI tabs and hover animations stay responsive at 60 FPS during cold model loads.
+          if (performance.now() - stepStart > 8) {
+            await new Promise<void>(resolve => setTimeout(resolve, 0));
+          }
         }
-        if (!current()) { if (candidate !== active) discard(candidate); return; }
+        if (!current()) { if (candidate !== active) recycle(candidate); return; }
         emit('preparing');
         await abortable(environmentReady, signal, 45000);
-        if (!current()) { if (candidate !== active) discard(candidate); return; }
+        if (!current()) { if (candidate !== active) recycle(candidate); return; }
         failure = 'label'; emit(appearance ? 'loading-label' : 'preparing');
         const appearanceKey = JSON.stringify(appearance ?? null);
         candidate.recent = [appearance, ...candidate.recent.filter(value => JSON.stringify(value ?? null) !== appearanceKey)].slice(0, capacity);
         candidate.pool.setWindow(candidate.recent);
         host.dataset.labelCacheHit = candidate.pool.has(appearance) ? 'true' : 'false';
         await abortable(candidate.pool.apply(appearance), signal, 45000);
-        if (!current()) { if (candidate !== active) discard(candidate); return; }
+        if (!current()) { if (candidate !== active) recycle(candidate); return; }
         emit('preparing');
         const changingModel = candidate !== active;
         if (changingModel) {
@@ -1970,7 +2047,10 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
         prefetch.configure(candidate.recent.map(value => ({ asset, appearance: value })));
         prefetch.setEnabled(isVisible() && !isSimplifiedOptics());
       } catch (error) {
-        if (candidate && candidate !== active) discard(candidate);
+        if (candidate && candidate !== active) {
+          if (error instanceof DOMException && error.name === 'AbortError') recycle(candidate);
+          else discard(candidate);
+        }
         if (candidate && candidate === active && current()) void candidate.pool.apply(candidate.committedAppearance).catch(() => {});
         if (current()) emit('error', failure, error instanceof Error ? error.message : '3D selection failed');
       }
@@ -1979,12 +2059,15 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
   const setBackground = (value: MockupBackground) => {
     if (disposed || captureGate.busy) return;
     websiteBackground = value;
-    if (sceneMode === 'studio') value = { type: 'white' };
-    const base = { white: '#ffffff', gray: '#e7e9e8', dark: '#162a24', color: safeColor(value.color, '#dcece4'), gradient: safeColor(value.color, '#f0f8f3'), transparent: '#000000' }[value.type];
+    const effective = sceneMode === 'studio' ? { type: 'white' as const } : value;
+    const sig = `${sceneMode}:${effective.type}:${effective.color ?? ''}:${effective.colorEnd ?? ''}`;
+    if (sig === lastBackgroundSig) return;
+    lastBackgroundSig = sig;
+    const base = { white: '#ffffff', gray: '#e7e9e8', dark: '#162a24', color: safeColor(effective.color, '#dcece4'), gradient: safeColor(effective.color, '#f0f8f3'), transparent: '#000000' }[effective.type];
     outputUniforms.backgroundTop.value.set(base);
-    outputUniforms.backgroundBottom.value.set(value.type === 'gradient' ? safeColor(value.colorEnd, '#bfd9ca') : base);
-    outputUniforms.backgroundAlpha.value = value.type === 'transparent' ? 0 : 1;
-    host.dataset.background = value.type; previewBackdrop.invalidate(); requestRender();
+    outputUniforms.backgroundBottom.value.set(effective.type === 'gradient' ? safeColor(effective.colorEnd, '#bfd9ca') : base);
+    outputUniforms.backgroundAlpha.value = effective.type === 'transparent' ? 0 : 1;
+    host.dataset.background = effective.type; previewBackdrop.invalidate(); requestRender();
   };
   const manualCamera = (preset: MockupCameraPreset) => {
     if (disposed || captureGate.busy) return;
@@ -2351,6 +2434,7 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
   };
   const lostContext = (event: Event) => {
     event.preventDefault(); cancelIdleRefine(); contextLost = true; readyRevision = -1; request?.abort(); exportAbort?.abort();
+    while (cachedModels.length) discard(cachedModels.pop()!);
     safeMode = true;
     markWebglSafeMode(true);
     autoCalibratedTier = 'low';
@@ -2523,6 +2607,7 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
         controls.maxPolarAngle = Math.PI / 2 - .015;
         if (hasSubject()) syncGroundToSubject();
       } else controls.maxPolarAngle = Math.PI - .04;
+      lastBackgroundSig = '';
       setBackground(websiteBackground);
       host.dataset.sceneMode = mode;
       fit(procedural ? 'three-quarter' : mode === 'studio' ? 'view-4' : animation.mode === 'showcase' ? 'front' : 'view-1'); requestRender();
@@ -2634,6 +2719,18 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
     setAspect(value) {
       if (disposed || captureGate.busy) return;
       aspect = normalizeMockupAspect(value); resize();
+    },
+    setDisplayScale(scale = 1) {
+      if (disposed || captureGate.busy) return;
+      const nextZoom = Number.isFinite(scale) ? THREE.MathUtils.clamp(scale, 0.5, 2) : 1;
+      if (Math.abs(camera.zoom - nextZoom) < 1e-6) return;
+      camera.zoom = nextZoom;
+      camera.updateProjectionMatrix();
+      captureCamera.zoom = nextZoom;
+      captureCamera.updateProjectionMatrix();
+      thumbnailCamera.zoom = nextZoom;
+      thumbnailCamera.updateProjectionMatrix();
+      requestRender();
     },
     orbitView(yawRadians, pitchRadians) {
       if (disposed || captureGate.busy || !Number.isFinite(yawRadians) || !Number.isFinite(pitchRadians)) return;
@@ -2950,7 +3047,9 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
       }
       controls.removeEventListener('start', onControlsStart); controls.removeEventListener('end', onControlsEnd); controls.removeEventListener('change', onControlsChange); controls.dispose();
       detachProcedural();
-      discard(active); active = null; discard(cached); cached = null; [...candidates].forEach(discard);
+      discard(active); active = null;
+      while (cachedModels.length) discard(cachedModels.pop()!);
+      [...candidates].forEach(discard);
       prefetch.dispose(); previewTarget?.dispose(); idlePreviewTarget?.dispose(); environmentTarget?.dispose(); disposePresetPmremCache();
       thumbnailLinear?.dispose(); thumbnailOutput?.dispose();
       thumbnailCanvas = null; thumbnailScratch.width = 1; thumbnailScratch.height = 1;

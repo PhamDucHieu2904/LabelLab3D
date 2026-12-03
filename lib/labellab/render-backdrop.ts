@@ -21,13 +21,53 @@ export function prepareRenderBackdrop(style: ScenePreferences['style'] = 'pink')
   return pending;
 }
 
+interface CachedBackdropRefs {
+  surface: Element | null;
+  trackEl: Element | null;
+  glowEl: Element | null;
+}
+
+const backdropDomCache = new WeakMap<HTMLElement, CachedBackdropRefs>();
+
+function resolveBackdropRefs(host: HTMLElement): CachedBackdropRefs {
+  let refs = backdropDomCache.get(host);
+  if (!refs || (refs.surface && !refs.surface.isConnected)) {
+    const surface = host.closest('.creative-space');
+    refs = {
+      surface,
+      trackEl: surface?.querySelector('.moving-grid > div') ?? null,
+      glowEl: surface?.querySelector('.product-highlight') ?? null,
+    };
+    backdropDomCache.set(host, refs);
+  } else {
+    if (!refs.trackEl || !refs.trackEl.isConnected) {
+      refs.trackEl = refs.surface?.querySelector('.moving-grid > div') ?? null;
+    }
+    if (!refs.glowEl || !refs.glowEl.isConnected) {
+      refs.glowEl = refs.surface?.querySelector('.product-highlight') ?? null;
+    }
+  }
+  return refs;
+}
+
 /** Freeze scene decoration coordinates once; UI panels never enter the image. */
 export function snapshotRenderBackdrop(host: HTMLElement, settings: ScenePreferences, aspect: number) {
+  if (settings.transparent || settings.sceneMode === 'studio') {
+    const width = Math.max(1, host.clientWidth);
+    const height = Math.max(1, host.clientHeight);
+    return {
+      ...settings,
+      crop: centeredMockupCrop(width, height, aspect),
+      gridX: 0,
+      gridY: 0,
+      glow: undefined,
+    };
+  }
   const view = host.getBoundingClientRect();
   const crop = centeredMockupCrop(view.width, view.height, aspect);
-  const surface = host.closest('.creative-space');
-  const track = surface?.querySelector('.moving-grid > div')?.getBoundingClientRect();
-  const glow = surface?.querySelector('.product-highlight')?.getBoundingClientRect();
+  const refs = resolveBackdropRefs(host);
+  const track = settings.grid ? refs.trackEl?.getBoundingClientRect() : undefined;
+  const glow = settings.style !== 'white' && settings.highlight ? refs.glowEl?.getBoundingClientRect() : undefined;
   return {
     ...settings, crop,
     gridX: track ? track.left - view.left : 0,

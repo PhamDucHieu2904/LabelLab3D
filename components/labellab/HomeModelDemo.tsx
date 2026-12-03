@@ -10,6 +10,7 @@ import {
   type HeroLightMoodId,
   type HeroShowcaseScene,
 } from "@/lib/labellab/hero-artwork";
+import { prefetchModelAsset } from "@/lib/viewer/model-prefetch";
 import type { MockupBackdropPainter, MockupStatus } from "@/lib/mockup/contracts";
 import { createPackagingSubject, type PackagingSubjectController } from "@/lib/packaging-cad/adapter";
 import { createDefaultPackagingParams } from "@/lib/packaging-cad/templates/registry";
@@ -44,22 +45,35 @@ export default function HomeModelDemo({
   const [packagingSubject, setPackagingSubject] = useState<PackagingSubjectController | null>(null);
 
   const model = useMemo(() => getLabModel(scene.modelId), [scene.modelId]);
-  const [loadedDemoArt, setLoadedDemoArt] = useState<{ sceneId: string; url: string } | null>(null);
+  const [loadedDemoArt, setLoadedDemoArt] = useState<{ sceneId: string; url: string; failed?: boolean } | null>(null);
 
   const cachedDemoArt =
     scene.kind === "beverage" ? getCachedHeroLabelArtworkUrl(scene.id) : undefined;
   const demoArtwork =
     scene.kind === "beverage"
-      ? (cachedDemoArt ?? (loadedDemoArt?.sceneId === scene.id ? loadedDemoArt.url : undefined))
+      ? (cachedDemoArt ?? (loadedDemoArt?.sceneId === scene.id ? loadedDemoArt.url || undefined : undefined))
       : undefined;
+  const demoArtPending =
+    scene.kind === "beverage" &&
+    !customArtworkUrl &&
+    Boolean(scene.demoLabelUrl) &&
+    !cachedDemoArt &&
+    loadedDemoArt?.sceneId !== scene.id;
+
+  // Kick off GLB ArrayBuffer download in parallel with the hero label WebP so select() runs once!
+  useEffect(() => {
+    if (scene.kind === "beverage") {
+      prefetchModelAsset(model.asset.src, "hover");
+    }
+  }, [scene.kind, model.asset.src]);
 
   // Fetch and register the static WebP demo label for the active beverage showcase scene.
   useEffect(() => {
     if (scene.kind !== "beverage" || cachedDemoArt) return;
     let cancelled = false;
     void loadHeroLabelArtworkUrl(scene.id).then((url) => {
-      if (!cancelled && url) {
-        setLoadedDemoArt({ sceneId: scene.id, url });
+      if (!cancelled) {
+        setLoadedDemoArt({ sceneId: scene.id, url: url ?? "", failed: !url });
       }
     });
     return () => {
@@ -67,17 +81,15 @@ export default function HomeModelDemo({
     };
   }, [scene.id, scene.kind, cachedDemoArt]);
 
-  // Mount a luxury obsidian + gold-foil 3D rigid CAD box when the packaging showcase scene is active.
+  // Lazily build and retain the luxury obsidian + gold-foil 3D rigid CAD box across hero tab switches
+  // so revisiting the Box 3D tab is 0 ms instant, disposing cleanly only on component unmount.
   useEffect(() => {
     if (scene.kind !== "packaging") {
-      if (packagingRef.current) {
-        packagingRef.current.setFoldPlaying(false);
-        packagingRef.current.dispose();
-        packagingRef.current = null;
-      }
-      /* eslint-disable react-hooks/set-state-in-effect */
-      setPackagingSubject(null);
-      /* eslint-enable react-hooks/set-state-in-effect */
+      packagingRef.current?.setFoldPlaying(false);
+      return;
+    }
+    if (packagingRef.current) {
+      setPackagingSubject(packagingRef.current);
       return;
     }
 
@@ -103,15 +115,17 @@ export default function HomeModelDemo({
     });
     packagingRef.current = subject;
     setPackagingSubject(subject);
+  }, [scene.kind, scene.templateId]);
 
+  useEffect(() => {
     return () => {
-      subject.setFoldPlaying(false);
-      subject.dispose();
-      if (packagingRef.current === subject) {
+      if (packagingRef.current) {
+        packagingRef.current.setFoldPlaying(false);
+        packagingRef.current.dispose();
         packagingRef.current = null;
       }
     };
-  }, [scene.kind, scene.templateId]);
+  }, []);
 
   // Sync live 60 FPS folding playback on the 3D CAD box scene.
   useEffect(() => {
@@ -184,7 +198,7 @@ export default function HomeModelDemo({
         ref={canvasRef}
         model={model}
         proceduralSubject={scene.kind === "packaging" ? packagingSubject : null}
-        deferSelection={scene.kind === "packaging" && !packagingSubject}
+        deferSelection={(scene.kind === "packaging" && !packagingSubject) || demoArtPending}
         subjectName={scene.badgeEn}
         settings={settings}
         artwork={activeArtwork}

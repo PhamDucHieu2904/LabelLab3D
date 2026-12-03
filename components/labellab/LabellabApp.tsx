@@ -143,6 +143,8 @@ import {
   type QualityRuntimeReport,
 } from "@/lib/mockup/quality-tier";
 import { STUDIO_CAMERA_PRESETS } from "@/lib/mockup/camera-presets";
+import { prefetchModelAsset, scheduleIdleModelPrefetch } from "@/lib/viewer/model-prefetch";
+import { warmPackagingTemplateThumbnailsIdle } from "@/lib/packaging-cad/thumbnail-renderer";
 import studioTheme from "./StudioNeutral.module.css";
 import modelLibrary from "./ModelLibrary.module.css";
 import SceneCanvas, { type SceneCanvasHandle } from "./SceneCanvas";
@@ -457,19 +459,49 @@ export default function LabellabApp() {
   const activeFamily = getLabModelFamilyById(activeFamilyId);
   const variantsOpen = activeTool === "models" && !modal && !!activeFamily && activeFamily.variants.length > 1 &&
     visibleModelFamilies.some((family) => family.id === activeFamily.id);
-  const update = <K extends keyof ScenePreferences>(
+  const update = useCallback(<K extends keyof ScenePreferences>(
     key: K,
     value: ScenePreferences[K],
-  ) => { if (!exportBusy) setSettings((current) => ({ ...current, [key]: value })); };
+  ) => {
+    setSettings((current) => (current[key] === value ? current : { ...current, [key]: value }));
+  }, []);
+  const patchSettings = useCallback((patch: Partial<ScenePreferences>) => {
+    setSettings((current) => ({ ...current, ...patch }));
+  }, []);
+  const handleSceneStatus = useCallback((value: MockupStatus) => {
+    setStatus(value.phase);
+  }, []);
 
   const activePackagingTemplate = useMemo(
     () => getPackagingTemplate(packagingParams.templateId),
     [packagingParams.templateId],
   );
-  const solvedPackaging = useMemo(
-    () => solvePackagingTemplate(packagingParams),
-    [packagingParams],
-  );
+  // Exclude 60 Hz foldProgress & viewport overlay flags from CAD geometry solving so fold playback
+  // and overlay toggles never re-run polygon CAD + 2D SVG dieline generation 60 times/sec!
+  const structuralPackagingKey = useMemo(() => {
+    const {
+      foldProgress: _fp,
+      showDimensions: _sd,
+      showFaceLabels: _sf,
+      showCreaseLines: _sc,
+      ...structural
+    } = packagingParams;
+    void _fp; void _sd; void _sf; void _sc;
+    return JSON.stringify(structural);
+  }, [packagingParams]);
+  const solvedPackaging = useMemo(() => {
+    const structural = JSON.parse(structuralPackagingKey) as Omit<
+      PackagingParams,
+      "foldProgress" | "showDimensions" | "showFaceLabels" | "showCreaseLines"
+    >;
+    return solvePackagingTemplate({
+      ...structural,
+      foldProgress: 0,
+      showDimensions: false,
+      showFaceLabels: false,
+      showCreaseLines: true,
+    });
+  }, [structuralPackagingKey]);
   useEffect(() => {
     let active = true;
     void fetchSiteConfigCached<{
@@ -1198,21 +1230,78 @@ export default function LabellabApp() {
     [accountUser, refreshAccount],
   );
 
+  // Debounce high-frequency localStorage writes (60 Hz fold playback & material slider drags)
+  // while flushing immediately on tab hide/unload so user state is never lost.
+  const settingsRef = useRef(settings);
   useEffect(() => {
-    if (hydrated && !isPackaging) savePreferences(settings);
+    settingsRef.current = settings;
+  }, [settings]);
+  useEffect(() => {
+    if (!hydrated || isPackaging) return;
+    const timer = window.setTimeout(() => savePreferences(settings), 220);
+    return () => window.clearTimeout(timer);
   }, [settings, hydrated, isPackaging]);
   useEffect(() => {
     if (hydrated) saveDomain(domain);
   }, [domain, hydrated]);
   useEffect(() => {
-    if (hydrated) savePackagingParams(packagingParams);
+    if (!hydrated) return;
+    const timer = window.setTimeout(() => savePackagingParams(packagingParams), 240);
+    return () => window.clearTimeout(timer);
   }, [packagingParams, hydrated]);
   useEffect(() => {
-    if (hydrated) saveBottlePackConfig(bottlePack, VALID_BEVERAGE_MODEL_IDS);
+    if (!hydrated) return;
+    const timer = window.setTimeout(() => saveBottlePackConfig(bottlePack, VALID_BEVERAGE_MODEL_IDS), 240);
+    return () => window.clearTimeout(timer);
   }, [bottlePack, hydrated]);
   useEffect(() => {
     if (hydrated) saveQualityPreference(qualityPreference);
   }, [qualityPreference, hydrated]);
+  useEffect(() => {
+    if (!hydrated) return;
+    const flushAll = () => {
+      savePreferences(settingsRef.current);
+      savePackagingParams(packagingParamsRef.current);
+      saveBottlePackConfig(bottlePackRef.current, VALID_BEVERAGE_MODEL_IDS);
+    };
+    window.addEventListener("pagehide", flushAll);
+    return () => {
+      window.removeEventListener("pagehide", flushAll);
+      flushAll();
+    };
+  }, [hydrated]);
+
+  // Quietly pre-warm visible shelf GLB models & packaging 3D template thumbnails during idle slices
+  // so left-panel model clicks and "Boxes & Trays" / "Templates" switches feel instantaneous.
+  useEffect(() => {
+    if (!hydrated || !ready) return;
+    const cancelThumbWarmup = warmPackagingTemplateThumbnailsIdle(PACKAGING_TEMPLATES);
+    if (isPackaging) {
+      return cancelThumbWarmup;
+    }
+    const visibleSources: string[] = [];
+    for (const family of visibleModelFamilies) {
+      const targetId = getDefaultFamilyVariant(family)?.modelId;
+      if (targetId && targetId !== settings.modelId) {
+        visibleSources.push(getLabModel(targetId).asset.src);
+      }
+    }
+    const cancelModelPrefetch = scheduleIdleModelPrefetch(visibleSources);
+    return () => {
+      cancelThumbWarmup();
+      cancelModelPrefetch();
+    };
+  }, [hydrated, ready, isPackaging, visibleModelFamilies, settings.modelId]);
+
+  const prefetchFamilyModel = useCallback(
+    (family: (typeof LAB_MODEL_FAMILIES)[number]) => {
+      const targetId = getDefaultFamilyVariant(family)?.modelId;
+      if (targetId) {
+        prefetchModelAsset(getLabModel(targetId).asset.src, "hover");
+      }
+    },
+    [],
+  );
 
   // Mount or tear down the procedural Parametric Box/Tray subject cleanly on domain transitions.
   useEffect(() => {
@@ -2010,7 +2099,27 @@ export default function LabellabApp() {
     }
   };
   const handleSceneHoverTarget = useCallback((target: InteractivePickTarget | null) => {
-    setHoverTarget(target);
+    setHoverTarget((prev) => {
+      if (prev === target) return prev;
+      if (!prev || !target || prev.kind !== target.kind) return target;
+      if (prev.kind === "packaging-face" && target.kind === "packaging-face") {
+        return prev.panelId === target.panelId &&
+          prev.surface === target.surface &&
+          prev.widthMm === target.widthMm &&
+          prev.heightMm === target.heightMm
+          ? prev
+          : target;
+      }
+      if (prev.kind === "bottle-label" && target.kind === "bottle-label") {
+        return prev.modelId === target.modelId &&
+          prev.slot === target.slot &&
+          prev.label === target.label &&
+          prev.packCount === target.packCount
+          ? prev
+          : target;
+      }
+      return target;
+    });
   }, []);
   const handleScenePickTarget = useCallback(
     (target: InteractivePickTarget) => {
@@ -2913,6 +3022,7 @@ export default function LabellabApp() {
     const railEl = railRef.current;
     if (!connectorEl || !layoutEl || !railEl) return;
 
+    let restoreTransitionRaf = 0;
     const syncConnector = (instant: boolean) => {
       if (!effectiveTool) {
         connectorEl.style.opacity = "0";
@@ -2938,9 +3048,6 @@ export default function LabellabApp() {
       const panelTopY = 20;
       const panelBottomY = layoutEl.offsetHeight - 20;
 
-      // SVG bridge height = 38px (tangency points at localY = 2 and localY = 36, center at 19).
-      // Keep both tangency points inside the straight vertical edge (past the 18px corner radii)
-      // of BOTH the active rail card and the open tool panel so curves merge C1-continuously.
       const minY = Math.max(cardTopY, panelTopY) + 18 - 2;
       const maxY = Math.min(cardBottomY, panelBottomY) - 18 - 36;
       const rawTop = btnCenterY - 19;
@@ -2948,10 +3055,13 @@ export default function LabellabApp() {
 
       const snap = instant || !hadConnectorRef.current;
       if (snap) {
+        if (restoreTransitionRaf) window.cancelAnimationFrame(restoreTransitionRaf);
         connectorEl.style.transition = "none";
         connectorEl.style.transform = `translate3d(0, ${bridgeTop.toFixed(2)}px, 0)`;
-        void connectorEl.offsetHeight;
-        connectorEl.style.transition = "";
+        restoreTransitionRaf = window.requestAnimationFrame(() => {
+          restoreTransitionRaf = 0;
+          connectorEl.style.transition = "";
+        });
       } else {
         connectorEl.style.transform = `translate3d(0, ${bridgeTop.toFixed(2)}px, 0)`;
       }
@@ -2967,6 +3077,7 @@ export default function LabellabApp() {
     ro.observe(layoutEl);
     return () => {
       window.cancelAnimationFrame(rafId);
+      if (restoreTransitionRaf) window.cancelAnimationFrame(restoreTransitionRaf);
       propsEl?.removeEventListener("scroll", onScroll);
       ro.disconnect();
     };
@@ -3154,6 +3265,8 @@ export default function LabellabApp() {
                         aria-pressed={selected}
                         aria-expanded={family.variants.length > 1 ? variantsOpen && activeFamilyId === family.id : undefined}
                         aria-controls={variantsOpen && activeFamilyId === family.id ? "model-variants-panel" : undefined}
+                        onPointerEnter={() => prefetchFamilyModel(family)}
+                        onFocus={() => prefetchFamilyModel(family)}
                         onClick={() => openFamily(family.id)}
                       >
                         <div
@@ -3274,7 +3387,7 @@ export default function LabellabApp() {
                           artwork={artwork}
                           artworkEditing={artworkEditing || Boolean(activeArtworkTarget) || saveDialogOpen}
                           deferSelection={!hydrated}
-                          onStatus={(value) => setStatus(value.phase)}
+                          onStatus={handleSceneStatus}
                           renderCanvasRef={renderCanvasRef}
                           onHoverTarget={handleSceneHoverTarget}
                           onPickTarget={handleScenePickTarget}
@@ -3296,7 +3409,7 @@ export default function LabellabApp() {
                       bottomArtwork={bottomArtwork}
                       artworkEditing={artworkEditing || saveDialogOpen}
                       deferSelection={!hydrated}
-                      onStatus={(value) => setStatus(value.phase)}
+                      onStatus={handleSceneStatus}
                       renderCanvasRef={renderCanvasRef}
                       onHoverTarget={handleSceneHoverTarget}
                       onPickTarget={handleScenePickTarget}
@@ -3624,62 +3737,66 @@ export default function LabellabApp() {
               </div>
               {isPackaging ? (
                 <>
-                  <section className="control-section" data-tool-section="scene">
-                    <PackagingArtworkPanel
-                      solved={solvedPackaging}
-                      artwork={packagingArtwork}
-                      surface={packagingSurface}
-                      selectedPanelId={selectedPanelId}
-                      tone={studio ? "studio" : settings.style}
-                      disabled={exportBusy || dielineBusy}
-                      onChangeSurface={setPackagingSurface}
-                      onSelectPanel={setSelectedPanelId}
-                      onOpenFaceEditor={openFaceArtworkEditor}
-                      onChangeArtwork={handlePackagingArtworkChange}
-                      onRemoveFaceArtwork={handleRemoveFaceArtwork}
-                      onClearAll={clearPackagingArtwork}
-                    />
-                  </section>
-                  <section className="control-section" data-tool-section="materials">
-                    <PackagingInspector
-                      template={activePackagingTemplate}
-                      params={packagingParams}
-                      solved={solvedPackaging}
-                      bottlePack={bottlePack}
-                      activeBeverageModelId={settings.modelId}
-                      hasActiveBeverageArtwork={Boolean(artwork)}
-                      savedBottleProjects={beverageProjects}
-                      savedRetailBoxProjects={retailBoxProjects}
-                      loadedPackedBoxName={loadedPackedBoxSnapshot?.name}
-                      loadedPackedBoxParams={loadedPackedBoxSnapshot?.packagingParams}
-                      projectThumbnails={combinedPackThumbUrls}
-                      hasPackLabelOverride={Boolean(bottlePack.packLabelArtworkId)}
-                      hasCustomFinishMask={Boolean(packagingArtwork.finishMaskUrl)}
-                      finishMaskName={packagingArtwork.finishMaskName}
-                      measuredFootprints={measuredFootprints}
-                      tone={studio ? "studio" : settings.style}
-                      activeSection={activePackagingSection}
-                      disabled={exportBusy || dielineBusy}
-                      onChange={updatePackaging}
-                      onChangeBottlePack={updateBottlePack}
-                      onAutoFitBottlePack={handleAutoFitBottlePack}
-                      onOpenBottleLabelEditor={openPackedBottleLabelEditor}
-                      onClearPackLabelOverride={handleClearPackLabelOverride}
-                      onUploadFinishMask={handleUploadFinishMask}
-                      onClearFinishMask={handleClearFinishMask}
-                      onGoCustomizeBottle={() =>
-                        switchDomain(
-                          domainForModelCategory(
-                            getLabModel(
-                              activeCustomPackProject?.settings.modelId ?? bottlePack.modelId,
-                            ).category,
-                          ),
-                        )
-                      }
-                      onReset={() => void reset()}
-                      onHoverPart={handlePackagingHoverPart}
-                    />
-                  </section>
+                  {effectiveTool === "scene" && (
+                    <section className="control-section" data-tool-section="scene">
+                      <PackagingArtworkPanel
+                        solved={solvedPackaging}
+                        artwork={packagingArtwork}
+                        surface={packagingSurface}
+                        selectedPanelId={selectedPanelId}
+                        tone={studio ? "studio" : settings.style}
+                        disabled={exportBusy || dielineBusy}
+                        onChangeSurface={setPackagingSurface}
+                        onSelectPanel={setSelectedPanelId}
+                        onOpenFaceEditor={openFaceArtworkEditor}
+                        onChangeArtwork={handlePackagingArtworkChange}
+                        onRemoveFaceArtwork={handleRemoveFaceArtwork}
+                        onClearAll={clearPackagingArtwork}
+                      />
+                    </section>
+                  )}
+                  {isControlsOpen && effectiveTool !== "scene" && (
+                    <section className="control-section" data-tool-section="materials">
+                      <PackagingInspector
+                        template={activePackagingTemplate}
+                        params={packagingParams}
+                        solved={solvedPackaging}
+                        bottlePack={bottlePack}
+                        activeBeverageModelId={settings.modelId}
+                        hasActiveBeverageArtwork={Boolean(artwork)}
+                        savedBottleProjects={beverageProjects}
+                        savedRetailBoxProjects={retailBoxProjects}
+                        loadedPackedBoxName={loadedPackedBoxSnapshot?.name}
+                        loadedPackedBoxParams={loadedPackedBoxSnapshot?.packagingParams}
+                        projectThumbnails={combinedPackThumbUrls}
+                        hasPackLabelOverride={Boolean(bottlePack.packLabelArtworkId)}
+                        hasCustomFinishMask={Boolean(packagingArtwork.finishMaskUrl)}
+                        finishMaskName={packagingArtwork.finishMaskName}
+                        measuredFootprints={measuredFootprints}
+                        tone={studio ? "studio" : settings.style}
+                        activeSection={activePackagingSection}
+                        disabled={exportBusy || dielineBusy}
+                        onChange={updatePackaging}
+                        onChangeBottlePack={updateBottlePack}
+                        onAutoFitBottlePack={handleAutoFitBottlePack}
+                        onOpenBottleLabelEditor={openPackedBottleLabelEditor}
+                        onClearPackLabelOverride={handleClearPackLabelOverride}
+                        onUploadFinishMask={handleUploadFinishMask}
+                        onClearFinishMask={handleClearFinishMask}
+                        onGoCustomizeBottle={() =>
+                          switchDomain(
+                            domainForModelCategory(
+                              getLabModel(
+                                activeCustomPackProject?.settings.modelId ?? bottlePack.modelId,
+                              ).category,
+                            ),
+                          )
+                        }
+                        onReset={() => void reset()}
+                        onHoverPart={handlePackagingHoverPart}
+                      />
+                    </section>
+                  )}
                 </>
               ) : (
                 <>
@@ -4034,7 +4151,7 @@ export default function LabellabApp() {
                         onEditorStateChange={setArtworkEditing}
                       />
                     ) : undefined}
-                    onChange={(patch) => { if (!exportBusy) setSettings((current) => ({ ...current, ...patch })); }} />
+                    onChange={patchSettings} />
                 </>
               )}
 

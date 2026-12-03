@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { memo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -105,7 +105,7 @@ interface Props {
   onHoverPart: (part: PackagingPartGroup | null) => void;
 }
 
-export default function PackagingInspector({
+function PackagingInspector({
   template,
   params,
   solved,
@@ -2195,3 +2195,5 @@ export default function PackagingInspector({
     </div>
   );
 }
+
+export default memo(PackagingInspector);

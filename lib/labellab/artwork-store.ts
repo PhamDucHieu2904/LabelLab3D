@@ -42,6 +42,17 @@ const ARTWORKS_STORE = 'artworks';
 const SELECTIONS_STORE = 'selections';
 
 let opening: Promise<IDBDatabase> | undefined;
+let artworksCache: Map<string, StoredArtwork> | null = null;
+let artworksHydrating: Promise<Map<string, StoredArtwork>> | null = null;
+let selectionsCache: Map<string, string> | null = null;
+let selectionsHydrating: Promise<Map<string, string>> | null = null;
+
+function resetMemoryCaches(): void {
+  artworksCache = null;
+  artworksHydrating = null;
+  selectionsCache = null;
+  selectionsHydrating = null;
+}
 
 function storageError(error: unknown, action: string): Error {
   const detail = error instanceof DOMException && error.message ? `: ${error.message}` : '';
@@ -106,7 +117,7 @@ function openDatabase(): Promise<IDBDatabase> {
     request.onsuccess = () => {
       const db = request.result;
       if (rejected) { db.close(); return; }
-      db.onversionchange = () => { db.close(); if (opening) opening = undefined; };
+      db.onversionchange = () => { db.close(); if (opening) opening = undefined; resetMemoryCaches(); };
       resolve(db);
     };
   });
@@ -117,12 +128,10 @@ function openDatabase(): Promise<IDBDatabase> {
   return opening;
 }
 
-export async function listArtworks(scope?: string): Promise<StoredArtwork[]> {
-  if (scope !== undefined && (typeof scope !== 'string' || !scope)) {
-    throw new Error('Invalid artwork scope.');
-  }
-  const db = await openDatabase();
-  return new Promise<StoredArtwork[]>((resolve, reject) => {
+async function ensureArtworksCache(db: IDBDatabase): Promise<Map<string, StoredArtwork>> {
+  if (artworksCache) return artworksCache;
+  if (artworksHydrating) return artworksHydrating;
+  artworksHydrating = new Promise<Map<string, StoredArtwork>>((resolve, reject) => {
     try {
       const tx = db.transaction([ARTWORKS_STORE], 'readonly');
       const request = tx.objectStore(ARTWORKS_STORE).getAll();
@@ -130,41 +139,28 @@ export async function listArtworks(scope?: string): Promise<StoredArtwork[]> {
       request.onsuccess = () => { records = Array.isArray(request.result) ? request.result : []; };
       request.onerror = () => reject(storageError(request.error, 'read'));
       tx.oncomplete = () => {
-        const valid = records.filter(validRecord);
-        const filtered = scope === undefined
-          ? valid
-          : valid.filter(record => record.scope === scope);
-        resolve(filtered.sort((a, b) => b.updatedAt - a.updatedAt));
+        const map = new Map<string, StoredArtwork>();
+        for (const row of records) {
+          if (validRecord(row)) map.set(row.id, row);
+        }
+        artworksCache = map;
+        resolve(map);
       };
       tx.onerror = () => reject(storageError(tx.error, 'read'));
       tx.onabort = () => reject(storageError(tx.error, 'read'));
-    } catch (error) { reject(storageError(error, 'read')); }
+    } catch (error) {
+      reject(storageError(error, 'read'));
+    }
+  }).finally(() => {
+    artworksHydrating = null;
   });
+  return artworksHydrating;
 }
 
-export async function getArtworkById(id: string): Promise<StoredArtwork | undefined> {
-  if (typeof id !== 'string' || !id) return undefined;
-  const db = await openDatabase();
-  return new Promise<StoredArtwork | undefined>((resolve, reject) => {
-    try {
-      const tx = db.transaction([ARTWORKS_STORE], 'readonly');
-      const req = tx.objectStore(ARTWORKS_STORE).get(id);
-      let result: StoredArtwork | undefined;
-      req.onsuccess = () => {
-        result = validRecord(req.result) ? req.result : undefined;
-      };
-      req.onerror = () => reject(storageError(req.error, 'read'));
-      tx.oncomplete = () => resolve(result);
-      tx.onerror = () => reject(storageError(tx.error, 'read'));
-      tx.onabort = () => reject(storageError(tx.error, 'read'));
-    } catch (error) { reject(storageError(error, 'read')); }
-  });
-}
-
-export async function getArtworkSelectionsByPrefix(prefix: string): Promise<Record<string, string>> {
-  if (typeof prefix !== 'string' || !prefix) return {};
-  const db = await openDatabase();
-  return new Promise<Record<string, string>>((resolve, reject) => {
+async function ensureSelectionsCache(db: IDBDatabase): Promise<Map<string, string>> {
+  if (selectionsCache) return selectionsCache;
+  if (selectionsHydrating) return selectionsHydrating;
+  selectionsHydrating = new Promise<Map<string, string>>((resolve, reject) => {
     try {
       const tx = db.transaction([SELECTIONS_STORE], 'readonly');
       const req = tx.objectStore(SELECTIONS_STORE).getAll();
@@ -172,18 +168,57 @@ export async function getArtworkSelectionsByPrefix(prefix: string): Promise<Reco
       req.onsuccess = () => { rows = Array.isArray(req.result) ? req.result : []; };
       req.onerror = () => reject(storageError(req.error, 'read'));
       tx.oncomplete = () => {
-        const result: Record<string, string> = {};
+        const map = new Map<string, string>();
         for (const row of rows) {
-          if (validSelection(row) && row.modelId.startsWith(prefix)) {
-            result[row.modelId] = row.artworkId;
-          }
+          if (validSelection(row)) map.set(row.modelId, row.artworkId);
         }
-        resolve(result);
+        selectionsCache = map;
+        resolve(map);
       };
       tx.onerror = () => reject(storageError(tx.error, 'read'));
       tx.onabort = () => reject(storageError(tx.error, 'read'));
-    } catch (error) { reject(storageError(error, 'read')); }
+    } catch (error) {
+      reject(storageError(error, 'read'));
+    }
+  }).finally(() => {
+    selectionsHydrating = null;
   });
+  return selectionsHydrating;
+}
+
+export async function listArtworks(scope?: string): Promise<StoredArtwork[]> {
+  if (scope !== undefined && (typeof scope !== 'string' || !scope)) {
+    throw new Error('Invalid artwork scope.');
+  }
+  const db = await openDatabase();
+  const map = await ensureArtworksCache(db);
+  const filtered: StoredArtwork[] = [];
+  for (const record of map.values()) {
+    if (scope === undefined || record.scope === scope) {
+      filtered.push(record);
+    }
+  }
+  return filtered.sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+export async function getArtworkById(id: string): Promise<StoredArtwork | undefined> {
+  if (typeof id !== 'string' || !id) return undefined;
+  const db = await openDatabase();
+  const map = await ensureArtworksCache(db);
+  return map.get(id);
+}
+
+export async function getArtworkSelectionsByPrefix(prefix: string): Promise<Record<string, string>> {
+  if (typeof prefix !== 'string' || !prefix) return {};
+  const db = await openDatabase();
+  const map = await ensureSelectionsCache(db);
+  const result: Record<string, string> = {};
+  for (const [modelId, artworkId] of map) {
+    if (modelId.startsWith(prefix)) {
+      result[modelId] = artworkId;
+    }
+  }
+  return result;
 }
 
 export async function clearArtworkSelectionsByPrefix(prefix: string): Promise<void> {
@@ -206,6 +241,11 @@ export async function clearArtworkSelectionsByPrefix(prefix: string): Promise<vo
       tx.onabort = () => reject(storageError(tx.error, 'delete'));
     } catch (error) { reject(storageError(error, 'delete')); }
   });
+  if (selectionsCache) {
+    for (const key of [...selectionsCache.keys()]) {
+      if (key.startsWith(prefix)) selectionsCache.delete(key);
+    }
+  }
 }
 export async function saveArtwork(record: StoredArtwork): Promise<void> {
   if (!validRecord(record)) throw new Error('Invalid artwork record.');
@@ -220,6 +260,9 @@ export async function saveArtwork(record: StoredArtwork): Promise<void> {
       tx.onabort = () => reject(storageError(tx.error, 'save'));
     } catch (error) { reject(storageError(error, 'save')); }
   });
+  if (artworksCache) {
+    artworksCache.set(record.id, record);
+  }
 }
 
 export async function deleteArtwork(id: string): Promise<void> {
@@ -242,24 +285,21 @@ export async function deleteArtwork(id: string): Promise<void> {
       tx.onabort = () => reject(storageError(tx.error, 'delete'));
     } catch (error) { reject(storageError(error, 'delete')); }
   });
+  if (artworksCache) {
+    artworksCache.delete(id);
+  }
+  if (selectionsCache) {
+    for (const [modelId, artworkId] of [...selectionsCache.entries()]) {
+      if (artworkId === id) selectionsCache.delete(modelId);
+    }
+  }
 }
 
 export async function getArtworkSelection(modelId: string): Promise<string | undefined> {
   if (typeof modelId !== 'string' || !modelId) throw new Error('Invalid model id.');
   const db = await openDatabase();
-  return new Promise<string | undefined>((resolve, reject) => {
-    let tx: IDBTransaction;
-    try {
-      tx = db.transaction([SELECTIONS_STORE], 'readonly');
-      const req = tx.objectStore(SELECTIONS_STORE).get(modelId);
-      let result: string | undefined;
-      req.onsuccess = () => { const value = req.result; result = validSelection(value) ? value.artworkId : undefined; };
-      req.onerror = () => reject(storageError(req.error, 'read'));
-      tx.oncomplete = () => resolve(result);
-      tx.onerror = () => reject(storageError(tx.error, 'read'));
-      tx.onabort = () => reject(storageError(tx.error, 'read'));
-    } catch (error) { reject(storageError(error, 'read')); }
-  });
+  const map = await ensureSelectionsCache(db);
+  return map.get(modelId);
 }
 
 export async function setArtworkSelection(modelId: string, id?: string): Promise<void> {
@@ -279,6 +319,10 @@ export async function setArtworkSelection(modelId: string, id?: string): Promise
       tx.onabort = () => reject(storageError(tx.error, 'selection'));
     } catch (error) { reject(storageError(error, 'selection')); }
   });
+  if (selectionsCache) {
+    if (id === undefined) selectionsCache.delete(modelId);
+    else selectionsCache.set(modelId, id);
+  }
 }
 
 

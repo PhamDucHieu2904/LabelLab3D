@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import { ImagePlus, Layers, MousePointerClick, Trash2, Type } from "lucide-react";
 import type {
   PackagingArtworkState,
@@ -38,7 +38,7 @@ function overlayKey(surface: "outside" | "inside", panelId: string): string {
  * Every face owns its own artwork, crop frame, tint, text, and isolated artwork history —
  * never sharing a single artwork across faces or replacing the full box at once.
  */
-export default function PackagingArtworkPanel({
+function PackagingArtworkPanel({
   solved,
   artwork,
   surface,
@@ -317,3 +317,5 @@ export default function PackagingArtworkPanel({
     </div>
   );
 }
+
+export default memo(PackagingArtworkPanel);

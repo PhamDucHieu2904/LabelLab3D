@@ -14,10 +14,13 @@ import {
 } from "lucide-react";
 import {
   HERO_SHOWCASE_SCENES,
+  loadHeroLabelArtworkUrl,
   type HeroLightMoodId,
   type HeroShowcaseScene,
 } from "@/lib/labellab/hero-artwork";
+import { getLabModel } from "@/lib/labellab/catalog";
 import { createLocalArtwork, releaseLocalArtwork } from "@/lib/labellab/local-artwork";
+import { prefetchModelAsset, scheduleIdleModelPrefetch } from "@/lib/viewer/model-prefetch";
 import HomeModelDemo from "./HomeModelDemo";
 import { useLocale } from "./LocaleProvider";
 import styles from "./HomeHeroShowcase.module.css";
@@ -40,6 +43,31 @@ export default function HomeHeroShowcase() {
       if (customArtworkUrl) releaseLocalArtwork(customArtworkUrl);
     };
   }, [customArtworkUrl]);
+
+  // Pre-warm remaining hero showcase GLBs and demo labels during idle slices so tab clicks are instant.
+  useEffect(() => {
+    const cancelModels = scheduleIdleModelPrefetch(
+      HERO_SHOWCASE_SCENES.filter((s) => s.kind === "beverage").map((s) => getLabModel(s.modelId).asset.src),
+    );
+    const labelTimer = window.setTimeout(() => {
+      for (const s of HERO_SHOWCASE_SCENES) {
+        if (s.kind === "beverage") {
+          void loadHeroLabelArtworkUrl(s.id);
+        }
+      }
+    }, 650);
+    return () => {
+      cancelModels();
+      window.clearTimeout(labelTimer);
+    };
+  }, []);
+
+  const prefetchHeroScene = useCallback((scene: HeroShowcaseScene) => {
+    if (scene.kind === "beverage") {
+      prefetchModelAsset(getLabModel(scene.modelId).asset.src, "hover");
+      void loadHeroLabelArtworkUrl(scene.id);
+    }
+  }, []);
 
   const applyCustomLabelFile = useCallback((file: File | null | undefined) => {
     if (!file || !file.type.startsWith("image/")) return;
@@ -224,6 +252,8 @@ export default function HomeHeroShowcase() {
                   className={`${styles.dockItem} ${selected ? styles.dockItemActive : ""}`}
                   aria-label={t.home.showModelDemo(fullName)}
                   aria-pressed={selected}
+                  onPointerEnter={() => prefetchHeroScene(scene)}
+                  onFocus={() => prefetchHeroScene(scene)}
                   onClick={() => setActiveScene(scene)}
                 >
                   <span className={styles.dockThumb}>

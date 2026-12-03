@@ -20,6 +20,8 @@ export interface PooledAppearanceHandle extends AppearanceHandle {
   setWindow(appearances: readonly (ProductAppearance | undefined)[]): void;
   prepare(appearance?: ProductAppearance): Promise<void>;
   has(appearance?: ProductAppearance): boolean;
+  /** Trim extra cached label variants when parking a model into the LRU pool while keeping its active base materials warm. */
+  park?(): void;
 }
 type Entry = { root: THREE.Object3D; handle: AppearanceHandle; ready: boolean; promise: Promise<void>; warming: boolean; retired: boolean; promotions: Set<() => void>; textureBytes: number };
 const keyOf = (appearance?: ProductAppearance) => JSON.stringify(appearance ?? null);
@@ -154,6 +156,15 @@ export function createPooledAppearanceHandle(root: THREE.Object3D, asset: Produc
     },
     prepare(appearance) { return ensure(appearance, false); },
     has(appearance) { return entries.get(keyOf(appearance))?.ready ?? false; },
+    park() {
+      if (disposed) return;
+      requested = activeKey !== undefined ? [activeKey] : [];
+      deferredBytes.clear();
+      for (const [key, entry] of entries) {
+        if (key !== activeKey && key !== applyingKey) evict(key, entry);
+      }
+      report();
+    },
     async apply(appearance) {
       if (disposed) return;
       const thisRevision = ++revision;

@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, Minus, Plus, RotateCcw, Ruler } from "lucide-react";
 import type { PackagingPartGroup, SolvedDieline } from "@/lib/packaging-cad/types";
 import { exportDielineSvg } from "@/lib/packaging-cad/exporters/vector-dieline";
@@ -29,7 +29,7 @@ interface Props {
   onDownloadDieline: (format: "svg" | "pdf" | "dxf") => void;
 }
 
-export default function PackagingDielineViewport({
+function PackagingDielineViewport({
   solved,
   side,
   fullWidth = false,
@@ -384,3 +384,5 @@ export default function PackagingDielineViewport({
     </div>
   );
 }
+
+export default memo(PackagingDielineViewport);

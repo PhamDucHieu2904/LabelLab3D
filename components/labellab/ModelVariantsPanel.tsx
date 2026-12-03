@@ -2,7 +2,8 @@
 
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { Check } from "lucide-react";
-import { getOrderedFamilyVariants, type LabModelFamily } from "@/lib/labellab/catalog";
+import { getLabModel, getOrderedFamilyVariants, type LabModelFamily } from "@/lib/labellab/catalog";
+import { prefetchModelAsset } from "@/lib/viewer/model-prefetch";
 import { useLocale } from "./LocaleProvider";
 import styles from "./ModelVariantsPanel.module.css";
 
@@ -97,6 +98,16 @@ export default function ModelVariantsPanel({
               className={styles.row}
               aria-pressed={selected}
               disabled={!variant.available || !variant.modelId || busy}
+              onPointerEnter={() => {
+                if (variant.available && variant.modelId) {
+                  prefetchModelAsset(getLabModel(variant.modelId).asset.src, "hover");
+                }
+              }}
+              onFocus={() => {
+                if (variant.available && variant.modelId) {
+                  prefetchModelAsset(getLabModel(variant.modelId).asset.src, "hover");
+                }
+              }}
               onClick={() => variant.available && variant.modelId && onChoose(variant.modelId)}
             >
               <span>{variant.label}</span>

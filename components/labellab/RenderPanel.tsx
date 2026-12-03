@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import type { CSSProperties, RefObject } from "react";
+import { memo, type CSSProperties, type RefObject } from "react";
 import { ArrowDownToLine, Download, FileCode2, LoaderCircle, SlidersHorizontal } from "lucide-react";
 import type { ScenePreferences } from "@/lib/labellab/preferences";
 import { MOCKUP_ASPECTS } from "@/lib/mockup/camera";
@@ -32,7 +32,7 @@ export interface RenderPanelProps {
 const frameRatios = { square: "1 / 1", portrait: "4 / 5", landscape: "16 / 9", story: "9 / 16" };
 const RESOLUTIONS: ReadonlyArray<ScenePreferences["resolution"]> = [1024, 2048, 4096, 8129];
 
-export default function RenderPanel({
+function RenderPanel({
   settings,
   onChange,
   canvasRef,
@@ -154,3 +154,5 @@ export default function RenderPanel({
     </div>
   );
 }
+
+export default memo(RenderPanel);

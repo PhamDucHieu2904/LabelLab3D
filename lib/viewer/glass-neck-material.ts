@@ -5,9 +5,45 @@ import { GLASS_NECK_OPTICS_GLSL } from './glass-neck-optics';
 import type { LiveLiquidOptics } from './material-adjustments';
 import { liquidOpticsValues, normalizeLiquidOptics } from './liquid-adjustments';
 
-// Pool preparation clones share geometries. Reuse their immutable BVH while
-// each appearance keeps its own live material uniforms and transforms.
+function cloneNeckDataTex(src: THREE.DataTexture): THREE.DataTexture {
+  const tex = new THREE.DataTexture(
+    src.image.data as Float32Array,
+    src.image.width,
+    src.image.height,
+    THREE.RGBAFormat,
+    THREE.FloatType,
+  );
+  tex.name = src.name;
+  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function rewrapGlassNeckTrace(template: GlassNeckTraceData): GlassNeckTraceData {
+  const triangles = cloneNeckDataTex(template.triangles);
+  const nodes = cloneNeckDataTex(template.nodes);
+  const uvs = cloneNeckDataTex(template.uvs);
+  return {
+    ...template,
+    triangles,
+    nodes,
+    uvs,
+    dispose() {
+      triangles.dispose();
+      nodes.dispose();
+      uvs.dispose();
+    },
+  };
+}
+
+// Pool preparation clones share geometries. Active & parked models share live GPU DataTextures
+// until the final owner disposes; CPU BVH float arrays remain WeakMap-cached on the geometry
+// so re-acquiring never rebuilds the 24k-triangle BVH tree.
 const traceCache = new WeakMap<THREE.BufferGeometry, Map<string, { data: GlassNeckTraceData; owners: number }>>();
+const cpuTraceCache = new WeakMap<THREE.BufferGeometry, Map<string, GlassNeckTraceData>>();
 
 function acquireGlassNeckTrace(
   root: THREE.Object3D,
@@ -40,10 +76,21 @@ function acquireGlassNeckTrace(
   }
   const key = parts.join('|');
   let map = traceCache.get(first);
-  if (!map) { map = new Map(); traceCache.set(first, map); }
+  if (!map) {
+    map = new Map();
+    traceCache.set(first, map);
+  }
   let entry = map.get(key);
   if (!entry) {
-    entry = { data: buildGlassNeckTraceData(root, select), owners: 0 };
+    let cpuMap = cpuTraceCache.get(first);
+    if (!cpuMap) {
+      cpuMap = new Map();
+      cpuTraceCache.set(first, cpuMap);
+    }
+    const cachedTemplate = cpuMap.get(key);
+    const built = cachedTemplate ? rewrapGlassNeckTrace(cachedTemplate) : buildGlassNeckTraceData(root, select);
+    if (!cachedTemplate) cpuMap.set(key, built);
+    entry = { data: built, owners: 0 };
     map.set(key, entry);
   }
   entry.owners++;

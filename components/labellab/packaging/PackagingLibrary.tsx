@@ -1,13 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { Check, Search } from "lucide-react";
 import type { PackagingTemplateCategory, PackagingTemplateDefinition } from "@/lib/packaging-cad/types";
 import {
   filterPackagingTemplates,
   PACKAGING_TEMPLATES,
 } from "@/lib/packaging-cad/templates/registry";
-import { renderPackagingTemplateThumbnails } from "@/lib/packaging-cad/thumbnail-renderer";
+import {
+  getCachedPackagingThumbnails,
+  subscribePackagingTemplateThumbnails,
+} from "@/lib/packaging-cad/thumbnail-renderer";
 import LibrarySearchFilterBar, { type LibraryFilterOption } from "../LibrarySearchFilterBar";
 import { useLocale } from "../LocaleProvider";
 import modelLibrary from "../ModelLibrary.module.css";
@@ -20,7 +23,7 @@ interface Props {
   onSelectTemplate: (template: PackagingTemplateDefinition) => void;
 }
 
-export default function PackagingLibrary({
+function PackagingLibrary({
   activeTemplateId,
   tone,
   disabled = false,
@@ -30,14 +33,13 @@ export default function PackagingLibrary({
   const lib = t.studio.library;
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<"all" | PackagingTemplateCategory>("all");
-  const [thumbnails, setThumbnails] = useState<Record<string, string>>({});
+  const [thumbnails, setThumbnails] = useState<Record<string, string>>(() =>
+    getCachedPackagingThumbnails(PACKAGING_TEMPLATES),
+  );
 
-  // Render crisp finished-3D WebP thumbnails directly from our parametric CAD engine once per session.
+  // Stream 3D thumbnails 1 template per frame slice with async WebP Blob encoding (0 ms freeze on tab click).
   useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      setThumbnails(renderPackagingTemplateThumbnails(PACKAGING_TEMPLATES));
-    });
-    return () => cancelAnimationFrame(frame);
+    return subscribePackagingTemplateThumbnails(setThumbnails, PACKAGING_TEMPLATES);
   }, []);
 
   const categoryCounts = useMemo(() => {
@@ -143,3 +145,5 @@ export default function PackagingLibrary({
     </div>
   );
 }
+
+export default memo(PackagingLibrary);

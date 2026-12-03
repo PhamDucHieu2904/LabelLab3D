@@ -127,6 +127,8 @@ export interface MockupRuntime {
   setPaused(paused: boolean): void;
   /** Numeric width/height ratio; the host should display the same frame. */
   setAspect(aspect: number): void;
+  /** Adjust optical display zoom without recreating the WebGL context or flushing cached models. */
+  setDisplayScale(scale?: number): void;
   /** Keyboard-accessible free orbit; pitch increases the polar angle. */
   orbitView(yawRadians: number, pitchRadians: number): void;
   /** Set continuous normalized orbit velocity (e.g. held ArrowLeft/ArrowRight keys). */
