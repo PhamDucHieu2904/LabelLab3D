@@ -49,6 +49,7 @@ const {
   PACK_MAX_COLS,
   PACK_MAX_ROWS,
   PACK_MAX_TOTAL_ITEMS,
+  supportsHoneycombDividers,
 } = loadSource(path.join(root, 'lib/packaging-cad/pack-layout'));
 
 const {
@@ -2359,4 +2360,190 @@ test('dimension input helpers allow free clearing, multi-digit typing, decimals,
   assert.equal(resolveDimensionSliderMax(63, 1000, 10000), 1000);
   assert.equal(resolveDimensionSliderMax(2500, 1000, 10000), 2500);
   assert.equal(resolveDimensionSliderMax(12000, 1000, 10000), 10000);
+});
+
+test('FEFCO 0421 Display Tray supports honeycomb cell dividers identically to FEFCO 0201 RSC', () => {
+  // Feature support parity check across templates
+  assert.equal(supportsHoneycombDividers('fefco-0201-rsc'), true);
+  assert.equal(supportsHoneycombDividers('fefco-0421-tray'), true);
+  assert.equal(supportsHoneycombDividers('fefco-0427-mailer'), false);
+  assert.equal(supportsHoneycombDividers('ecma-a10-seal-end'), false);
+  assert.equal(supportsHoneycombDividers('ecma-a21-snap-lock'), false);
+  assert.equal(supportsHoneycombDividers('fefco-0201e-beer-case'), false);
+  assert.equal(supportsHoneycombDividers('rigid-lid-base'), false);
+
+  // Auto-fit widens FEFCO 0421 tray length & width for partition walls while preserving showcase tray height
+  const glass290 = getBeverageFootprintMm('basil-strawberry', 290);
+  const plainTrayFit = computeAutoFitBoxDimensions({
+    templateId: 'fefco-0421-tray',
+    itemMm: glass290,
+    config: { cols: 3, rows: 2, spacingMm: 2, wallPaddingMm: 2, honeycombDividers: false },
+    thicknessMm: 1.5,
+  });
+  const honeycombTrayFit = computeAutoFitBoxDimensions({
+    templateId: 'fefco-0421-tray',
+    itemMm: glass290,
+    config: { cols: 3, rows: 2, spacingMm: 2, wallPaddingMm: 2, honeycombDividers: true },
+    thicknessMm: 1.5,
+  });
+  assert.ok(honeycombTrayFit.lengthMm > plainTrayFit.lengthMm, 'tray honeycomb dividers widen inner length');
+  assert.ok(honeycombTrayFit.widthMm > plainTrayFit.widthMm, 'tray honeycomb dividers deepen inner width');
+  assert.equal(honeycombTrayFit.heightMm, plainTrayFit.heightMm, 'tray keeps showcase display height');
+
+  // Cell-centered bottle alignment with zero wall clipping inside FEFCO 0421
+  const fittedTraySolved = solvePackagingTemplate({
+    ...createDefaultPackagingParams('fefco-0421-tray'),
+    dimensionMode: 'inner',
+    lengthMm: honeycombTrayFit.lengthMm,
+    widthMm: honeycombTrayFit.widthMm,
+    heightMm: honeycombTrayFit.heightMm,
+  });
+  const trayHoneycombLayout = computeBottlePackLayout(fittedTraySolved, glass290, {
+    ...createDefaultBottlePackConfig('basil-strawberry'),
+    enabled: true,
+    cols: 3,
+    rows: 2,
+    spacingMm: 2,
+    wallPaddingMm: 2,
+    honeycombDividers: true,
+  });
+  assert.equal(trayHoneycombLayout.fitsAll, true, '6 bottles fit cleanly inside FEFCO 0421 honeycomb cells');
+  assert.equal(trayHoneycombLayout.openTopTemplate, true);
+
+  const divT = getHoneycombDividerThicknessMm(fittedTraySolved.params.thicknessMm);
+  const cellW = fittedTraySolved.innerMm.length / 3;
+  const cellD = fittedTraySolved.innerMm.width / 2;
+  assert.ok(cellW - glass290.diameterXMm - divT >= 1.5, 'bottles clear longitudinal tray divider walls');
+  assert.ok(cellD - glass290.diameterZMm - divT >= 1.5, 'bottles clear transverse tray divider walls');
+  // Verify exact cell-center pitch alignment (slots[1].x - slots[0].x === innerL / cols)
+  const slotPitchX = trayHoneycombLayout.slots[1].xMm - trayHoneycombLayout.slots[0].xMm;
+  assert.ok(Math.abs(slotPitchX - cellW) < 1e-6, 'tray bottles center cleanly inside honeycomb cells');
+
+  // Partition geometry stays cleanly below FEFCO 0421 rim (including shallow trays < 24 mm)
+  const trayPartGeo = buildHoneycombPartitionGeometry({
+    innerL: fittedTraySolved.innerMm.length,
+    innerW: fittedTraySolved.innerMm.width,
+    innerH: fittedTraySolved.innerMm.height,
+    cols: 3,
+    rows: 2,
+    dividerThicknessMm: divT,
+    itemHeightMm: glass290.heightMm,
+  });
+  assert.ok(trayPartGeo, 'FEFCO 0421 3×2 honeycomb divider builds valid geometry');
+  assert.equal(trayPartGeo.groups.length, 2, 'separates partition liner faces (0) and fluted cut rims (1)');
+  trayPartGeo.computeBoundingBox();
+  const partSize = trayPartGeo.boundingBox.getSize(new THREE.Vector3()).multiplyScalar(1000);
+  assert.ok(partSize.x < fittedTraySolved.innerMm.length, 'partition fits strictly inside tray inner length');
+  assert.ok(partSize.z < fittedTraySolved.innerMm.width, 'partition fits strictly inside tray inner width');
+  assert.ok(partSize.y < fittedTraySolved.innerMm.height - 1.5, 'partition stays safely below tray top rim');
+  trayPartGeo.dispose();
+
+  const shallowTrayGeo = buildHoneycombPartitionGeometry({
+    innerL: 220,
+    innerW: 150,
+    innerH: 16,
+    cols: 3,
+    rows: 2,
+    dividerThicknessMm: divT,
+    itemHeightMm: 180,
+  });
+  assert.ok(shallowTrayGeo, 'shallow tray (16 mm) still builds valid honeycomb partition');
+  shallowTrayGeo.computeBoundingBox();
+  const shallowSize = shallowTrayGeo.boundingBox.getSize(new THREE.Vector3()).multiplyScalar(1000);
+  assert.ok(shallowSize.y < 16 - 1.0, 'shallow tray partition never protrudes above tray walls');
+  shallowTrayGeo.dispose();
+
+  // Retail box packing inside FEFCO 0421 ignores honeycomb dividers (same rule as FEFCO 0201 RSC)
+  const retailBoxFp = getRetailBoxFootprintMm(createDefaultPackagingParams('ecma-a10-seal-end'));
+  const boxPlainFit = computeAutoFitBoxDimensions({
+    templateId: 'fefco-0421-tray',
+    itemMm: retailBoxFp,
+    config: { itemKind: 'box', cols: 3, rows: 2, spacingMm: 2, wallPaddingMm: 2, honeycombDividers: false },
+    thicknessMm: 1.5,
+  });
+  const boxHoneycombFit = computeAutoFitBoxDimensions({
+    templateId: 'fefco-0421-tray',
+    itemMm: retailBoxFp,
+    config: { itemKind: 'box', cols: 3, rows: 2, spacingMm: 2, wallPaddingMm: 2, honeycombDividers: true },
+    thicknessMm: 1.5,
+  });
+  assert.deepEqual(boxHoneycombFit, boxPlainFit, 'retail box packing does not add beverage honeycomb dividers');
+
+  // End-to-end adapter test: FEFCO 0421 PackagingSubject mounts & disposes honeycomb-partition mesh cleanly
+  const subject = createPackagingSubject(
+    {
+      ...createDefaultPackagingParams('fefco-0421-tray'),
+      dimensionMode: 'inner',
+      lengthMm: honeycombTrayFit.lengthMm,
+      widthMm: honeycombTrayFit.widthMm,
+      heightMm: honeycombTrayFit.heightMm,
+    },
+    { mode: 'panel', panelOverlays: {} },
+  );
+  const findPartition = () => subject.root.getObjectByName('honeycomb-partition');
+
+  assert.equal(findPartition(), undefined, 'no partition before enabling bottle pack');
+  subject.syncBottlePack(
+    {
+      ...createDefaultBottlePackConfig('basil-strawberry'),
+      enabled: true,
+      cols: 3,
+      rows: 2,
+      honeycombDividers: true,
+    },
+    null,
+  );
+  assert.ok(findPartition(), 'mounts honeycomb-partition mesh for FEFCO 0421 when enabled');
+
+  subject.syncBottlePack(
+    {
+      ...createDefaultBottlePackConfig('basil-strawberry'),
+      enabled: true,
+      cols: 1,
+      rows: 1,
+      honeycombDividers: true,
+    },
+    null,
+  );
+  assert.equal(findPartition(), undefined, 'removes honeycomb-partition mesh for 1×1 grid');
+
+  subject.syncBottlePack(
+    {
+      ...createDefaultBottlePackConfig('basil-strawberry'),
+      enabled: true,
+      cols: 4,
+      rows: 3,
+      honeycombDividers: true,
+    },
+    null,
+  );
+  assert.ok(findPartition(), 're-mounts honeycomb-partition mesh for 4×3 grid');
+
+  subject.syncBottlePack(
+    {
+      ...createDefaultBottlePackConfig('basil-strawberry'),
+      enabled: true,
+      cols: 4,
+      rows: 3,
+      honeycombDividers: false,
+    },
+    null,
+  );
+  assert.equal(findPartition(), undefined, 'disposes honeycomb-partition mesh when toggled off');
+
+  subject.syncBottlePack(
+    {
+      ...createDefaultBottlePackConfig('basil-strawberry'),
+      enabled: true,
+      itemKind: 'box',
+      boxTemplateId: 'ecma-a10-seal-end',
+      cols: 3,
+      rows: 2,
+      honeycombDividers: true,
+    },
+    null,
+  );
+  assert.equal(findPartition(), undefined, 'omits honeycomb-partition mesh when packing retail boxes');
+
+  subject.dispose();
 });

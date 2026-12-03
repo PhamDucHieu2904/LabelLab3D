@@ -50,6 +50,7 @@ import {
   PACK_MAX_ROWS,
   PACK_MAX_TOTAL_ITEMS,
   snapPackedBoxYawDeg,
+  supportsHoneycombDividers,
   type BeverageFootprintMm,
 } from "@/lib/packaging-cad/pack-layout";
 import {
@@ -1264,7 +1265,7 @@ export default function PackagingInspector({
                   </div>
                 )}
 
-                {!isPackingBox && template.id === "fefco-0201-rsc" && (
+                {!isPackingBox && supportsHoneycombDividers(template.id) && (
                   <label className={styles.switchRow}>
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                       <span>{t.studio.library.honeycombDividers}</span>

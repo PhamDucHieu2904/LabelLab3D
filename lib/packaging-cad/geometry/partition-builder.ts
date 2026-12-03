@@ -6,7 +6,7 @@ import type { BeverageFootprintMm, BottleSlotPoseMm } from '../pack-layout';
 
 /**
  * Physical corrugated caliper (mm) for internal honeycomb cell partitions
- * ("vách tổ ong") inside a FEFCO 0201 Top-Open Shipping Carton.
+ * ("vách tổ ong") inside FEFCO 0201 Top-Open Shipping Cartons & FEFCO 0421 Display Trays.
  */
 export function getHoneycombDividerThicknessMm(boardThicknessMm: number): number {
   return clampNum(Math.min(boardThicknessMm, 2.5), 1.4, 2.5);
@@ -42,22 +42,36 @@ export function buildHoneycombPartitionGeometry(
   const { cols, rows } = clampPackGrid(input.cols, input.rows);
   if (cols <= 1 && rows <= 1) return null;
 
-  const innerL = Math.max(40, input.innerL);
-  const innerW = Math.max(40, input.innerW);
-  const innerH = Math.max(24, input.innerH);
+  if (
+    !Number.isFinite(input.innerL) ||
+    !Number.isFinite(input.innerW) ||
+    !Number.isFinite(input.innerH) ||
+    input.innerL <= 6 ||
+    input.innerW <= 6 ||
+    input.innerH <= 4
+  ) {
+    return null;
+  }
+
+  const innerL = input.innerL;
+  const innerW = input.innerW;
+  const innerH = input.innerH;
   const divT = getHoneycombDividerThicknessMm(input.dividerThicknessMm);
 
-  // Leave subtle 0.8 mm insertion clearance against interior carton walls on each side.
-  const insetMm = 0.8;
-  const partL = Math.max(20, innerL - insetMm * 2);
-  const partW = Math.max(20, innerW - insetMm * 2);
+  // Leave subtle 0.8 mm insertion clearance against interior carton/tray walls on each side.
+  const insetMm = Math.min(0.8, innerL * 0.05, innerW * 0.05);
+  const partL = Math.max(4, innerL - insetMm * 2);
+  const partW = Math.max(4, innerW - insetMm * 2);
   const halfPartL = partL * 0.5;
   const halfPartW = partW * 0.5;
 
   // Real beverage partition walls rise ~85% of bottle height (up to the shoulder) while staying
-  // safely underneath closed top minor flaps (`innerH - 3 mm`).
-  const targetH = Math.min(innerH - 3, Math.max(innerH * 0.72, input.itemHeightMm * 0.85));
-  const partH = clampNum(targetH, Math.min(20, innerH - 2), Math.max(12, innerH - 2));
+  // safely underneath closed top minor flaps or open display tray top rims (`innerH - 3 mm`,
+  // scaled proportionally for shallow trays so walls never protrude above the rim).
+  const topClear = Math.min(3, innerH * 0.15);
+  const maxPartH = Math.max(2, innerH - topClear);
+  const targetH = Math.min(maxPartH, Math.max(innerH * 0.72, input.itemHeightMm * 0.85));
+  const partH = clampNum(targetH, Math.min(20, maxPartH), maxPartH);
   const halfH = partH * 0.5;
   const slotClear = 0.15;
   const vertClear = 0.05;

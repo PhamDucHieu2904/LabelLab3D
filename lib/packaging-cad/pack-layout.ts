@@ -115,6 +115,7 @@ export const KNOWN_BEVERAGE_FOOTPRINTS_MM: Readonly<Record<string, BeverageFootp
 
 const OPEN_TOP_TEMPLATES = new Set(['fefco-0421-tray']);
 const HORIZONTAL_PACK_TEMPLATES = new Set(['fefco-0427-mailer']);
+const HONEYCOMB_DIVIDER_TEMPLATES = new Set(['fefco-0201-rsc', 'fefco-0421-tray']);
 
 /**
  * Strict 3-tier packaging hierarchy (non-recursive by construction):
@@ -287,6 +288,11 @@ export function isHorizontalPackTemplate(templateId: string): boolean {
   return HORIZONTAL_PACK_TEMPLATES.has(templateId);
 }
 
+/** True when this template supports interlocking corrugated honeycomb cell dividers ("Đóng vách tổ ong"). */
+export function supportsHoneycombDividers(templateId: string): boolean {
+  return HONEYCOMB_DIVIDER_TEMPLATES.has(templateId);
+}
+
 /**
  * Compute ideal inner box dimensions (mm) to fit a `(cols × rows)` grid of bottles/cans
  * inside a given packaging template, accounting for board dividers, flat lying orientation,
@@ -314,7 +320,7 @@ export function computeAutoFitBoxDimensions(input: {
   const horizontal = !isBox && isHorizontalPackTemplate(tpl.id);
   const hasHoneycomb =
     !isBox &&
-    tpl.id === 'fefco-0201-rsc' &&
+    supportsHoneycombDividers(tpl.id) &&
     Boolean(input.config.honeycombDividers) &&
     (cols > 1 || rows > 1);
   const hasProductInsert =
@@ -389,7 +395,7 @@ export function computeBottlePackLayout(
   const horizontal = !isBox && isHorizontalPackTemplate(solved.templateId);
   const hasHoneycomb =
     !isBox &&
-    solved.templateId === 'fefco-0201-rsc' &&
+    supportsHoneycombDividers(solved.templateId) &&
     Boolean(config.honeycombDividers) &&
     (cols > 1 || rows > 1);
   const hasProductInsert =
@@ -436,7 +442,7 @@ export function computeBottlePackLayout(
   const fitsHorizontal = overflowLengthMm <= 0.8 && overflowWidthMm <= 0.8;
   const fitsHeight = overflowHeightMm <= 0.8;
 
-  // When packing inside a honeycomb-partitioned RSC carton that fits,
+  // When packing inside a honeycomb-partitioned carton or tray that fits,
   // center each bottle inside its physical cell so it never clips internal divider walls!
   const alignToCells = fitsHorizontal && hasHoneycomb;
 

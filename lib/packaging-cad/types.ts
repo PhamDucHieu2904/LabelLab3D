@@ -281,7 +281,7 @@ export interface BottlePackConfig {
   facingYawDeg: number;
   organicJitter: boolean;
   jitterSeed?: number;
-  /** Optional interlocking corrugated honeycomb cell dividers inside FEFCO 0201 Top-Open Carton. */
+  /** Optional interlocking corrugated honeycomb cell dividers inside FEFCO 0201 Top-Open Carton & FEFCO 0421 Display Tray. */
   honeycombDividers?: boolean;
   /** Optional die-cut corrugated product insert tray ("Khay giấy định hình") inside flat FEFCO 0427 Mailer Box. */
   productInsert?: boolean;

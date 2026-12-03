@@ -30,6 +30,7 @@ import {
   canPackRetailBoxes,
   computeBottlePackLayout,
   getBeverageFootprintMm,
+  supportsHoneycombDividers,
   type BeverageFootprintMm,
 } from './pack-layout';
 import {
@@ -157,7 +158,7 @@ export function createPackagingSubject(
     const packingBoxes = Boolean(cfg?.enabled) && cfg?.itemKind === 'box' && canPackRetailBoxes(solved.templateId);
     const showHoneycomb =
       !packingBoxes &&
-      solved.templateId === 'fefco-0201-rsc' &&
+      supportsHoneycombDividers(solved.templateId) &&
       Boolean(cfg?.enabled) &&
       Boolean(cfg?.honeycombDividers) &&
       (Math.round(cfg?.cols ?? 1) > 1 || Math.round(cfg?.rows ?? 1) > 1);
