@@ -44,6 +44,8 @@ import { createExportRefractionSession } from './export-refraction';
 import { createRefractionAtlas, projectedRefractionRect } from './refraction-atlas';
 import { mockupModelKey, mockupSelectionKey } from './selection';
 import { applyCupLidHoleSize, applyCupLidVisibility, applyCupSleeveVisibility, morphPaperCupScene } from '../labellab/paper-cup-morph';
+import { morphBoxPouchScene } from '../labellab/box-pouch-morph';
+import { isBoxPouchModel } from '../labellab/box-pouches';
 import { createStudioGround } from '../labellab/studio-ground';
 import { measureProductBounds } from '../viewer/framing';
 import { renderPaperBackingCapture, disposePaperBackingCapture } from '../viewer/paper-backing-capture';
@@ -1827,7 +1829,7 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
             kind: 'bottle-label',
             modelId: asset.id,
             instanceId: 0,
-            label: 'Bottle Label',
+            label: 'Label',
             slot: 'label',
             packCount: 1,
           };
@@ -1846,7 +1848,7 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
                 kind: 'bottle-label',
                 modelId: asset.id,
                 instanceId: 0,
-                label: 'Bottle Label',
+                label: 'Label',
                 packCount: 1,
               };
             }
@@ -1964,6 +1966,8 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
           unwanted.forEach(node => node.removeFromParent());
           if (asset.packaging === 'cup') {
             morphPaperCupScene(gltf.scene, asset.id);
+          } else if (asset.packaging === 'pouch' && isBoxPouchModel(asset.id)) {
+            morphBoxPouchScene(gltf.scene, asset.id);
           }
           const content = new THREE.Group(); content.add(gltf.scene);
           if (asset.orientation) content.rotation.set(...asset.orientation);

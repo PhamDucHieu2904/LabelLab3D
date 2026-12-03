@@ -1,0 +1,176 @@
+{
+  "id": "coffee-bag-gusset",
+  "src": "/models/pouches/coffee-bag-gusset.glb",
+  "poster": "/models/pouches/coffee-bag-gusset-poster.webp",
+  "bytes": 75924,
+  "sha256": "b26012be41451a47f6539d8720a4d7bd5b2bd98c8aff6cc795437a767812150a",
+  "baseSpec": {
+    "id": "pouch-coffee-gusset-250g",
+    "weightGrams": 250,
+    "widthMm": 90,
+    "heightMm": 250,
+    "gussetMm": 60,
+    "sideSealMm": 5,
+    "bottomSealMm": 5.5,
+    "topSealMm": 16,
+    "shoulderHeightMm": 30,
+    "zipFromTopMm": 0,
+    "notchFromTopMm": 0
+  },
+  "materialSlots": {
+    "label": [
+      "CoffeeBagSurface"
+    ]
+  },
+  "sizes": {
+    "pouch-coffee-gusset-100g": {
+      "weightGrams": 100,
+      "weightLabel": "100 g",
+      "volumeMl": 350,
+      "widthMm": 70,
+      "heightMm": 200,
+      "gussetMm": 45,
+      "maxDepthMm": 45,
+      "sideSealMm": 4.5,
+      "bottomSealMm": 5,
+      "topSealMm": 15,
+      "shoulderHeightMm": 24,
+      "zipFromTopMm": 0,
+      "notchFromTopMm": 0,
+      "frameWidthMm": 230,
+      "frameHeightMm": 245,
+      "guideSrc": "/assets/dielines/pouch-coffee-gusset-100g.svg"
+    },
+    "pouch-coffee-gusset-250g": {
+      "weightGrams": 250,
+      "weightLabel": "250 g",
+      "volumeMl": 900,
+      "widthMm": 90,
+      "heightMm": 250,
+      "gussetMm": 60,
+      "maxDepthMm": 60,
+      "sideSealMm": 5,
+      "bottomSealMm": 5.5,
+      "topSealMm": 16,
+      "shoulderHeightMm": 30,
+      "zipFromTopMm": 0,
+      "notchFromTopMm": 0,
+      "frameWidthMm": 300,
+      "frameHeightMm": 310,
+      "guideSrc": "/assets/dielines/pouch-coffee-gusset-250g.svg",
+      "popular": true
+    },
+    "pouch-coffee-gusset-340g": {
+      "weightGrams": 340,
+      "weightLabel": "340 g",
+      "volumeMl": 1250,
+      "widthMm": 100,
+      "heightMm": 285,
+      "gussetMm": 65,
+      "maxDepthMm": 65,
+      "sideSealMm": 5,
+      "bottomSealMm": 6,
+      "topSealMm": 17,
+      "shoulderHeightMm": 34,
+      "zipFromTopMm": 0,
+      "notchFromTopMm": 0,
+      "frameWidthMm": 330,
+      "frameHeightMm": 350,
+      "guideSrc": "/assets/dielines/pouch-coffee-gusset-340g.svg",
+      "popular": true
+    },
+    "pouch-coffee-gusset-500g": {
+      "weightGrams": 500,
+      "weightLabel": "500 g",
+      "volumeMl": 1800,
+      "widthMm": 110,
+      "heightMm": 310,
+      "gussetMm": 70,
+      "maxDepthMm": 70,
+      "sideSealMm": 5.5,
+      "bottomSealMm": 6,
+      "topSealMm": 18,
+      "shoulderHeightMm": 37,
+      "zipFromTopMm": 0,
+      "notchFromTopMm": 0,
+      "frameWidthMm": 360,
+      "frameHeightMm": 380,
+      "guideSrc": "/assets/dielines/pouch-coffee-gusset-500g.svg",
+      "popular": true
+    },
+    "pouch-coffee-gusset-1kg": {
+      "weightGrams": 1000,
+      "weightLabel": "1 kg",
+      "volumeMl": 3400,
+      "widthMm": 130,
+      "heightMm": 410,
+      "gussetMm": 80,
+      "maxDepthMm": 80,
+      "sideSealMm": 6,
+      "bottomSealMm": 6.5,
+      "topSealMm": 20,
+      "shoulderHeightMm": 44,
+      "zipFromTopMm": 0,
+      "notchFromTopMm": 0,
+      "frameWidthMm": 420,
+      "frameHeightMm": 490,
+      "guideSrc": "/assets/dielines/pouch-coffee-gusset-1kg.svg",
+      "popular": true
+    }
+  },
+  "compression": {
+    "extension": "KHR_draco_mesh_compression",
+    "encoder": "draco3dgltf 1.5.7",
+    "method": "edgebreaker",
+    "precisionBits": {
+      "POSITION": 18,
+      "NORMAL": 14,
+      "TEXCOORD_0": 16
+    },
+    "lossless": false,
+    "simplification": false,
+    "uncompressedBytes": 549176,
+    "savedPercent": 86.17,
+    "triangles": 19056,
+    "topologyPreserved": true,
+    "maxPositionErrorMeters": 7.896319382245425e-7,
+    "maxNormalAngleDegrees": 0.01406755143161593,
+    "maxUvError": 0.00000616908073425293,
+    "maxUvErrorAt4096px": 0.0252685546875,
+    "sceneSha256": "d91f79f727e855ad9572485e63d79e7cc3f04b3ba632833313ab1def861b8f12",
+    "decodedPositionHashes": [
+      "c741c7f13cef1133a89317eb46b2bed69ba6b7953455a6645d1e62efe65811fe",
+      "4ad57afe0d7aa85b7e363621ae7bf66132dec76cf78e0b1e6eb5128ac210c13b",
+      "af2ff4e87f45ab63b05e8d2b58fe109b14e71acf22ecd86d6ba839fe80d44309",
+      "fbc3b3a8714a0e74105959d84a4c01cc27eab0d13d55b20b7dda91e88a0822b6",
+      "0af8630c748c4f92ae9a90294c714c255bc04d045b9670fd5ddaaee776d32c19"
+    ],
+    "decodedAttributeHashes": [
+      {
+        "POSITION": "c741c7f13cef1133a89317eb46b2bed69ba6b7953455a6645d1e62efe65811fe",
+        "NORMAL": "a89b6b59a2c568d0caedf708c3d69f4ca9a8c0d8713a22c137a46b0920d3ab76",
+        "TEXCOORD_0": "f71506a26f34f66183aa54d01bedcff051ab6398f7e70bf7c6075bc48795ed90"
+      },
+      {
+        "POSITION": "4ad57afe0d7aa85b7e363621ae7bf66132dec76cf78e0b1e6eb5128ac210c13b",
+        "NORMAL": "8a140c5524fb885728f8143fb0121a245dabacba069442f8f928558801adad24",
+        "TEXCOORD_0": "0b9f26be0121d7d60ab309e3927fdd2bbaaebf2f9ab661261aefb8c6b2c3a580"
+      },
+      {
+        "POSITION": "af2ff4e87f45ab63b05e8d2b58fe109b14e71acf22ecd86d6ba839fe80d44309",
+        "NORMAL": "dd1319151595d501054f46e3d154abfccacd11f48606334188ccc4ac7394eced",
+        "TEXCOORD_0": "92aecd2c8bb390a48dbace330f71add6aa01055070a345f074128a2c42ce7146"
+      },
+      {
+        "POSITION": "fbc3b3a8714a0e74105959d84a4c01cc27eab0d13d55b20b7dda91e88a0822b6",
+        "NORMAL": "1bd5e5859b698723de2ea16798116c4f8eb8a3cceb4106631f2aa82289f871a9",
+        "TEXCOORD_0": "496187cc0df43ecbae55e4c83bb0f4231c799d73036e7c4911d1e591491d2da2"
+      },
+      {
+        "POSITION": "0af8630c748c4f92ae9a90294c714c255bc04d045b9670fd5ddaaee776d32c19",
+        "NORMAL": "11031e68762c3109e945144429cb0fe7bf6cb147f2219e1e33903704f69df4ac",
+        "TEXCOORD_0": "e73a5e88d15a9f741e3a55a05d64c4744a824cab32b4deb3a0bae1a421d24147"
+      }
+    ]
+  }
+}

@@ -205,8 +205,10 @@ import type { SharedProjectSummary } from "@/lib/share/contracts";
 import SiteHeader from "./SiteHeader";
 import ModelVariantsPanel from "./ModelVariantsPanel";
 import CupSizePanel from "./CupSizePanel";
+import PouchSizePanel from "./PouchSizePanel";
 import PropertiesPanel, { type PropertiesPart } from "./PropertiesPanel";
 import { cupSleeveArtworkId, isPaperCupFamilyId, isPaperCupModel } from "@/lib/labellab/paper-cups";
+import { isBoxPouchFamilyId, isBoxPouchModel } from "@/lib/labellab/box-pouches";
 import {
   bottleBottomArtworkId,
   bottleCapTopArtworkId,
@@ -1712,7 +1714,7 @@ export default function LabellabApp() {
     if (exportBusy) return;
     const family = getLabModelFamily(id);
     setActiveFamilyId(
-      family && family.variants.length > 1 && !isPaperCupFamilyId(family.id) ? family.id : null,
+      family && family.variants.length > 1 && !isPaperCupFamilyId(family.id) && !isBoxPouchFamilyId(family.id) ? family.id : null,
     );
     if (id === settings.modelId) return;
     if (domainForModelCategory(getLabModel(id).category) === "cups-pouches") {
@@ -1733,7 +1735,7 @@ export default function LabellabApp() {
     setStatus("loading-model");
   };
   const chooseCupSize = (id: string) => {
-    if (exportBusy || !isPaperCupModel(id) || id === settings.modelId) return;
+    if (exportBusy || (!isPaperCupModel(id) && !isBoxPouchModel(id)) || id === settings.modelId) return;
     setActiveFamilyId(null);
     modelMaterials.current.set(settings.modelId, pickMaterialPreferences(settings));
     setSettings((current) => ({
@@ -1751,7 +1753,7 @@ export default function LabellabApp() {
     if (exportBusy) return;
     const family = getLabModelFamilyById(familyId);
     if (!family) return;
-    if (isPaperCupFamilyId(family.id)) {
+    if (isPaperCupFamilyId(family.id) || isBoxPouchFamilyId(family.id)) {
       setActiveFamilyId(null);
       if (family.variants.some((variant) => variant.modelId === settings.modelId)) return;
       const defaultVariant = getDefaultFamilyVariant(family);
@@ -3078,6 +3080,8 @@ export default function LabellabApp() {
   };
 
   const isPaperCup = isPaperCupModel(model.id);
+  const isBoxPouch = isBoxPouchModel(model.id);
+  const hasSizePanel = isPaperCup || isBoxPouch;
   const hasModelLabel = Boolean(model.asset.materialSlots?.label?.length);
   const hasTransparentFilmLabel = supportsTransparentFilmLabel(model.asset);
   const labelPreviewTintColor =
@@ -3100,6 +3104,7 @@ export default function LabellabApp() {
     icon: typeof Sticker;
   }> = [
     ...(isPaperCup ? [{ id: "size" as const, label: st.rail.cupSize, title: st.rail.headingCupSize, icon: Ruler }] : []),
+    ...(isBoxPouch ? [{ id: "size" as const, label: st.rail.pouchSize, title: st.rail.headingPouchSize, icon: Ruler }] : []),
     ...(hasModelLabel ? [{ id: "label" as const, label: st.rail.label, title: st.rail.label, icon: Sticker }] : []),
     ...(hasModelSleeve ? [{ id: "sleeve" as const, label: st.rail.cupSleeve, title: st.rail.headingCupSleeve, icon: RectangleHorizontal }] : []),
     ...(hasModelCap ? [{ id: "cap" as const, label: model.category === "can" ? st.rail.top : model.category === "cup" ? st.rail.cupLid : st.rail.cap, title: model.category === "can" ? st.rail.headingTopTab : model.category === "cup" ? st.rail.headingCupLid : st.properties.capFinish, icon: Circle }] : []),
@@ -3635,15 +3640,15 @@ export default function LabellabApp() {
                               ? st.rail.bottomPrint
                               : st.viewport.hoverLabel}
                       </span>
-                      <span>
-                        {hoverTarget.slot === "sleeve"
-                          ? st.rail.headingCupSleeve
-                          : hoverTarget.slot === "capTop"
-                            ? st.rail.headingCapTop
-                            : hoverTarget.slot === "bottom"
-                              ? st.rail.headingBottomPrint
-                              : hoverTarget.label}
-                      </span>
+                      {hoverTarget.slot === "sleeve" ? (
+                        <span>{st.rail.headingCupSleeve}</span>
+                      ) : hoverTarget.slot === "capTop" ? (
+                        <span>{st.rail.headingCapTop}</span>
+                      ) : hoverTarget.slot === "bottom" ? (
+                        <span>{st.rail.headingBottomPrint}</span>
+                      ) : hoverTarget.label.toLowerCase() !== st.viewport.hoverLabel.toLowerCase() ? (
+                        <span>{hoverTarget.label}</span>
+                      ) : null}
                       <span className={pkgStyles.hoverPillHint}>
                         {hoverTarget.packCount && hoverTarget.packCount > 1
                           ? st.viewport.hoverClickReplaceAll(hoverTarget.packCount)
@@ -4297,7 +4302,16 @@ export default function LabellabApp() {
                       onOpenLabelTool={() => setActiveTool("label")}
                     />
                   )}
-                  <PropertiesPanel key={model.id} model={model} settings={settings} activePart={activeBeveragePart} hidden={isPaperCup && effectiveTool === "size"}
+                  {isBoxPouch && effectiveTool === "size" && (
+                    <PouchSizePanel
+                      modelId={model.id}
+                      theme={studio ? "studio" : settings.style}
+                      disabled={exportBusy}
+                      onSelectSize={chooseCupSize}
+                      onOpenLabelTool={() => setActiveTool("label")}
+                    />
+                  )}
+                  <PropertiesPanel key={model.id} model={model} settings={settings} activePart={activeBeveragePart} hidden={hasSizePanel && effectiveTool === "size"}
                     artwork={<ArtworkLibrary key={`${model.id}:${artworkReset}`} modelId={model.id} modelName={model.name}
                       backgroundColor={hasTransparentFilmLabel ? "transparent" : "white"}
                       previewTintColor={hasTransparentFilmLabel ? labelPreviewTintColor : undefined}

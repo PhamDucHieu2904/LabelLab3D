@@ -73,7 +73,7 @@ test('pouch-stick-18g registers in catalog, preferences, overrides, and 70x154mm
   assert.equal(model.category, 'pouch');
   assert.equal(model.asset.packaging, 'pouch');
   assert.equal(family.name, 'Stick pack 1');
-  assert.deepEqual(filterLabModelFamilies('', 'pouch').map((f) => f.id), ['pouch-stick-18g']);
+  assert.ok(filterLabModelFamilies('', 'pouch').some((f) => f.id === 'pouch-stick-18g'));
   assert.deepEqual(filterLabModelFamilies('stick').map((f) => f.id), ['pouch-stick-18g']);
 
   const defaults = getModelMaterialDefaults('pouch-stick-18g');

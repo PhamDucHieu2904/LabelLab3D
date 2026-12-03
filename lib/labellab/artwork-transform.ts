@@ -86,8 +86,18 @@ export const ARTWORK_DIELINES: Readonly<Partial<Record<string, ArtworkDieline>>>
   'cup-paper-2-20oz:sleeve': { width: 259, height: 101.3, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-2-20oz-sleeve.svg' },
   'cup-paper-2-22oz:sleeve': { width: 262.8, height: 103.4, unit: 'mm', guideSrc: '/assets/dielines/cup-paper-2-22oz-sleeve.svg' },
 
-  // Flexible pouches & coffee stick packs (1:1 mm flat rectangular film roll dieline)
+  // Flexible pouches & coffee stick packs (1:1 mm flat rectangular film roll & 5-panel box pouch dielines)
   'pouch-stick-18g': { width: 70, height: 154, unit: 'mm', guideSrc: '/assets/dielines/pouch-stick-18g.svg' },
+  'pouch-box-zip-100g': { width: 320, height: 220, unit: 'mm', guideSrc: '/assets/dielines/pouch-box-zip-100g.svg' },
+  'pouch-box-zip-250g': { width: 400, height: 270, unit: 'mm', guideSrc: '/assets/dielines/pouch-box-zip-250g.svg' },
+  'pouch-box-zip-340g': { width: 420, height: 295, unit: 'mm', guideSrc: '/assets/dielines/pouch-box-zip-340g.svg' },
+  'pouch-box-zip-500g': { width: 430, height: 345, unit: 'mm', guideSrc: '/assets/dielines/pouch-box-zip-500g.svg' },
+  'pouch-box-zip-1kg': { width: 480, height: 425, unit: 'mm', guideSrc: '/assets/dielines/pouch-box-zip-1kg.svg' },
+  'pouch-coffee-gusset-100g': { width: 230, height: 245, unit: 'mm', guideSrc: '/assets/dielines/pouch-coffee-gusset-100g.svg' },
+  'pouch-coffee-gusset-250g': { width: 300, height: 310, unit: 'mm', guideSrc: '/assets/dielines/pouch-coffee-gusset-250g.svg' },
+  'pouch-coffee-gusset-340g': { width: 330, height: 350, unit: 'mm', guideSrc: '/assets/dielines/pouch-coffee-gusset-340g.svg' },
+  'pouch-coffee-gusset-500g': { width: 360, height: 380, unit: 'mm', guideSrc: '/assets/dielines/pouch-coffee-gusset-500g.svg' },
+  'pouch-coffee-gusset-1kg': { width: 420, height: 490, unit: 'mm', guideSrc: '/assets/dielines/pouch-coffee-gusset-1kg.svg' },
 
   // Aseptic beverage cartons (1:1 mm Cropped_Design keylines)
   'tetra-prisma-330ml': { width: 202, height: 190, unit: 'mm', guideSrc: '/assets/dielines/tetra-prisma-330ml.svg' },

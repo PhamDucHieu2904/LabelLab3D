@@ -47,6 +47,8 @@ export type StudioMessages = {
     headingCanBody: string;
     cupSize: string;
     headingCupSize: string;
+    pouchSize: string;
+    headingPouchSize: string;
     cupSleeve: string;
     headingCupSleeve: string;
     cupLid: string;
@@ -65,6 +67,15 @@ export type StudioMessages = {
     topBottomHeight: (topMm: number, botMm: number, hMm: number) => string;
     dielineFrameLabel: string;
     dielineFrameValue: (wMm: number, hMm: number, sweepDeg: number) => string;
+    openLabelCta: string;
+    popularBadge: string;
+  };
+  pouchSizePanel: {
+    subtitle: string;
+    dimensionsLabel: string;
+    widthHeightGusset: (wMm: number, hMm: number, gMm: number) => string;
+    dielineFrameLabel: string;
+    dielineFrameValue: (wMm: number, hMm: number) => string;
     openLabelCta: string;
     popularBadge: string;
   };
@@ -669,6 +680,8 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
     headingCanBody: "Thân lon nhôm",
     cupSize: "Size",
     headingCupSize: "Size ly giấy (oz / mL)",
+    pouchSize: "Size",
+    headingPouchSize: "Size túi 8 cạnh (100g – 1kg)",
     cupSleeve: "Đai bọc",
     headingCupSleeve: "Đai bọc cách nhiệt (Cup Sleeve)",
     cupLid: "Nắp ly",
@@ -687,6 +700,15 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
     topBottomHeight: (topMm, botMm, hMm) => `Ø${topMm} × Ø${botMm} × ${hMm} mm`,
     dielineFrameLabel: "Khung Dieline hình quạt (1:1 mm)",
     dielineFrameValue: (wMm, hMm, sweepDeg) => `${wMm} × ${hMm} mm · Góc ${sweepDeg}°`,
+    openLabelCta: "Mở Nhãn & xem Dieline",
+    popularBadge: "Phổ biến",
+  },
+  pouchSizePanel: {
+    subtitle: "Chọn dung tích túi 8 cạnh đáy bằng chuẩn thị trường. Hình khối 3D, đường hàn biên, dây zip, rãnh xé và khuôn 5 mặt dieline 1:1 mm tự động cập nhật chính xác.",
+    dimensionsLabel: "Kích thước thực tế (Rộng × Cao × Hông)",
+    widthHeightGusset: (wMm, hMm, gMm) => `${wMm} × ${hMm} × ${gMm} mm`,
+    dielineFrameLabel: "Khung Dieline 5 mặt (1:1 mm)",
+    dielineFrameValue: (wMm, hMm) => `${wMm} × ${hMm} mm`,
     openLabelCta: "Mở Nhãn & xem Dieline",
     popularBadge: "Phổ biến",
   },
@@ -723,7 +745,7 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
     kindPp: "Chai PP",
     kindCarton: "Hộp tiệt trùng 8 cạnh",
     kindCup: "Ly giấy",
-    kindPouch: "Gói que",
+    kindPouch: "Túi & gói",
     noModels: "Không tìm thấy mẫu phù hợp.",
     clearFilters: "Xóa bộ lọc",
     pageOf: (page, total) => `Trang ${page} / ${total}`,
@@ -756,7 +778,7 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
     qualityDescUltra: "Độ nét tối đa Retina + 4× MSAA + 8 lần khúc xạ quang học.",
     hoverOutside: "Mặt ngoài",
     hoverInside: "Mặt trong",
-    hoverLabel: "Nhãn chai",
+    hoverLabel: "Label",
     hoverClickReplace: "· Bấm để thay thiết kế",
     hoverClickReplaceAll: (count) => `· Bấm để thay nhãn cả ${count} chai`,
     camIso: "3/4",
@@ -860,7 +882,7 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
     canTabColor: "Màu khoen bật",
     helpCanTopTab: "Tùy chỉnh độc lập màu sắc và chất liệu cho toàn bộ phần nắp lon phía trên và khoen bật phía dưới.",
     bodyColor: "Màu thân",
-    pouchColor: "Màu màng gói",
+    pouchColor: "Màu túi",
     cartonColor: "Màu vỏ hộp",
     metallic: "Ánh kim",
     roughness: "Độ nhám",
@@ -1383,7 +1405,7 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
       `Căn chỉnh nhãn trong khung khuôn bế. Xác nhận sẽ cập nhật đồng bộ cho cả ${count} chai trong hộp.`,
     modalBottleSubtitleSingle: "Căn chỉnh nhãn trong khung khuôn bế để áp lên chai trong hộp.",
     modalBottleBadgeMulti: (count) => `ÁP DỤNG CHO CẢ ${count} CHAI`,
-    modalBottleBadgeSingle: "NHÃN CHAI",
+    modalBottleBadgeSingle: "LABEL",
     modalFaceHistoryHeading: (code, surface) => `Lịch sử mặt ${code} (${surface})`,
     modalBottleHistoryHeading: "Lịch sử nhãn chai",
     modalFaceHistorySub: (label, surface) => `Lịch sử lưu riêng cho ${label} (${surface}).`,
@@ -1444,6 +1466,8 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
     headingCanBody: "Can Body",
     cupSize: "Size",
     headingCupSize: "Cup Size (oz / mL)",
+    pouchSize: "Size",
+    headingPouchSize: "8-Side Pouch Size (100g – 1kg)",
     cupSleeve: "Sleeve",
     headingCupSleeve: "Heat-Insulating Cup Sleeve",
     cupLid: "Cup Lid",
@@ -1462,6 +1486,15 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
     topBottomHeight: (topMm, botMm, hMm) => `Ø${topMm} × Ø${botMm} × ${hMm} mm`,
     dielineFrameLabel: "Conical Fan Dieline (1:1 mm)",
     dielineFrameValue: (wMm, hMm, sweepDeg) => `${wMm} × ${hMm} mm · ${sweepDeg}°`,
+    openLabelCta: "Open Label & Dieline",
+    popularBadge: "Popular",
+  },
+  pouchSizePanel: {
+    subtitle: "Pick a standard 8-side seal flat-bottom pouch capacity. Both the 3D foil pouch geometry and 5-panel 1:1 mm dieline update automatically.",
+    dimensionsLabel: "Real dimensions (W × H × Gusset)",
+    widthHeightGusset: (wMm, hMm, gMm) => `${wMm} × ${hMm} × ${gMm} mm`,
+    dielineFrameLabel: "5-Panel Flat Dieline (1:1 mm)",
+    dielineFrameValue: (wMm, hMm) => `${wMm} × ${hMm} mm`,
     openLabelCta: "Open Label & Dieline",
     popularBadge: "Popular",
   },
@@ -1498,7 +1531,7 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
     kindPp: "PP bottle",
     kindCarton: "Aseptic drink pack",
     kindCup: "Paper cup",
-    kindPouch: "Stick pack",
+    kindPouch: "Pouch",
     noModels: "No matching models found.",
     clearFilters: "Clear filters",
     pageOf: (page, total) => `Page ${page} / ${total}`,
@@ -1635,7 +1668,7 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
     canTabColor: "Pull tab color",
     helpCanTopTab: "Customize the full top aluminum lid above and the pull tab ring below independently.",
     bodyColor: "Body color",
-    pouchColor: "Foil color",
+    pouchColor: "Pouch color",
     cartonColor: "Pack color",
     metallic: "Metallic",
     roughness: "Roughness",
@@ -2061,7 +2094,7 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
       `Position your label inside the dieline. Confirming updates all ${count} bottles in this tray.`,
     modalBottleSubtitleSingle: "Position your label inside the dieline to apply it to the packed bottle.",
     modalBottleBadgeMulti: (count) => `APPLIES TO ALL ${count} BOTTLES`,
-    modalBottleBadgeSingle: "BOTTLE LABEL",
+    modalBottleBadgeSingle: "LABEL",
     modalFaceHistoryHeading: (code, surface) => `${code} (${surface}) history`,
     modalBottleHistoryHeading: "Bottle label history",
     modalFaceHistorySub: (label, surface) => `Isolated artwork history for ${label} (${surface}) only.`,

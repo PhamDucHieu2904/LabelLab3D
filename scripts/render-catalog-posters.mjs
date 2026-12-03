@@ -70,6 +70,8 @@ const POSTER_TARGETS = [
 
   // Flexible Pouches & Stick Packs
   { id: 'pouch-stick-18g', out: 'models/pouches/stick-pack-18g-poster.webp' },
+  { id: 'pouch-box-zip-250g', out: 'models/pouches/box-pouch-zip-poster.webp' },
+  { id: 'pouch-coffee-gusset-250g', out: 'models/pouches/coffee-bag-gusset-poster.webp' },
 
   // Aseptic Beverage Cartons (Tetra Prisma series)
   { id: 'tetra-prisma-330ml', out: 'models/cartons/tetra-prisma-330ml-poster.webp' },
@@ -282,8 +284,9 @@ async function main() {
             throw new Error('Viewer never became ready for ${target.id} (phase=' + (host?.dataset.mockupPhase || 'missing') + ')');
           }
 
-          // Switch to level telephoto View 2 for minimal perspective distortion, or keep level View 1.
-          // Wait for idle MSAA refinement + optical refraction backdrop to settle cleanly.
+          // Ensure camera is snapped to canonical level View 1 (upright, zero showcase roll) before capture.
+          const view1Btn = document.querySelector('.camera-preset-list button');
+          if (view1Btn) view1Btn.click();
           await wait(750);
           for (let i = 0; i < 6; i++) await raf();
 

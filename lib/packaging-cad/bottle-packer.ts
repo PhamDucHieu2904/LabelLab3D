@@ -4,6 +4,8 @@ import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { LabModel } from '../labellab/catalog';
 import { morphPaperCupScene } from '../labellab/paper-cup-morph';
+import { morphBoxPouchScene } from '../labellab/box-pouch-morph';
+import { isBoxPouchModel } from '../labellab/box-pouches';
 import { publicUrl } from '../public-url';
 import { assetUrl, DEFAULT_VIEWER_PRESENTATION } from '../viewer-config';
 import {
@@ -1195,6 +1197,8 @@ export function createBottlePacker(callbacks?: {
       );
       if (model.asset.packaging === 'cup') {
         morphPaperCupScene(gltf.scene, model.id);
+      } else if (model.asset.packaging === 'pouch' && isBoxPouchModel(model.id)) {
+        morphBoxPouchScene(gltf.scene, model.id);
       }
 
       const wrapper = new THREE.Group();

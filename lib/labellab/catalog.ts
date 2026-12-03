@@ -23,6 +23,7 @@ import pet1500ShortManifest from "../../public/models/bottles/pet-1500-short-lab
 import pet1500FullManifest from "../../public/models/bottles/pet-1500-juice.manifest.json";
 import { BATCH_MODELS, BATCH_MATERIAL_DEFAULTS } from './bottle-batch';
 import { PAPER_CUP_FAMILIES, PAPER_CUP_MATERIAL_DEFAULTS, PAPER_CUP_MODELS } from './paper-cups';
+import { BOX_POUCH_FAMILIES, BOX_POUCH_MATERIAL_DEFAULTS, BOX_POUCH_MODELS } from './box-pouches';
 import stickPack18gManifest from "../../public/models/pouches/stick-pack-18g.manifest.json";
 import tetraPrisma330Manifest from "../../public/models/cartons/tetra-prisma-330ml.manifest.json";
 import tetraPrisma500Manifest from "../../public/models/cartons/tetra-prisma-500ml.manifest.json";
@@ -841,6 +842,7 @@ export const LAB_MODELS: LabModel[] = [
 
   // Flexible Pouches & Stick Packs
   pouchStick18gModel,
+  ...BOX_POUCH_MODELS,
 
   // Aseptic Paper Cartons (300 ml → 1 L)
   cartonTetraPrisma330Model,
@@ -1131,6 +1133,7 @@ export const LAB_MODEL_FAMILIES: LabModelFamily[] = [
     poster: pouchStick18gModel.poster,
     variants: [{ id: "standard", label: "18 g (35×154 mm)", order: 0, modelId: pouchStick18gModel.id, available: true }],
   },
+  ...BOX_POUCH_FAMILIES,
 
   // --- ASEPTIC DRINK PACKS ---
   {
@@ -1281,6 +1284,7 @@ export function getModelMaterialDefaults(id?: string | null): MaterialPreference
     bottomDateRotation: 0,
     ...BATCH_MATERIAL_DEFAULTS[model.id],
     ...PAPER_CUP_MATERIAL_DEFAULTS[model.id],
+    ...BOX_POUCH_MATERIAL_DEFAULTS[model.id],
   };
 }
 export { catalog as publishedCatalog };

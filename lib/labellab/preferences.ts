@@ -1,5 +1,6 @@
 import { BATCH_MATERIAL_DEFAULTS } from './bottle-batch';
 import { PAPER_CUP_MATERIAL_DEFAULTS, PAPER_CUP_MODEL_IDS } from './paper-cups';
+import { BOX_POUCH_MATERIAL_DEFAULTS, BOX_POUCH_MODEL_IDS } from './box-pouches';
 import {
   DEFAULT_ENVIRONMENT_PRESET_ID,
   DEFAULT_SPOT_LIGHT,
@@ -200,6 +201,7 @@ export type PreferencesStorage = Pick<Storage, "getItem" | "setItem">;
 const modelIds = [
   ...Object.keys(BATCH_MATERIAL_DEFAULTS),
   ...PAPER_CUP_MODEL_IDS,
+  ...BOX_POUCH_MODEL_IDS,
   "basil-strawberry",
   "can-mango",
   "pet-aloe",
@@ -265,7 +267,10 @@ export function parsePreferences(value: unknown): ScenePreferences {
     const grid = own("grid"),
       highlight = own("highlight");
     const selectedModelId = typeof modelId === "string" && modelIds.includes(modelId) ? modelId : defaults.modelId;
-    const batch = BATCH_MATERIAL_DEFAULTS[selectedModelId] ?? PAPER_CUP_MATERIAL_DEFAULTS[selectedModelId];
+    const batch =
+      BATCH_MATERIAL_DEFAULTS[selectedModelId] ??
+      PAPER_CUP_MATERIAL_DEFAULTS[selectedModelId] ??
+      BOX_POUCH_MATERIAL_DEFAULTS[selectedModelId];
     const pet = selectedModelId.startsWith("pet-");
     const can = selectedModelId.startsWith("can-");
     const pouchStick = selectedModelId === "pouch-stick-18g";
@@ -335,7 +340,7 @@ export function parsePreferences(value: unknown): ScenePreferences {
       liquidIor: bounded(own("liquidIor"), liquidDefaults.liquidIor, 1, 1.6),
       labelOffset: bounded(own("labelOffset"), defaults.labelOffset, -100, 100),
       roughness: bounded(own("roughness"), batch?.roughness ?? (tetraCarton ? 0.42 : pouchStick ? 0.26 : can || fullAloe ? 0.15 : defaults.roughness), 0, 1),
-      metalness: bounded(own("metalness"), pouchStick ? 0.08 : can || tetraCarton ? 0 : defaults.metalness, 0, 1),
+      metalness: bounded(own("metalness"), batch?.metalness ?? (pouchStick ? 0.08 : can || tetraCarton ? 0 : defaults.metalness), 0, 1),
       capTopRoughness: bounded(own("capTopRoughness"), defaults.capTopRoughness, 0, 1),
       capTopMetalness: bounded(own("capTopMetalness"), defaults.capTopMetalness, 0, 1),
       bottomRoughness: bounded(own("bottomRoughness"), defaults.bottomRoughness, 0, 1),

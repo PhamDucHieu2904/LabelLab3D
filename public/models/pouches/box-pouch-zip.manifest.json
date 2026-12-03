@@ -1,0 +1,170 @@
+{
+  "id": "box-pouch-zip",
+  "src": "/models/pouches/box-pouch-zip.glb",
+  "poster": "/models/pouches/box-pouch-zip-poster.webp",
+  "bytes": 133508,
+  "sha256": "c7bb13c490e47344cc25a321bcca25b9b556755508e40778f8b457c359e45a70",
+  "baseSpec": {
+    "id": "pouch-box-zip-250g",
+    "weightGrams": 250,
+    "widthMm": 130,
+    "heightMm": 200,
+    "gussetMm": 70,
+    "sideSealMm": 5,
+    "bottomSealMm": 5,
+    "topSealMm": 9.5,
+    "zipFromTopMm": 27,
+    "notchFromTopMm": 16.5
+  },
+  "materialSlots": {
+    "label": [
+      "BoxPouchFoil"
+    ]
+  },
+  "sizes": {
+    "pouch-box-zip-100g": {
+      "weightGrams": 100,
+      "weightLabel": "100 g",
+      "volumeMl": 450,
+      "widthMm": 100,
+      "heightMm": 160,
+      "gussetMm": 60,
+      "maxDepthMm": 60.8,
+      "sideSealMm": 4.5,
+      "bottomSealMm": 4.5,
+      "topSealMm": 9,
+      "zipFromTopMm": 25,
+      "notchFromTopMm": 15.5,
+      "frameWidthMm": 320,
+      "frameHeightMm": 220,
+      "guideSrc": "/assets/dielines/pouch-box-zip-100g.svg"
+    },
+    "pouch-box-zip-250g": {
+      "weightGrams": 250,
+      "weightLabel": "250 g",
+      "volumeMl": 1000,
+      "widthMm": 130,
+      "heightMm": 200,
+      "gussetMm": 70,
+      "maxDepthMm": 70.9,
+      "sideSealMm": 5,
+      "bottomSealMm": 5,
+      "topSealMm": 9.5,
+      "zipFromTopMm": 27,
+      "notchFromTopMm": 16.5,
+      "frameWidthMm": 400,
+      "frameHeightMm": 270,
+      "guideSrc": "/assets/dielines/pouch-box-zip-250g.svg",
+      "popular": true
+    },
+    "pouch-box-zip-340g": {
+      "weightGrams": 340,
+      "weightLabel": "340 g",
+      "volumeMl": 1250,
+      "widthMm": 130,
+      "heightMm": 215,
+      "gussetMm": 80,
+      "maxDepthMm": 81.1,
+      "sideSealMm": 5,
+      "bottomSealMm": 5,
+      "topSealMm": 9.5,
+      "zipFromTopMm": 27,
+      "notchFromTopMm": 16.5,
+      "frameWidthMm": 420,
+      "frameHeightMm": 295,
+      "guideSrc": "/assets/dielines/pouch-box-zip-340g.svg",
+      "popular": true
+    },
+    "pouch-box-zip-500g": {
+      "weightGrams": 500,
+      "weightLabel": "500 g",
+      "volumeMl": 1750,
+      "widthMm": 135,
+      "heightMm": 265,
+      "gussetMm": 80,
+      "maxDepthMm": 81.1,
+      "sideSealMm": 5.5,
+      "bottomSealMm": 5.5,
+      "topSealMm": 10.5,
+      "zipFromTopMm": 29,
+      "notchFromTopMm": 17.5,
+      "frameWidthMm": 430,
+      "frameHeightMm": 345,
+      "guideSrc": "/assets/dielines/pouch-box-zip-500g.svg",
+      "popular": true
+    },
+    "pouch-box-zip-1kg": {
+      "weightGrams": 1000,
+      "weightLabel": "1 kg",
+      "volumeMl": 3200,
+      "widthMm": 145,
+      "heightMm": 330,
+      "gussetMm": 95,
+      "maxDepthMm": 96.2,
+      "sideSealMm": 6,
+      "bottomSealMm": 6,
+      "topSealMm": 11.5,
+      "zipFromTopMm": 31,
+      "notchFromTopMm": 18.5,
+      "frameWidthMm": 480,
+      "frameHeightMm": 425,
+      "guideSrc": "/assets/dielines/pouch-box-zip-1kg.svg",
+      "popular": true
+    }
+  },
+  "compression": {
+    "extension": "KHR_draco_mesh_compression",
+    "encoder": "draco3dgltf 1.5.7",
+    "method": "edgebreaker",
+    "precisionBits": {
+      "POSITION": 18,
+      "NORMAL": 14,
+      "TEXCOORD_0": 16
+    },
+    "lossless": false,
+    "simplification": false,
+    "uncompressedBytes": 1551884,
+    "savedPercent": 91.4,
+    "triangles": 53736,
+    "topologyPreserved": true,
+    "maxPositionErrorMeters": 6.525283887995753e-7,
+    "maxNormalAngleDegrees": 0.013136488266992317,
+    "maxUvError": 0.0000062659382820129395,
+    "maxUvErrorAt4096px": 0.025665283203125,
+    "sceneSha256": "acaeb8e976e477fc8e74ae20c5af199e06a284b609bb8b693be0b362f0d9eceb",
+    "decodedPositionHashes": [
+      "08e5b648bfd47dde610057cf5099e71c560270586afda313abcc8ee0650f1f6f",
+      "e233d058584307126c1b30b43fd5377a161f70275ffa569c7d492f362a7b104c",
+      "e7f5ce2ff0addecc99e185fcee6eb9ed4660f806a96a31865905e05fe5ed2bbe",
+      "b94f55b378821f8274714ccda29f073a8da7cfdc262003ffff808aad0831d984",
+      "15489eacfba222a28ee5247a67aed58afd7952f66fcd275b8abba9ede1a55c62"
+    ],
+    "decodedAttributeHashes": [
+      {
+        "POSITION": "08e5b648bfd47dde610057cf5099e71c560270586afda313abcc8ee0650f1f6f",
+        "NORMAL": "0247f3df3474c5eb81c60043554c2d123d86271d9377b50e0a0617a366f246d1",
+        "TEXCOORD_0": "1875886849507c292f996bdafe47a72133adea8441722aa589260e04f4804109"
+      },
+      {
+        "POSITION": "e233d058584307126c1b30b43fd5377a161f70275ffa569c7d492f362a7b104c",
+        "NORMAL": "42b574ce98a184b5ea4885177dd7590f23a02565936d274b53960a722eada18a",
+        "TEXCOORD_0": "d1e1592bf32164b87b52fc4053c5cf5be235c453532726aebb4535e954021444"
+      },
+      {
+        "POSITION": "e7f5ce2ff0addecc99e185fcee6eb9ed4660f806a96a31865905e05fe5ed2bbe",
+        "NORMAL": "d099ecb110a2bb28c21ca4fb7d0d6c4d987dd9c9c512a04c0c9b22ad64b23d83",
+        "TEXCOORD_0": "b3814579b323bb30016bbbe5b3e946dda51edc088ae73d24efc81dc404df46b4"
+      },
+      {
+        "POSITION": "b94f55b378821f8274714ccda29f073a8da7cfdc262003ffff808aad0831d984",
+        "NORMAL": "2660b279307a1f3a5ec0df6162a880e1b48ef1e273f2bdf06bbfeed17bffdc7a",
+        "TEXCOORD_0": "d51823cdc5ccc537a5df7fc3fcd0660d6253eeec81b31810fb21bc34f3b0eaca"
+      },
+      {
+        "POSITION": "15489eacfba222a28ee5247a67aed58afd7952f66fcd275b8abba9ede1a55c62",
+        "NORMAL": "baf1563165f96a69361eacfed5ebbcfc22e1ad03c42784e8943c33111cd29ffd",
+        "TEXCOORD_0": "edf698197851ac3f601b48792dd3f091f9367d2f035b8b52f1fd79ec8ec55eed"
+      }
+    ]
+  }
+}

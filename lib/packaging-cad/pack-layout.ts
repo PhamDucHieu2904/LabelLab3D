@@ -17,6 +17,7 @@ import {
 import { clampNum } from './templates/helpers';
 import { getHoneycombDividerThicknessMm } from './geometry/partition-builder';
 import { getPaperCupSpec } from '../labellab/paper-cups';
+import { getBoxPouchSpec } from '../labellab/box-pouches';
 
 export interface BeverageFootprintMm {
   readonly diameterXMm: number;
@@ -264,6 +265,10 @@ export function getBeverageFootprintMm(modelId: string, volumeMl?: number): Beve
     const lidDia = Math.round(cup.topDiameterMm * 1.055);
     const totalH = Math.round(cup.heightMm + 12 * (0.72 + 0.28 * (cup.topDiameterMm / 90)));
     return { diameterXMm: lidDia, diameterZMm: lidDia, heightMm: totalH };
+  }
+  const boxPouch = getBoxPouchSpec(modelId);
+  if (boxPouch) {
+    return { diameterXMm: boxPouch.widthMm, diameterZMm: boxPouch.maxDepthMm, heightMm: boxPouch.heightMm };
   }
   const vol = volumeMl && Number.isFinite(volumeMl) ? volumeMl : 330;
   if (vol <= 200) return { diameterXMm: 54, diameterZMm: 54, heightMm: 112 };
