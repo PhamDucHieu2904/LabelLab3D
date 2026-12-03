@@ -145,6 +145,8 @@ export interface MockupRuntime {
   zoom(factor: number): void;
   resetView(): void;
   requestFrame(): void;
+  /** Pre-compile all 3D optical shader families once on startup with smooth progress callbacks [0..1]. */
+  prewarmMaterials(onProgress?: (fraction: number) => void): Promise<void>;
   /** Access live WebGL canvas for video recording (e.g. folding animation export). */
   getCanvas(): HTMLCanvasElement;
   setRenderPreview(canvas: HTMLCanvasElement | null, options: MockupRenderPreviewOptions): void;

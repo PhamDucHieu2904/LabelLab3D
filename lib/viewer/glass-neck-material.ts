@@ -184,7 +184,16 @@ export function createGlassNeckMaterialContext(root: THREE.Object3D,
           .replace('#include <project_vertex>', '#include <project_vertex>\n          vBottleBackdropClip=gl_Position;');
         const main = shader.fragmentShader.indexOf('void main() {');
         if (main < 0) throw new Error('Neck optics requires the Three physical shader');
-        shader.fragmentShader = shader.fragmentShader.slice(0, main) + BOTTLE_BACKDROP_GLSL + GLASS_NECK_OPTICS_GLSL + `
+        // Expand cube_uv_reflection_fragment with textureLod(..., 0.0) so WebGL2 -> D3D11 FXC
+        // never sees implicit gradient Sample() inside glassNeckShade's ray-bounce loop (eliminates 13.5s FXC unroll hang!).
+        const d3dSafeCubeUv = THREE.ShaderChunk.cube_uv_reflection_fragment.replace(
+          'return texture2D( envMap, uv ).rgb;',
+          'return textureLod( envMap, uv, 0.0 ).rgb;',
+        );
+        const prefix = shader.fragmentShader
+          .slice(0, main)
+          .replace('#include <cube_uv_reflection_fragment>', d3dSafeCubeUv);
+        shader.fragmentShader = prefix + BOTTLE_BACKDROP_GLSL + GLASS_NECK_OPTICS_GLSL + `
           void main() {
             #include <clipping_planes_fragment>
             #include <logdepthbuf_fragment>

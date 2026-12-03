@@ -69,7 +69,7 @@ const sharedSample = /* glsl */`
     float atlasLastMip = floor(log2(max(mockupExportRefractionSize.x, mockupExportRefractionSize.y)));
     // Three's bicubic helper reads both floor(lod) and int(lod + 1.0),
     // including at integral LODs. Never ask it for a missing adjacent level.
-    if (atlasLastMip < 1.0) return texture2D(mockupExportRefractionMap, atlasUv);
+    if (atlasLastMip < 1.0) return textureLod(mockupExportRefractionMap, atlasUv, 0.0);
     atlasLod = clamp(atlasLod, 0.0, max(0.0, atlasLastMip - 1.0));
     return textureBicubic(mockupExportRefractionMap, atlasUv, atlasLod);
   }

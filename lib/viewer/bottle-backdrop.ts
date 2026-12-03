@@ -25,7 +25,7 @@ varying vec4 vBottleBackdropClip;
 vec3 bottleBackdropAt(vec2 uv) {
   if (bottleBackdropEnabled < .5) return vec3(1.0);
   vec2 fullUv = bottleBackdropRegion.xy + uv * bottleBackdropRegion.zw;
-  return texture2D(bottleBackdrop, clamp(fullUv, vec2(.001), vec2(.999))).rgb;
+  return textureLod(bottleBackdrop, clamp(fullUv, vec2(.001), vec2(.999)), 0.0).rgb;
 }
 vec2 bottleBackdropUv() { return vBottleBackdropClip.xy / vBottleBackdropClip.w * .5 + .5; }
 `;

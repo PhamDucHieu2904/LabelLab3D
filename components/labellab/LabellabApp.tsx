@@ -143,8 +143,13 @@ import {
   type QualityRuntimeReport,
 } from "@/lib/mockup/quality-tier";
 import { STUDIO_CAMERA_PRESETS } from "@/lib/mockup/camera-presets";
-import { prefetchModelAsset, scheduleIdleModelPrefetch } from "@/lib/viewer/model-prefetch";
+import {
+  prefetchModelAsset,
+  prefetchStudioCatalogWithProgress,
+  scheduleIdleModelPrefetch,
+} from "@/lib/viewer/model-prefetch";
 import { warmPackagingTemplateThumbnailsIdle } from "@/lib/packaging-cad/thumbnail-renderer";
+import StudioPreloadOverlay, { type StudioPreloadStage } from "./StudioPreloadOverlay";
 import studioTheme from "./StudioNeutral.module.css";
 import modelLibrary from "./ModelLibrary.module.css";
 import SceneCanvas, { type SceneCanvasHandle } from "./SceneCanvas";
@@ -329,6 +334,13 @@ export default function LabellabApp() {
   const [qualityPreference, setQualityPreference] = useState<QualityPreference>("auto");
   const [qualityReport, setQualityReport] = useState<QualityRuntimeReport | null>(null);
   const [hydrated, setHydrated] = useState(false);
+  const [preloadOpen, setPreloadOpen] = useState(true);
+  const [preloadClosing, setPreloadClosing] = useState(false);
+  const [preloadPct, setPreloadPct] = useState(8);
+  const [preloadStage, setPreloadStage] = useState<StudioPreloadStage>("engine");
+  const [preloadModelsDone, setPreloadModelsDone] = useState(0);
+  const [preloadModelsTotal, setPreloadModelsTotal] = useState(0);
+  const preloadStartedRef = useRef(false);
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
   const [libraryPage, setLibraryPage] = useState(0);
@@ -1170,7 +1182,7 @@ export default function LabellabApp() {
 
   // Automatically start the game-style interactive tour once for newly created accounts entering Studio.
   useEffect(() => {
-    if (!hydrated || !accountUser?.id || !accountUser.studioTourPending) return;
+    if (!hydrated || preloadOpen || !accountUser?.id || !accountUser.studioTourPending) return;
     if (tourOpen || modal || saveDialogOpen || activeArtworkTarget) return;
     if (tourAutoCheckedRef.current === accountUser.id) return;
     const localKey = `hm_studio_tour_done:${accountUser.id}`;
@@ -1187,7 +1199,7 @@ export default function LabellabApp() {
       setTourOpen(true);
     }, 650);
     return () => window.clearTimeout(timer);
-  }, [hydrated, accountUser, tourOpen, modal, saveDialogOpen, activeArtworkTarget]);
+  }, [hydrated, preloadOpen, accountUser, tourOpen, modal, saveDialogOpen, activeArtworkTarget]);
 
   const handleTourStepChange = useCallback((stepId: StudioTourStepId) => {
     if (stepId === "welcome" || stepId === "library" || stepId === "domains") {
@@ -1271,10 +1283,92 @@ export default function LabellabApp() {
     };
   }, [hydrated]);
 
-  // Quietly pre-warm visible shelf GLB models & packaging 3D template thumbnails during idle slices
-  // so left-panel model clicks and "Boxes & Trays" / "Templates" switches feel instantaneous.
+  const readyRef = useRef(ready);
   useEffect(() => {
-    if (!hydrated || !ready) return;
+    readyRef.current = ready;
+  }, [ready]);
+
+  const handleSkipPreload = useCallback(() => {
+    setPreloadClosing(true);
+    window.setTimeout(() => setPreloadOpen(false), 260);
+  }, []);
+
+  // One-time "Load Once For All" 3D Studio Pre-Warmer (0% -> 100%):
+  // 1) Initializes WebGL2 & Studio HDRI
+  // 2) Pre-compiles ALL 6 optical 3D shader archetypes onto GPU program cache
+  // 3) Downloads ALL 39 catalog GLBs (~16 MB) into the 64 MB RAM cache
+  // 4) Pre-warms 3D packaging thumbnails & waits for initial scene ready
+  useEffect(() => {
+    if (!hydrated || preloadStartedRef.current) return;
+    preloadStartedRef.current = true;
+
+    let cancelled = false;
+    let closeTimer = 0;
+    const catalogSources = LAB_MODELS.map((m) => m.asset.src);
+
+    void (async () => {
+      // Wait for SceneCanvas WebGL runtime mount (typically 1-2 frames).
+      setPreloadStage("engine");
+      setPreloadPct(10);
+      const waitMountStart = performance.now();
+      while (!cancelled && !sceneRef.current?.getCanvas() && performance.now() - waitMountStart < 3500) {
+        await new Promise<void>((r) => window.requestAnimationFrame(() => r()));
+      }
+      if (cancelled) return;
+      setPreloadPct(18);
+
+      // Start catalog GLB network prefetch in parallel while GPU background threads compile shaders!
+      let latestModelFraction = 0;
+      const catalogPromise = prefetchStudioCatalogWithProgress(catalogSources, (done, total) => {
+        if (cancelled) return;
+        latestModelFraction = total > 0 ? done / total : 1;
+        setPreloadModelsDone(done);
+        setPreloadModelsTotal(total);
+        setPreloadPct((prev) => Math.max(prev, 56 + latestModelFraction * 36));
+      });
+
+      // Stage 2: Pre-compile all 3D optical shader families once (18% -> 56%).
+      setPreloadStage("shaders");
+      await sceneRef.current?.prewarmMaterials((shaderFraction) => {
+        if (cancelled) return;
+        setPreloadPct((prev) => Math.max(prev, 18 + shaderFraction * 38));
+      });
+      if (cancelled) return;
+
+      // Stage 3: Complete full catalog GLB RAM caching (56% -> 92%).
+      setPreloadStage("models");
+      setPreloadPct((prev) => Math.max(prev, 56 + latestModelFraction * 36));
+      await catalogPromise;
+      if (cancelled) return;
+
+      // Stage 4: Kick off 3D box thumbnail warmup & ensure active initial model is ready (92% -> 100%).
+      setPreloadStage("finalize");
+      setPreloadPct(95);
+      warmPackagingTemplateThumbnailsIdle(PACKAGING_TEMPLATES);
+      const waitReadyStart = performance.now();
+      while (!cancelled && !readyRef.current && performance.now() - waitReadyStart < 2500) {
+        await new Promise<void>((r) => window.requestAnimationFrame(() => r()));
+      }
+      if (cancelled) return;
+
+      setPreloadPct(100);
+      await new Promise<void>((r) => window.setTimeout(r, 180));
+      if (cancelled) return;
+      setPreloadClosing(true);
+      closeTimer = window.setTimeout(() => {
+        if (!cancelled) setPreloadOpen(false);
+      }, 280);
+    })();
+
+    return () => {
+      cancelled = true;
+      if (closeTimer) window.clearTimeout(closeTimer);
+    };
+  }, [hydrated]);
+
+  // Quietly ensure packaging 3D template thumbnails & visible shelf models stay warm.
+  useEffect(() => {
+    if (!hydrated || !ready || preloadOpen) return;
     const cancelThumbWarmup = warmPackagingTemplateThumbnailsIdle(PACKAGING_TEMPLATES);
     if (isPackaging) {
       return cancelThumbWarmup;
@@ -1291,7 +1385,7 @@ export default function LabellabApp() {
       cancelThumbWarmup();
       cancelModelPrefetch();
     };
-  }, [hydrated, ready, isPackaging, visibleModelFamilies, settings.modelId]);
+  }, [hydrated, ready, preloadOpen, isPackaging, visibleModelFamilies, settings.modelId]);
 
   const prefetchFamilyModel = useCallback(
     (family: (typeof LAB_MODEL_FAMILIES)[number]) => {
@@ -4435,6 +4529,16 @@ export default function LabellabApp() {
         open={tourOpen}
         onStepChange={handleTourStepChange}
         onFinish={handleTourFinish}
+      />
+
+      <StudioPreloadOverlay
+        open={preloadOpen}
+        closing={preloadClosing}
+        progress={preloadPct}
+        stage={preloadStage}
+        modelsDone={preloadModelsDone}
+        modelsTotal={preloadModelsTotal}
+        onSkip={handleSkipPreload}
       />
 
       {toastState && (

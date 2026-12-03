@@ -44,15 +44,16 @@ GlassNeckHit glassNeckTrace(vec3 origin, vec3 direction) {
     abs(direction.y)<1e-10?1e-10:direction.y,abs(direction.z)<1e-10?1e-10:direction.z);
   vec3 inverseDirection=1.0/safe;int node=0;
   int end=int(glassNeckFetch(glassNeckNodes,0).w),best=-1;vec2 bary=vec2(0);
-  int guard=0;
-  while(node<end&&guard<512) {
-    guard++;
+  for(int guard=0;guard<256;guard++) {
+    if(node>=end)break;
     vec4 lo=glassNeckFetch(glassNeckNodes,node*3),hi=glassNeckFetch(glassNeckNodes,node*3+1);
     vec4 range=glassNeckFetch(glassNeckNodes,node*3+2);
     vec3 t0=(lo.xyz-origin)*inverseDirection,t1=(hi.xyz-origin)*inverseDirection;
     vec3 nearV=min(t0,t1),farV=max(t0,t1);
     if(max(max(nearV.x,nearV.y),max(nearV.z,0.0))>min(min(farV.x,farV.y),min(farV.z,hit.distance))) {node=int(lo.w);continue;}
-    for(int i=0;i<int(range.y);i++) {
+    int leafCount=int(range.y);
+    for(int i=0;i<8;i++) {
+      if(i>=leafCount)break;
       int id=int(range.x)+i,p=id*6;
       vec4 a=glassNeckFetch(glassNeckTriangles,p),e1=glassNeckFetch(glassNeckTriangles,p+1),e2=glassNeckFetch(glassNeckTriangles,p+2);
       vec3 crossD=cross(direction,e2.xyz);float det=dot(e1.xyz,crossD);
@@ -143,7 +144,7 @@ vec3 glassNeckOpaque(GlassNeckHit hit,vec3 direction,vec3 point) {
     // samples the artwork map for a far-side hit.
     if(rearLabel<.5&&glassNeckHasLabelMap>.5) {
       vec2 uv=(glassNeckLabelUvMatrix*vec3(hit.uv,1.0)).xy;
-      pigment*=texture2D(glassNeckLabelMap,uv).rgb;
+      pigment*=textureLod(glassNeckLabelMap,uv,0.0).rgb;
     }
     if(rearLabel>.5) {
       // Softly shade the unprinted inner paper seen through the hollow glass
@@ -204,10 +205,9 @@ vec4 glassNeckShade() {
   int rLeft=primaryLimit;
   vec3 color=vec3(0);
   float alpha=1.0;
-  int totalSteps=primaryLimit+reflLimit+2;
-  int step=0;
-  while(step<totalSteps) {
-    step++;
+  int totalSteps=min(12,primaryLimit+reflLimit+2);
+  for(int step=0;step<12;step++) {
+    if(step>=totalSteps)break;
     GlassNeckHit hit=glassNeckTrace(rOrigin,rDir);
     bool done=false;
     if(hit.distance>=999.0) {

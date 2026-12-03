@@ -182,9 +182,14 @@ export default function HomeModelDemo({
   const activeArtwork =
     scene.kind === "beverage" ? (customArtworkUrl || demoArtwork) : undefined;
 
+  const prewarmedRef = useRef(false);
   const handleStatus = useCallback(
     (status: MockupStatus) => {
       onStatusChange?.(status);
+      if (status.phase === "ready" && !prewarmedRef.current) {
+        prewarmedRef.current = true;
+        void canvasRef.current?.prewarmMaterials();
+      }
     },
     [onStatusChange],
   );

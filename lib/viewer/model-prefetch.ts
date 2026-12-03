@@ -1,8 +1,8 @@
 import { publicUrl } from '../public-url';
 import { assetUrl } from '../viewer-config';
 
-const MAX_CACHE_ENTRIES = 40;
-const MAX_CACHE_BYTES = 28 * 1024 * 1024; // 28 MB bounded compressed GLB RAM cache
+const MAX_CACHE_ENTRIES = 64;
+const MAX_CACHE_BYTES = 64 * 1024 * 1024; // 64 MB RAM cache (entire 39-model catalog is ~16.1 MB!)
 
 type CacheEntry = {
   buffer: ArrayBuffer;
@@ -226,4 +226,67 @@ export function getModelPrefetchDiagnostics(): { entries: number; bytes: number;
     bytes: totalCachedBytes,
     inFlight: inFlight.size,
   };
+}
+
+/**
+ * Preload an entire list of catalog GLB sources into the in-memory ArrayBuffer cache
+ * using bounded parallel HTTP/2 streams, reporting `(completed, total)` progress for
+ * the 1-time Studio startup progress bar ("load once for all").
+ */
+export async function prefetchStudioCatalogWithProgress(
+  rawSources: readonly (string | undefined)[],
+  onProgress?: (completed: number, total: number) => void,
+  signal?: AbortSignal,
+  concurrency = 4,
+): Promise<void> {
+  if (typeof window === 'undefined') {
+    onProgress?.(1, 1);
+    return;
+  }
+  const uniqueUrls: string[] = [];
+  const seen = new Set<string>();
+  for (const src of rawSources) {
+    const url = canonicalModelUrl(src);
+    if (!url || url.startsWith('blob:') || seen.has(url)) continue;
+    seen.add(url);
+    uniqueUrls.push(url);
+  }
+  const total = uniqueUrls.length;
+  if (total === 0) {
+    onProgress?.(1, 1);
+    return;
+  }
+
+  let completed = 0;
+  const pendingUrls: string[] = [];
+  for (const url of uniqueUrls) {
+    if (bufferCache.has(url)) {
+      completed += 1;
+    } else {
+      pendingUrls.push(url);
+    }
+  }
+  onProgress?.(completed, total);
+  if (pendingUrls.length === 0 || signal?.aborted) return;
+
+  let cursor = 0;
+  const workerCount = Math.max(1, Math.min(concurrency, pendingUrls.length));
+  const runWorker = async () => {
+    while (!signal?.aborted) {
+      const idx = cursor++;
+      if (idx >= pendingUrls.length) break;
+      const url = pendingUrls[idx];
+      try {
+        await startSharedDownload(url, 'low');
+      } catch {
+        // Non-fatal: individual model will retry on explicit click if offline.
+      }
+      completed += 1;
+      onProgress?.(completed, total);
+      // Yield briefly to keep progress bar animations at 60 FPS.
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
+  };
+
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
 }

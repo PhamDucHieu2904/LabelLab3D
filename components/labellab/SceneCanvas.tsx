@@ -45,6 +45,7 @@ export interface SceneCanvasHandle {
   orbit: (yaw: number, pitch: number) => void;
   refreshProceduralBounds: (refitCamera?: boolean) => void;
   requestFrame: () => void;
+  prewarmMaterials: (onProgress?: (fraction: number) => void) => Promise<void>;
   getCanvas: () => HTMLCanvasElement | null;
 }
 interface Props {
@@ -130,6 +131,10 @@ const SceneCanvas = forwardRef<SceneCanvasHandle, Props>(function SceneCanvas(
       orbit: (yaw, pitch) => runtimeRef.current?.orbitView(yaw, pitch),
       refreshProceduralBounds: (refitCamera = false) => runtimeRef.current?.refreshProceduralBounds({ refitCamera }),
       requestFrame: () => runtimeRef.current?.requestFrame(),
+      prewarmMaterials: async (onProgress) => {
+        if (!runtimeRef.current) return;
+        await runtimeRef.current.prewarmMaterials(onProgress);
+      },
       getCanvas: () => runtimeRef.current?.getCanvas() ?? null,
     }),
     [],

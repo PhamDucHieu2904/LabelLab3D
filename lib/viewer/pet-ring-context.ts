@@ -115,7 +115,14 @@ export function createPetRingMaterialContext(root: THREE.Object3D, asset: Produc
           .replace('#include <project_vertex>','#include <project_vertex>\nvBottleBackdropClip=gl_Position;');
         const main=shader.fragmentShader.indexOf('void main() {');
         if(main<0)throw new Error('PET optics requires Three physical shader');
-        shader.fragmentShader=shader.fragmentShader.slice(0,main)+BOTTLE_BACKDROP_GLSL+PET_RING_OPTICS_GLSL+`
+        const d3dSafeCubeUv=THREE.ShaderChunk.cube_uv_reflection_fragment.replace(
+          'return texture2D( envMap, uv ).rgb;',
+          'return textureLod( envMap, uv, 0.0 ).rgb;',
+        );
+        const prefix=shader.fragmentShader
+          .slice(0,main)
+          .replace('#include <cube_uv_reflection_fragment>',d3dSafeCubeUv);
+        shader.fragmentShader=prefix+BOTTLE_BACKDROP_GLSL+PET_RING_OPTICS_GLSL+`
           void main(){
             #include <clipping_planes_fragment>
             #include <logdepthbuf_fragment>

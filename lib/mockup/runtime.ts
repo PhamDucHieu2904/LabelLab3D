@@ -47,6 +47,7 @@ import { applyCupLidHoleSize, applyCupLidVisibility, applyCupSleeveVisibility, m
 import { createStudioGround } from '../labellab/studio-ground';
 import { measureProductBounds } from '../viewer/framing';
 import { renderPaperBackingCapture, disposePaperBackingCapture } from '../viewer/paper-backing-capture';
+import { awaitParallelShaderCompile, prewarmAllStudioShaders } from './shader-prewarmer';
 import {
   classifySceneWeight,
   detectHardwareTier,
@@ -326,7 +327,7 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
   let active: LoadedModel | null = null;
   let procedural: { subject: ProceduralSubject; bounds: THREE.Box3; radius: number } | null = null;
   const cachedModels: LoadedModel[] = [];
-  const maxCachedModels = mobile ? 1 : 4;
+  const maxCachedModels = mobile ? 2 : 12;
   let lastBackgroundSig = '';
   const currentSubjectBounds = () => procedural?.bounds ?? active?.bounds ?? null;
   const currentSubjectRadius = () => procedural?.radius ?? active?.radius ?? 0;
@@ -1495,20 +1496,11 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
     }
     if (!disposed && isCurrent()) {
       const previous = renderer.getRenderTarget();
-      // Prepare the linear offscreen variant used by both preview and capture.
-      // Compiling against the default framebuffer would warm a different shader.
-      // r180 compileAsync keeps uninterruptible timers that can dereference
-      // disposed material/renderer properties after navigation or context loss.
-      // Owned synchronous preparation plus the first draw before ready avoids
-      // those orphaned polls while keeping texture/shader work out of animation.
       try { renderer.setRenderTarget(previewTarget); renderer.compile(root, camera, scene); }
       finally { renderer.setRenderTarget(previous); }
-      // Let KHR_parallel_shader_compile background threads run without freezing
-      // the main thread before the first committed draw.
-      const gl = renderer.getContext();
-      if (gl.getExtension('KHR_parallel_shader_compile')) {
-        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-      }
+      // Poll KHR_parallel_shader_compile across animation frames so background GPU compiler
+      // threads never stall the main thread or freeze CSS animations when renderTo() runs.
+      await awaitParallelShaderCompile(renderer, root, () => !disposed && isCurrent());
     }
   };
   const createPool = (content: THREE.Group, asset: ProductAsset) => {
@@ -1667,6 +1659,8 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
       })
       .catch(() => {});
   };
+  let prewarmPromise: Promise<void> | null = null;
+  let prewarmDone = false;
   let environmentReady = loadEnvironment();
   const restoreSingleLabelHover = () => {
     if (!savedSingleLabelMaterials.size) return false;
@@ -2450,6 +2444,7 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
     autoCalibratedTier = 'low';
     reportQuality();
     disposePresetPmremCache();
+    prewarmDone = false;
     environmentTarget?.dispose(); environmentTarget = null;
     environmentReady = loadEnvironment();
     const next = queuedSelection ?? desired; queuedSelection = null;
@@ -2760,6 +2755,40 @@ export function createMockupRuntime(host: HTMLDivElement, options: MockupRuntime
     setPanVelocity,
     zoom: zoomCamera,
     requestFrame: requestRender,
+    async prewarmMaterials(onProgress) {
+      if (disposed || contextLost) {
+        onProgress?.(1);
+        return;
+      }
+      if (prewarmDone) {
+        onProgress?.(1);
+        return;
+      }
+      if (prewarmPromise) {
+        await prewarmPromise;
+        onProgress?.(1);
+        return;
+      }
+      prewarmPromise = (async () => {
+        try {
+          await environmentReady;
+          if (disposed || contextLost) return;
+          resize();
+          await prewarmAllStudioShaders(renderer, scene, camera, previewTarget, {
+            simplifiedOptics: isSimplifiedOptics(),
+            isAlive: () => !disposed && !contextLost,
+            onProgress: (done, total) => {
+              onProgress?.(total > 0 ? done / total : 1);
+            },
+          });
+          prewarmDone = true;
+        } finally {
+          prewarmPromise = null;
+        }
+      })();
+      await prewarmPromise;
+      onProgress?.(1);
+    },
     setRenderPreview(target, value) {
       thumbnailCanvas = target; thumbnailOptions = value; thumbnailAt = -Infinity;
       if (!target) { thumbnailLinear?.dispose(); thumbnailOutput?.dispose(); thumbnailLinear = null; thumbnailOutput = null; }

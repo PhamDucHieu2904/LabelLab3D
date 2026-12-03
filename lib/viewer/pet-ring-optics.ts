@@ -83,10 +83,9 @@ vec4 petRingShade() {
   int rLeft=primaryLimit;
   vec3 color=vec3(0);
   float alpha=1.0;
-  int totalSteps=primaryLimit+reflLimit+2;
-  int step=0;
-  while(step<totalSteps) {
-    step++;
+  int totalSteps=min(12,primaryLimit+reflLimit+2);
+  for(int step=0;step<12;step++) {
+    if(step>=totalSteps)break;
     PetRingHit hit=petRingTrace(rOrigin,rDir);
     bool done=false;
     if(hit.distance>=999.0) {
