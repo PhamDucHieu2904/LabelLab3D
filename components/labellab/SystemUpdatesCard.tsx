@@ -7,13 +7,17 @@ import { createPortal } from "react-dom";
 import {
   AlertCircle,
   ArrowRight,
+  Box,
+  Bug,
   CalendarRange,
   CheckCheck,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock3,
+  Crown,
   Gift,
+  Info,
   LoaderCircle,
   LogIn,
   Megaphone,
@@ -22,6 +26,7 @@ import {
   Sparkles,
   UserPlus,
   X,
+  Zap,
 } from "lucide-react";
 import {
   localizeAnnouncement,
@@ -29,6 +34,11 @@ import {
   OPEN_ANNOUNCEMENT_EVENT,
   type PublicAnnouncement,
 } from "@/lib/client/announcements";
+import {
+  BUG_BOUNTY_ANNOUNCEMENT_ID,
+  UI_WEB_OPTIMIZATION_ANNOUNCEMENT_ID,
+  VIP_CUSTOM_MODEL_ANNOUNCEMENT_ID,
+} from "@/lib/labellab/updates";
 import {
   LAUNCH_PROMO_ANNOUNCEMENT_ID,
   LAUNCH_PROMO_COINS,
@@ -38,10 +48,108 @@ import { useAuthDialog } from "./AuthDialog";
 import { useLocale } from "./LocaleProvider";
 import styles from "./SystemUpdatesCard.module.css";
 
-const noticeIcons = { pink: Gift, blue: Megaphone, mint: Sparkles } as const;
+type StageTheme = "launch" | "bounty" | "vip" | "ui" | "cad" | "pink" | "blue" | "mint";
+
+function resolveStageTheme(item: PublicAnnouncement): StageTheme {
+  if (item.id === LAUNCH_PROMO_ANNOUNCEMENT_ID || item.url === "/#launch-promo") return "launch";
+  if (item.id === BUG_BOUNTY_ANNOUNCEMENT_ID) return "bounty";
+  if (item.id === VIP_CUSTOM_MODEL_ANNOUNCEMENT_ID) return "vip";
+  if (item.id === UI_WEB_OPTIMIZATION_ANNOUNCEMENT_ID) return "ui";
+  if (item.id === "release-cad-boxes") return "cad";
+  return item.tone;
+}
+
+const THEME_ICONS: Record<StageTheme, typeof Gift> = {
+  launch: Gift,
+  bounty: Bug,
+  vip: Crown,
+  ui: Zap,
+  cad: Box,
+  pink: Gift,
+  blue: Megaphone,
+  mint: Sparkles,
+};
+
+const STAGE_BANNERS: Partial<Record<StageTheme, string>> = {
+  launch: "/home/updates/launch-event.webp",
+  bounty: "/home/updates/bug-bounty.webp",
+  vip: "/home/updates/vip-custom-3d.webp",
+  ui: "/home/updates/ui-web-optimization.webp",
+  cad: "/home/updates/cad-boxes.webp",
+};
+
+function AnnouncementIcon({
+  theme,
+  size,
+}: {
+  theme: StageTheme;
+  size: number;
+}) {
+  const Icon = THEME_ICONS[theme] ?? Sparkles;
+  return <Icon size={size} aria-hidden="true" />;
+}
+
+function resolveStageCopy(
+  item: PublicAnnouncement,
+  theme: StageTheme,
+  localized: ReturnType<typeof localizeAnnouncement>,
+  isVi: boolean,
+) {
+  switch (theme) {
+    case "launch":
+      return {
+        kicker: isVi ? "Quà ra mắt · 27/11 – 04/12" : "Official Launch Gift · Nov 27 – Dec 4",
+        headline: isVi
+          ? `Nhận ngay +${LAUNCH_PROMO_COINS} Coin`
+          : `Claim +${LAUNCH_PROMO_COINS} Free Coins`,
+        caption: isVi
+          ? "Tặng 1 lần cho tài khoản đăng ký mới — Render 8K & xuất Dieline 1:1 mm."
+          : "1× welcome gift for new accounts — 8K renders & 1:1 mm CAD dielines.",
+      };
+    case "bounty":
+      return {
+        kicker: isVi ? "Thưởng tìm lỗi · Bug Bounty" : "Bug Bounty Reward",
+        headline: isVi ? "Báo bug nhận +1.000 Xu" : "Report a Bug · Get 1,000 Coins",
+        caption: isVi
+          ? "Gửi lỗi trực tiếp cho Admin qua khung Góp ý để nhận thưởng ngay."
+          : "Spot an issue? Send it to Admin via Feedback and earn 1,000 bonus coins.",
+      };
+    case "vip":
+      return {
+        kicker: isVi ? "Đặc quyền thành viên VIP" : "VIP Member Perk",
+        headline: isVi ? "Yêu cầu vẽ mô hình 3D riêng" : "Request Custom 3D Models",
+        caption: isVi
+          ? "Gửi chai, lon, hộp bạn hay dùng — Admin dựng chuẩn 3D cho riêng bạn."
+          : "Need a specific bottle, can, or box? Admin builds your frequent 3D models.",
+      };
+    case "ui":
+      return {
+        kicker: isVi ? "Hệ thống · UI & Tốc độ" : "System · UI & Speed",
+        headline: isVi ? "Cập nhật giao diện, tối ưu web" : "UI Refresh & Speed Boost",
+        caption: isVi
+          ? "Bố cục mới gọn đẹp, bộ lọc kho Mockup nhanh và tối ưu toàn bộ ảnh WebP."
+          : "Cleaner homepage layout, instant Mockup search filters & fast WebP visuals.",
+      };
+    case "cad":
+      return {
+        kicker: isVi ? "Tính năng mới · CAD 1:1 mm" : "New Feature · 1:1 mm CAD",
+        headline: isVi ? "Thùng FEFCO & Vách tổ ong" : "FEFCO Boxes & Honeycomb",
+        caption: isVi
+          ? "Tự động xếp sản phẩm và xuất khuôn bế SVG, DXF, PDF chuẩn milimét."
+          : "Auto-pack cans/bottles inside parametric cartons with 1:1 SVG/DXF/PDF.",
+      };
+    default:
+      return {
+        kicker: localizedCategoryLabel(item.category, item.tone, isVi ? "vi" : "en"),
+        headline: localized.title,
+        caption: localized.body,
+      };
+  }
+}
 
 interface SystemUpdatesCardProps {
   announcements: readonly PublicAnnouncement[];
+  hydrated?: boolean;
   unreadCount: number;
   isUnread: (item: PublicAnnouncement) => boolean;
   onMarkRead: (item: PublicAnnouncement) => void;
@@ -50,6 +158,7 @@ interface SystemUpdatesCardProps {
 
 export default function SystemUpdatesCard({
   announcements,
+  hydrated = true,
   unreadCount,
   isUnread,
   onMarkRead,
@@ -58,8 +167,8 @@ export default function SystemUpdatesCard({
   const { locale, t } = useLocale();
   const isVi = locale === "vi";
   const openAuth = useAuthDialog();
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const [showAll, setShowAll] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [dialogItemId, setDialogItemId] = useState<string | null>(null);
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [promoStatus, setPromoStatus] = useState<LaunchPromoStatusResponse | null>(null);
   const [promoLoading, setPromoLoading] = useState(false);
@@ -73,12 +182,20 @@ export default function SystemUpdatesCard({
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  const activeIndex = activeId ? announcements.findIndex((item) => item.id === activeId) : -1;
-  const activeItem = activeIndex >= 0 ? announcements[activeIndex] : null;
-  const isLaunchPromo = Boolean(
-    activeItem &&
-      (activeItem.id === LAUNCH_PROMO_ANNOUNCEMENT_ID || activeItem.url === "/#launch-promo"),
+  const featuredItem =
+    (selectedId ? announcements.find((item) => item.id === selectedId) : undefined) ??
+    announcements[0] ??
+    null;
+
+  const dialogIndex = dialogItemId ? announcements.findIndex((item) => item.id === dialogItemId) : -1;
+  const dialogItem = dialogIndex >= 0 ? announcements[dialogIndex] : null;
+  const dialogIsLaunchPromo = Boolean(
+    dialogItem &&
+      (dialogItem.id === LAUNCH_PROMO_ANNOUNCEMENT_ID || dialogItem.url === "/#launch-promo"),
   );
+
+  const featuredTheme: StageTheme = featuredItem ? resolveStageTheme(featuredItem) : "pink";
+  const featuredIsLaunchPromo = featuredTheme === "launch";
 
   const loadPromoStatus = useCallback(async (preserveError = false) => {
     setPromoLoading(true);
@@ -92,36 +209,43 @@ export default function SystemUpdatesCard({
       const payload = (await response.json()) as LaunchPromoStatusResponse;
       setPromoStatus(payload);
     } catch {
-      // Keep modal interactive if network fails transiently.
+      // Keep banner interactive if network fails transiently.
     } finally {
       setPromoLoading(false);
     }
   }, []);
 
-  const openNotice = (item: PublicAnnouncement) => {
+  const selectNotice = (item: PublicAnnouncement) => {
     onMarkRead(item);
+    setSelectedId(item.id);
+    setPromoError("");
+  };
+
+  const openDetailDialog = (item: PublicAnnouncement) => {
+    onMarkRead(item);
+    setSelectedId(item.id);
     setPromoError("");
     setPromoJustClaimed(false);
-    setActiveId(item.id);
+    setDialogItemId(item.id);
   };
 
   const closeModal = () => {
     dialogRef.current?.close();
-    setActiveId(null);
+    setDialogItemId(null);
   };
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
-    if (activeItem) {
+    if (dialogItem) {
       if (!dialog.open) dialog.showModal();
     } else if (dialog.open) {
       dialog.close();
     }
-  }, [activeItem]);
+  }, [dialogItem]);
 
   useEffect(() => {
-    if (!isLaunchPromo) return;
+    if (!featuredIsLaunchPromo && !dialogIsLaunchPromo) return;
     const frame = requestAnimationFrame(() => {
       void loadPromoStatus();
     });
@@ -133,7 +257,7 @@ export default function SystemUpdatesCard({
       cancelAnimationFrame(frame);
       window.removeEventListener("labellab-account-changed", onAccountChanged);
     };
-  }, [isLaunchPromo, loadPromoStatus]);
+  }, [featuredIsLaunchPromo, dialogIsLaunchPromo, loadPromoStatus]);
 
   useEffect(() => {
     const handler = (event: Event) => {
@@ -142,7 +266,8 @@ export default function SystemUpdatesCard({
       const found = announcements.find((item) => item.id === detail.id);
       if (found) {
         onMarkRead(found);
-        setActiveId(found.id);
+        setSelectedId(found.id);
+        setDialogItemId(found.id);
       }
     };
     window.addEventListener(OPEN_ANNOUNCEMENT_EVENT, handler);
@@ -192,6 +317,9 @@ export default function SystemUpdatesCard({
 
   const handleClaimLaunchCoins = async () => {
     if (promoClaiming) return;
+    if (featuredItem && featuredIsLaunchPromo) {
+      onMarkRead(featuredItem);
+    }
     setPromoClaiming(true);
     setPromoError("");
     try {
@@ -239,20 +367,183 @@ export default function SystemUpdatesCard({
     }
   };
 
-  const visibleItems = showAll ? announcements : announcements.slice(0, 3);
-  const activeLocalized = activeItem ? localizeAnnouncement(activeItem, locale) : null;
-  const ActiveIcon = activeItem ? (noticeIcons[activeItem.tone] ?? Sparkles) : Sparkles;
+  const featuredLocalized = featuredItem ? localizeAnnouncement(featuredItem, locale) : null;
+  const featuredCopy =
+    featuredItem && featuredLocalized
+      ? resolveStageCopy(featuredItem, featuredTheme, featuredLocalized, isVi)
+      : null;
+
+  const dialogLocalized = dialogItem ? localizeAnnouncement(dialogItem, locale) : null;
+  const dialogTheme: StageTheme = dialogItem ? resolveStageTheme(dialogItem) : "mint";
+  const stageBannerSrc = STAGE_BANNERS[featuredTheme] ?? null;
+
+  const renderInlineStageActions = () => {
+    if (!featuredItem || !featuredLocalized) return null;
+
+    if (featuredIsLaunchPromo) {
+      if (promoLoading && !promoStatus) {
+        return (
+          <div className={styles.stageActionRow}>
+            <span className={styles.stageStatusPill}>
+              <LoaderCircle size={13} className={styles.spinIcon} aria-hidden="true" />
+              {isVi ? "Đang kiểm tra…" : "Checking…"}
+            </span>
+          </div>
+        );
+      }
+
+      if (promoJustClaimed || promoStatus?.claimed) {
+        return (
+          <div className={styles.stageActionRow}>
+            <span className={`${styles.stageStatusPill} ${styles.stageStatusSuccess}`} role="status">
+              <CheckCircle2 size={14} aria-hidden="true" />
+              {isVi ? `Đã nhận +${LAUNCH_PROMO_COINS} Coin` : `+${LAUNCH_PROMO_COINS} Coins Claimed`}
+            </span>
+            <Link
+              href="/studio#workspace"
+              className={styles.stageGhostAction}
+              onClick={() => onMarkRead(featuredItem)}
+            >
+              <span>{isVi ? "Mở Studio" : "Open Studio"}</span>
+              <ArrowRight size={13} aria-hidden="true" />
+            </Link>
+          </div>
+        );
+      }
+
+      if (!promoStatus || !promoStatus.authenticated) {
+        if (promoStatus?.windowState === "ended" || promoStatus?.windowState === "upcoming") {
+          return (
+            <div className={styles.stageActionRow}>
+              <button
+                type="button"
+                className={styles.stageGhostAction}
+                onClick={() => openDetailDialog(featuredItem)}
+              >
+                <Info size={13} aria-hidden="true" />
+                <span>{isVi ? "Xem chi tiết" : "View details"}</span>
+              </button>
+            </div>
+          );
+        }
+        return (
+          <div className={styles.stageActionRow}>
+            <button
+              type="button"
+              className={`${styles.stagePrimaryBtn} home-sheen`}
+              onClick={() => {
+                onMarkRead(featuredItem);
+                openAuth("register");
+              }}
+            >
+              <Gift size={14} aria-hidden="true" />
+              <span>{isVi ? `Nhận ngay +${LAUNCH_PROMO_COINS} Coin` : `Claim +${LAUNCH_PROMO_COINS} Coins`}</span>
+            </button>
+            <button
+              type="button"
+              className={styles.stageGhostAction}
+              onClick={() => {
+                onMarkRead(featuredItem);
+                openAuth("login");
+              }}
+            >
+              <LogIn size={13} aria-hidden="true" />
+              <span>{isVi ? "Đăng nhập" : "Log in"}</span>
+            </button>
+          </div>
+        );
+      }
+
+      if (promoStatus.eligible) {
+        return (
+          <div className={styles.stageActionWrap}>
+            <div className={styles.stageActionRow}>
+              <button
+                type="button"
+                className={`${styles.stagePrimaryBtn} home-sheen`}
+                disabled={promoClaiming}
+                onClick={() => void handleClaimLaunchCoins()}
+              >
+                {promoClaiming ? (
+                  <LoaderCircle size={14} className={styles.spinIcon} aria-hidden="true" />
+                ) : (
+                  <Gift size={14} aria-hidden="true" />
+                )}
+                <span>
+                  {promoClaiming
+                    ? isVi
+                      ? "Đang nhận…"
+                      : "Claiming…"
+                    : isVi
+                      ? `Nhận ngay +${LAUNCH_PROMO_COINS} Coin`
+                      : `Claim +${LAUNCH_PROMO_COINS} Coins`}
+                </span>
+              </button>
+              <button
+                type="button"
+                className={styles.stageGhostAction}
+                onClick={() => openDetailDialog(featuredItem)}
+              >
+                <span>{isVi ? "Thể lệ" : "Rules"}</span>
+              </button>
+            </div>
+            {promoError && (
+              <span className={styles.stageInlineError} role="alert">
+                {promoError}
+              </span>
+            )}
+          </div>
+        );
+      }
+
+      return (
+        <div className={styles.stageActionRow}>
+          <span className={styles.stageStatusPill} title={mapPromoError(promoStatus.reason)}>
+            <AlertCircle size={13} aria-hidden="true" />
+            <span>
+              {promoStatus.reason === "NOT_ELIGIBLE_REGISTRATION_DATE"
+                ? isVi
+                  ? "Dành cho tài khoản mới 27/11–04/12"
+                  : "New accounts Nov 27 – Dec 4 only"
+                : isVi
+                  ? "Xem điều kiện nhận quà"
+                  : "See eligibility details"}
+            </span>
+          </span>
+          <button
+            type="button"
+            className={styles.stageGhostAction}
+            onClick={() => openDetailDialog(featuredItem)}
+          >
+            <span>{isVi ? "Chi tiết" : "Details"}</span>
+          </button>
+        </div>
+      );
+    }
+
+    return null;
+  };
+
+  const inlineStageActions = renderInlineStageActions();
 
   return (
     <article className={`home-card home-notices-card ${styles.card}`} id="home-updates">
       <div className={styles.header}>
         <div className={styles.titleRow}>
           <h2>{t.home.updatesHeading}</h2>
-          {unreadCount > 0 && (
+          {unreadCount > 0 ? (
             <span className={styles.unreadBadge} aria-label={`${unreadCount} ${t.home.unreadLabel}`}>
               {unreadCount}
             </span>
-          )}
+          ) : hydrated && announcements.length > 0 ? (
+            <span
+              className={styles.allReadBadge}
+              title={isVi ? "Bạn đã xem hết thông báo mới" : "You're all caught up"}
+              aria-label={isVi ? "Đã đọc hết thông báo" : "All notifications read"}
+            >
+              <CheckCheck size={13} aria-hidden="true" />
+            </span>
+          ) : null}
         </div>
 
         <div className={styles.headerActions}>
@@ -265,14 +556,6 @@ export default function SystemUpdatesCard({
               <CheckCheck size={14} aria-hidden="true" />
               <span>{t.home.markAllRead}</span>
             </button>
-          ) : announcements.length > 3 ? (
-            <button
-              type="button"
-              className={styles.markAllBtn}
-              onClick={() => setShowAll((v) => !v)}
-            >
-              <span>{showAll ? t.home.collapseUpdates : t.home.viewAllUpdates(announcements.length)}</span>
-            </button>
           ) : (
             <Link className={styles.studioLink} href="/studio#workspace">
               <span>{t.home.openStudio}</span>
@@ -282,58 +565,118 @@ export default function SystemUpdatesCard({
         </div>
       </div>
 
-      <div className={styles.list} role="list">
-        {visibleItems.length > 0 ? (
-          visibleItems.map((item) => {
-            const Icon = noticeIcons[item.tone] ?? Sparkles;
-            const unread = isUnread(item);
-            const localized = localizeAnnouncement(item, locale);
-            const catLabel = localizedCategoryLabel(item.category, item.tone, locale);
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="listitem"
-                className={`${styles.row} ${unread ? styles.rowUnread : ""}`}
-                onClick={() => openNotice(item)}
-              >
-                <span className={`${styles.iconBox} ${styles[item.tone]}`}>
-                  <Icon size={17} aria-hidden="true" />
-                </span>
-                <span className={styles.copy}>
-                  <span className={styles.rowTop}>
-                    <strong className={styles.rowTitle}>{localized.title}</strong>
-                  </span>
-                  <span className={styles.rowMeta}>
-                    <span className={`${styles.catTag} ${styles[`tag_${item.tone}`]}`}>
-                      {item.pinned && <Pin size={10} aria-hidden="true" />}
-                      {catLabel}
-                    </span>
-                    <span className={styles.excerpt}>{localized.body}</span>
-                    <small className={styles.time}>
-                      <Clock3 size={11} aria-hidden="true" />
-                      {item.time}
-                    </small>
-                  </span>
-                </span>
-                <span className={styles.rowEnd}>
-                  {unread && <span className={styles.unreadDot} aria-label={t.home.unreadLabel} />}
-                  <ChevronRight size={15} className={styles.chevron} aria-hidden="true" />
-                </span>
-              </button>
-            );
-          })
-        ) : (
-          <p className={styles.empty}>{t.home.noAnnouncements}</p>
-        )}
-      </div>
+      {announcements.length > 0 && featuredItem && featuredCopy ? (
+        <div className={styles.splitBody}>
+          {/* Left Panel (~57%): Full-Bleed Visual Banner + Direct Inline Action */}
+          <section
+            className={`${styles.stage} ${styles[`stage_${featuredTheme}`]} ${stageBannerSrc ? styles.stageHasBanner : ""}`}
+            aria-label={featuredCopy.headline}
+          >
+            {stageBannerSrc && (
+              <>
+                <Image
+                  key={stageBannerSrc}
+                  src={stageBannerSrc}
+                  alt=""
+                  fill
+                  priority={featuredTheme === "launch"}
+                  sizes="(max-width: 860px) 92vw, 480px"
+                  className={styles.stageBannerImg}
+                />
+                <div className={styles.stageBannerScrim} aria-hidden="true" />
+              </>
+            )}
 
-      {/* Accessible Announcement Detail Reader / Launch Welcome Promo Banner Dialog */}
+            <div className={styles.stageTop}>
+              <span className={styles.stageKicker}>
+                {featuredItem.pinned && <Pin size={10} aria-hidden="true" />}
+                <span>{featuredCopy.kicker}</span>
+              </span>
+              <button
+                type="button"
+                className={styles.stageInfoBtn}
+                onClick={() => openDetailDialog(featuredItem)}
+                title={isVi ? "Xem chi tiết thông báo" : "Read full announcement"}
+                aria-label={isVi ? "Xem chi tiết thông báo" : "Read full announcement"}
+              >
+                <Info size={14} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className={stageBannerSrc ? styles.stageMiddleBanner : styles.stageMiddle}>
+              <div className={styles.stageCopy}>
+                <h3 className={styles.stageHeadline}>{featuredCopy.headline}</h3>
+                <p className={styles.stageCaption}>{featuredCopy.caption}</p>
+              </div>
+              {!stageBannerSrc && (
+                <div className={styles.artGeneric} aria-hidden="true">
+                  <div className={styles.artGenericOrb}>
+                    <AnnouncementIcon theme={featuredTheme} size={34} />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {inlineStageActions && <div className={styles.stageBottom}>{inlineStageActions}</div>}
+          </section>
+
+          {/* Right Panel (~43%): Clean Compact Notification Rail */}
+          <div className={styles.rail} role="list" aria-label={t.home.updatesHeading}>
+            {announcements.map((item) => {
+              const rowTheme = resolveStageTheme(item);
+              const unread = isUnread(item);
+              const selected = featuredItem.id === item.id;
+              const localized = localizeAnnouncement(item, locale);
+              const catLabel = localizedCategoryLabel(item.category, item.tone, locale);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="listitem"
+                  aria-current={selected ? "true" : undefined}
+                  className={`${styles.railRow} ${selected ? styles.railRowActive : ""} ${
+                    unread ? styles.railRowUnread : styles.railRowRead
+                  }`}
+                  onClick={() => selectNotice(item)}
+                >
+                  <span className={`${styles.iconBox} ${styles[item.tone]}`}>
+                    <AnnouncementIcon theme={rowTheme} size={16} />
+                  </span>
+                  <span className={styles.railCopy}>
+                    <strong className={styles.railTitle}>{localized.title}</strong>
+                    <span className={styles.railMeta}>
+                      <span className={`${styles.catTag} ${styles[`tag_${item.tone}`]}`}>
+                        {item.pinned && <Pin size={9} aria-hidden="true" />}
+                        {catLabel}
+                      </span>
+                      <small className={styles.time}>
+                        <Clock3 size={10} aria-hidden="true" />
+                        {item.time}
+                      </small>
+                    </span>
+                  </span>
+                  <span className={styles.rowEnd}>
+                    {unread ? (
+                      <span className={styles.unreadDot} aria-label={t.home.unreadLabel} />
+                    ) : selected ? (
+                      <ChevronRight size={14} className={styles.chevronActive} aria-hidden="true" />
+                    ) : null}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <p className={styles.empty}>{t.home.noAnnouncements}</p>
+      )}
+
+      {/* Accessible Full Announcement Detail Dialog (opened via Info / Details / Rules) */}
       {portalTarget &&
         createPortal(
           <dialog
             ref={dialogRef}
-            className={`${styles.dialog} ${isLaunchPromo ? styles.dialogLaunch : ""}`}
+            className={`${styles.dialog} ${dialogIsLaunchPromo ? styles.dialogLaunch : ""}`}
             aria-labelledby="announcement-dialog-title"
             onCancel={(event) => {
               event.preventDefault();
@@ -343,7 +686,7 @@ export default function SystemUpdatesCard({
               if (event.target === dialogRef.current) closeModal();
             }}
           >
-            {activeItem && activeLocalized && isLaunchPromo ? (
+            {dialogItem && dialogLocalized && dialogIsLaunchPromo ? (
               <div>
                 <div className={styles.launchBannerHero}>
                   <div className={styles.launchBannerTop}>
@@ -432,7 +775,7 @@ export default function SystemUpdatesCard({
                   <div className={styles.launchActionArea}>
                     {promoLoading && !promoStatus ? (
                       <div className={`${styles.launchStatusBox} ${styles.launchStatusInfo}`}>
-                        <LoaderCircle size={16} aria-hidden="true" />
+                        <LoaderCircle size={16} className={styles.spinIcon} aria-hidden="true" />
                         <span>
                           {isVi ? "Đang kiểm tra trạng thái nhận thưởng…" : "Checking eligibility…"}
                         </span>
@@ -509,7 +852,7 @@ export default function SystemUpdatesCard({
                         onClick={() => void handleClaimLaunchCoins()}
                       >
                         {promoClaiming ? (
-                          <LoaderCircle size={17} aria-hidden="true" />
+                          <LoaderCircle size={17} className={styles.spinIcon} aria-hidden="true" />
                         ) : (
                           <Gift size={17} aria-hidden="true" />
                         )}
@@ -545,23 +888,23 @@ export default function SystemUpdatesCard({
                           <button
                             type="button"
                             className={styles.navBtn}
-                            disabled={activeIndex <= 0}
+                            disabled={dialogIndex <= 0}
                             onClick={() => {
-                              if (activeIndex > 0) openNotice(announcements[activeIndex - 1]);
+                              if (dialogIndex > 0) openDetailDialog(announcements[dialogIndex - 1]);
                             }}
                             aria-label={t.home.prevNotice}
                           >
                             <ChevronLeft size={16} aria-hidden="true" />
                           </button>
                           <span className={styles.navCount}>
-                            {activeIndex + 1} / {announcements.length}
+                            {dialogIndex + 1} / {announcements.length}
                           </span>
                           <button
                             type="button"
                             className={styles.navBtn}
-                            disabled={activeIndex >= announcements.length - 1}
+                            disabled={dialogIndex >= announcements.length - 1}
                             onClick={() => {
-                              if (activeIndex < announcements.length - 1) openNotice(announcements[activeIndex + 1]);
+                              if (dialogIndex < announcements.length - 1) openDetailDialog(announcements[dialogIndex + 1]);
                             }}
                             aria-label={t.home.nextNotice}
                           >
@@ -576,20 +919,20 @@ export default function SystemUpdatesCard({
                   </div>
                 </div>
               </div>
-            ) : activeItem && activeLocalized ? (
+            ) : dialogItem && dialogLocalized ? (
               <div className={styles.dialogInner}>
                 <div className={styles.dialogHeader}>
                   <div className={styles.dialogBadgeRow}>
-                    <span className={`${styles.dialogIcon} ${styles[activeItem.tone]}`}>
-                      <ActiveIcon size={18} aria-hidden="true" />
+                    <span className={`${styles.dialogIcon} ${styles[dialogItem.tone]}`}>
+                      <AnnouncementIcon theme={dialogTheme} size={18} />
                     </span>
-                    <span className={`${styles.catTag} ${styles[`tag_${activeItem.tone}`]}`}>
-                      {activeItem.pinned && <Pin size={11} aria-hidden="true" />}
-                      {localizedCategoryLabel(activeItem.category, activeItem.tone, locale)}
+                    <span className={`${styles.catTag} ${styles[`tag_${dialogItem.tone}`]}`}>
+                      {dialogItem.pinned && <Pin size={11} aria-hidden="true" />}
+                      {localizedCategoryLabel(dialogItem.category, dialogItem.tone, locale)}
                     </span>
                     <span className={styles.dialogDate}>
                       <Clock3 size={12} aria-hidden="true" />
-                      {activeItem.time}
+                      {dialogItem.time}
                     </span>
                   </div>
                   <button
@@ -603,10 +946,10 @@ export default function SystemUpdatesCard({
                 </div>
 
                 <h3 id="announcement-dialog-title" className={styles.dialogTitle}>
-                  {activeLocalized.title}
+                  {dialogLocalized.title}
                 </h3>
 
-                <p className={styles.dialogBody}>{activeLocalized.body}</p>
+                <p className={styles.dialogBody}>{dialogLocalized.body}</p>
 
                 <div className={styles.dialogFooter}>
                   <div className={styles.navBtns}>
@@ -615,23 +958,23 @@ export default function SystemUpdatesCard({
                         <button
                           type="button"
                           className={styles.navBtn}
-                          disabled={activeIndex <= 0}
+                          disabled={dialogIndex <= 0}
                           onClick={() => {
-                            if (activeIndex > 0) openNotice(announcements[activeIndex - 1]);
+                            if (dialogIndex > 0) openDetailDialog(announcements[dialogIndex - 1]);
                           }}
                           aria-label={t.home.prevNotice}
                         >
                           <ChevronLeft size={16} aria-hidden="true" />
                         </button>
                         <span className={styles.navCount}>
-                          {activeIndex + 1} / {announcements.length}
+                          {dialogIndex + 1} / {announcements.length}
                         </span>
                         <button
                           type="button"
                           className={styles.navBtn}
-                          disabled={activeIndex >= announcements.length - 1}
+                          disabled={dialogIndex >= announcements.length - 1}
                           onClick={() => {
-                            if (activeIndex < announcements.length - 1) openNotice(announcements[activeIndex + 1]);
+                            if (dialogIndex < announcements.length - 1) openDetailDialog(announcements[dialogIndex + 1]);
                           }}
                           aria-label={t.home.nextNotice}
                         >
@@ -645,35 +988,35 @@ export default function SystemUpdatesCard({
                     <button type="button" className={styles.ghostBtn} onClick={closeModal}>
                       {t.home.closeNotice}
                     </button>
-                    {activeLocalized.href.startsWith("/#") ? (
+                    {dialogLocalized.href.startsWith("/#") ? (
                       <a
                         className={`${styles.ctaBtn} home-sheen`}
-                        href={activeLocalized.href}
+                        href={dialogLocalized.href}
                         onClick={() => closeModal()}
                       >
-                        <span>{activeLocalized.ctaLabel ?? t.home.openStudio}</span>
+                        <span>{dialogLocalized.ctaLabel ?? t.home.openStudio}</span>
                         <ArrowRight size={15} aria-hidden="true" />
                       </a>
-                    ) : activeLocalized.href.startsWith("https://") ? (
-                      <a
-                        className={`${styles.ctaBtn} home-sheen`}
-                        href={activeLocalized.href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={() => closeModal()}
-                      >
-                        <span>{activeLocalized.ctaLabel ?? t.home.openStudio}</span>
-                        <ArrowRight size={15} aria-hidden="true" />
-                      </a>
-                    ) : (
+                    ) : dialogLocalized.href.startsWith("/") ? (
                       <Link
                         className={`${styles.ctaBtn} home-sheen`}
-                        href={activeLocalized.href}
-                        onClick={() => closeModal()}
+                        href={dialogLocalized.href}
+                        onClick={closeModal}
                       >
-                        <span>{activeLocalized.ctaLabel ?? t.home.openStudio}</span>
+                        <span>{dialogLocalized.ctaLabel ?? t.home.openStudio}</span>
                         <ArrowRight size={15} aria-hidden="true" />
                       </Link>
+                    ) : (
+                      <a
+                        className={`${styles.ctaBtn} home-sheen`}
+                        href={dialogLocalized.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={closeModal}
+                      >
+                        <span>{dialogLocalized.ctaLabel ?? t.home.openStudio}</span>
+                        <ArrowRight size={15} aria-hidden="true" />
+                      </a>
                     )}
                   </div>
                 </div>

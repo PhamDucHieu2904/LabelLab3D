@@ -40,14 +40,14 @@ function publicFilePath(urlPath) {
   return path.join(ROOT, 'public', clean);
 }
 
-test('HOME_FEATURED_MODELS exposes 8 multi-industry clickable cards with valid Studio links and clean WebP posters', () => {
+test('HOME_FEATURED_MODELS exposes 4 multi-industry clickable cards with valid Studio links and clean WebP posters', () => {
   const load = createLoader();
   const featured = load(path.resolve(ROOT, 'lib/labellab/home-featured-models.ts'));
   const catalog = load(path.resolve(ROOT, 'lib/labellab/catalog.ts'));
   const registry = load(path.resolve(ROOT, 'lib/packaging-cad/templates/registry.ts'));
 
   const items = featured.HOME_FEATURED_MODELS;
-  assert.equal(items.length, 8);
+  assert.equal(items.length, 4);
 
   const modelIds = new Set(catalog.LAB_MODELS.map((m) => m.id));
   const templateIds = new Set(registry.PACKAGING_TEMPLATES.map((tpl) => tpl.id));
@@ -67,4 +67,32 @@ test('HOME_FEATURED_MODELS exposes 8 multi-industry clickable cards with valid S
     assert.ok(!item.poster.includes('?'), `Next.js <Image> local poster must not use query strings: ${item.poster}`);
     assert.ok(fs.existsSync(publicFilePath(item.poster)), `Missing featured poster on disk: ${item.poster}`);
   }
+});
+
+test('HYPERDES_PROMO_SLIDES exposes 3 bilingual HyperDes tool banners with valid URLs, full logo, and WebP assets', () => {
+  const load = createLoader();
+  const promos = load(path.resolve(ROOT, 'lib/labellab/hyperdes-promos.ts'));
+  const slides = promos.HYPERDES_PROMO_SLIDES;
+
+  assert.equal(slides.length, 3);
+  assert.ok(promos.HYPERDES_FULL_LOGO.endsWith('hyperdes-logo.svg'));
+  assert.ok(fs.existsSync(publicFilePath(promos.HYPERDES_FULL_LOGO)), 'Missing full HyperDes logo SVG on disk');
+
+  const expectedPaths = [
+    ['/tools/ai-image-upscaler/', '/en/tools/ai-image-upscaler/'],
+    ['/tools/barcode-generator/', '/en/tools/barcode-generator/'],
+    ['/prompts/', '/en/prompts/'],
+  ];
+
+  slides.forEach((slide, index) => {
+    const [viPath, enPath] = expectedPaths[index];
+    assert.equal(slide.hrefVi, `https://hyperdes.com${viPath}`);
+    assert.equal(slide.hrefEn, `https://hyperdes.com${enPath}`);
+    assert.equal(slide.secondaryCtaVi, 'Tất cả công cụ');
+    assert.equal(slide.secondaryCtaEn, 'All Tools');
+    assert.equal(slide.secondaryHrefVi, 'https://hyperdes.com/tools/');
+    assert.equal(slide.secondaryHrefEn, 'https://hyperdes.com/en/tools/');
+    assert.ok(slide.banner.endsWith('.webp'), `Banner must be WebP: ${slide.banner}`);
+    assert.ok(fs.existsSync(publicFilePath(slide.banner)), `Missing HyperDes banner file on disk: ${slide.banner}`);
+  });
 });

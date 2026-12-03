@@ -1,19 +1,16 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import {
-  ArrowRight,
   Check,
   Gift,
-  Plus,
-  Sparkles,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import MovingGrid from "./MovingGrid";
 import SiteHeader from "./SiteHeader";
 import CoinPricing from "./CoinPricing";
 import HomeFeaturedModelsCard from "./HomeFeaturedModelsCard";
+import HyperDesPromoCard from "./HyperDesPromoCard";
 import UserProfileCard from "./UserProfileCard";
 import { useAuthDialog } from "./AuthDialog";
 import HomeHeroShowcase from "./HomeHeroShowcase";
@@ -64,7 +61,7 @@ export default function HomePage({ initialLegal }: { initialLegal?: Partial<Publ
   const openAuth = useAuthDialog();
 
   const announcements = liveAnnouncements ?? DEFAULT_PUBLIC_ANNOUNCEMENTS;
-  const { unreadCount, isUnread, markRead, markAllRead } = useAnnouncementReadState(announcements);
+  const { hydrated: announcementsHydrated, unreadCount, isUnread, markRead, markAllRead } = useAnnouncementReadState(announcements);
 
   const loadLiveHomeData = useCallback(async () => {
     try {
@@ -201,32 +198,14 @@ export default function HomePage({ initialLegal }: { initialLegal?: Partial<Publ
 
             <SystemUpdatesCard
               announcements={announcements}
+              hydrated={announcementsHydrated}
               unreadCount={unreadCount}
               isUnread={isUnread}
               onMarkRead={markRead}
               onMarkAllRead={markAllRead}
             />
 
-            <article className="home-card home-promo-card">
-              <Image src="/home/promo-banner-3d.jpg" alt={t.home.promoAlt} fill loading="eager" sizes="(max-width: 1240px) 70vw, 48vw" />
-              <div className="home-promo-overlay" />
-              <div className="home-promo-content">
-                <span className="home-promo-tag"><Sparkles size={12} /> {t.home.promoTag}</span>
-                <h2>{t.home.promoTitle}</h2>
-                <p>{visitorRegion === "international" ? t.home.promoDescInternational : t.home.promoDescVietnam}</p>
-                <div className="home-promo-actions">
-                  <Link href="/studio#workspace" className="home-promo-cta home-sheen">{t.home.promoCta} <ArrowRight size={15} /></Link>
-                  <button
-                    type="button"
-                    className="home-promo-cta home-promo-cta-secondary"
-                    onClick={() => setTopupOpen(true)}
-                  >
-                    <Plus size={15} aria-hidden="true" /> {t.home.promoTopupCta}
-                  </button>
-                </div>
-              </div>
-              <div className="home-promo-dots" aria-label={t.home.promoDotsAria}><span className="is-active" /><span /><span /></div>
-            </article>
+            <HyperDesPromoCard />
           </section>
 
           <aside className="home-right-column" aria-label={t.home.rightColumnAria}>

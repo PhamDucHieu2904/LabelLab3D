@@ -1253,6 +1253,9 @@ export function getModelMaterialDefaults(id?: string | null): MaterialPreference
     capRoughness:
       model.appearance.slots?.cap?.roughness ??
       (model.category === "glass" ? 0.388 : model.category === "pet" ? 0.29 : 0.22),
+    tabColor: model.appearance.slots?.tab?.color ?? "#c0c0c0",
+    tabMetalness: model.appearance.slots?.tab?.metalness ?? 1,
+    tabRoughness: model.appearance.slots?.tab?.roughness ?? 0.22,
     cupLidVisible: true,
     cupLidHoleSize: 1,
     sleeveVisible: true,
@@ -1270,6 +1273,12 @@ export function getModelMaterialDefaults(id?: string | null): MaterialPreference
     capTopMetalness: model.appearance.slots?.capTop?.metalness ?? 0,
     bottomRoughness: model.appearance.slots?.bottom?.roughness ?? 0.42,
     bottomMetalness: model.appearance.slots?.bottom?.metalness ?? 0,
+    bottomPrintMode: "date",
+    bottomDateText: "",
+    bottomDateFont: "dot-matrix",
+    bottomDateColor: "#14181f",
+    bottomDateScale: 1,
+    bottomDateRotation: 0,
     ...BATCH_MATERIAL_DEFAULTS[model.id],
     ...PAPER_CUP_MATERIAL_DEFAULTS[model.id],
   };

@@ -32,6 +32,8 @@ export interface SeoMockupSpecRow {
 export interface SeoMockupPageEntry {
   readonly slug: string;
   readonly category: SeoMockupCategoryId;
+  /** Broad category-overview SEO page; stays indexed via header link while individual model cards fill the /mockups grid. */
+  readonly isCategoryHub?: boolean;
   readonly studioHref: string;
   readonly poster: string;
   readonly ogImage?: string;
@@ -686,7 +688,7 @@ export const CORE_SEO_MOCKUP_PAGES: readonly SeoMockupPageEntry[] = Object.freez
     slug: "carton-mockup",
     category: "packaging-cad",
     studioHref: "/studio?domain=packaging&template=fefco-0201-rsc#workspace",
-    poster: "/guide/studio-packaging.webp",
+    poster: "/models/packaging/fefco-0201-rsc-poster.webp",
     priority: 0.94,
     code: "FEFCO 0201 · RSC",
     capacityBadgeEn: "Parametric CAD · mm",
@@ -768,7 +770,7 @@ export const CORE_SEO_MOCKUP_PAGES: readonly SeoMockupPageEntry[] = Object.freez
     slug: "beer-case-carton-mockup",
     category: "packaging-cad",
     studioHref: "/studio?domain=packaging&template=fefco-0201e-beer-case#workspace",
-    poster: "/guide/studio-packaging.webp",
+    poster: "/models/packaging/fefco-0201e-beer-case-poster.webp",
     priority: 0.89,
     code: "FEFCO 0201E",
     capacityBadgeEn: "Side-Open Beverage Case",
@@ -839,7 +841,7 @@ export const CORE_SEO_MOCKUP_PAGES: readonly SeoMockupPageEntry[] = Object.freez
     slug: "mailer-box-mockup",
     category: "packaging-cad",
     studioHref: "/studio?domain=packaging&template=fefco-0427-mailer#workspace",
-    poster: "/guide/studio-packaging.webp",
+    poster: "/models/packaging/fefco-0427-mailer-poster.webp",
     priority: 0.91,
     code: "FEFCO 0427",
     capacityBadgeEn: "E-Commerce Mailer · mm",
@@ -982,7 +984,7 @@ export const CORE_SEO_MOCKUP_PAGES: readonly SeoMockupPageEntry[] = Object.freez
     slug: "seal-end-carton-mockup",
     category: "packaging-cad",
     studioHref: "/studio?domain=packaging&template=ecma-a10-seal-end#workspace",
-    poster: "/models/packaging/ecma-a21-snap-lock-poster.webp",
+    poster: "/models/packaging/ecma-a10-seal-end-poster.webp",
     priority: 0.87,
     code: "ECMA A10",
     capacityBadgeEn: "Seal-End & 4-Can Multipack",
@@ -1050,7 +1052,7 @@ export const CORE_SEO_MOCKUP_PAGES: readonly SeoMockupPageEntry[] = Object.freez
     slug: "rigid-gift-box-mockup",
     category: "packaging-cad",
     studioHref: "/studio?domain=packaging&template=rigid-lid-base#workspace",
-    poster: "/guide/studio-packaging.webp",
+    poster: "/models/packaging/rigid-lid-base-poster.webp",
     priority: 0.89,
     code: "RIGID 2PC",
     capacityBadgeEn: "2-Piece Luxury Rigid Box",
@@ -1119,6 +1121,7 @@ export const CORE_SEO_MOCKUP_PAGES: readonly SeoMockupPageEntry[] = Object.freez
   {
     slug: "tetra-prisma-carton-mockup",
     category: "cartons",
+    isCategoryHub: true,
     studioHref: "/studio?model=tetra-prisma-1000ml#workspace",
     poster: "/models/cartons/tetra-prisma-1000ml-poster.webp",
     priority: 0.91,
@@ -1197,6 +1200,7 @@ export const CORE_SEO_MOCKUP_PAGES: readonly SeoMockupPageEntry[] = Object.freez
   {
     slug: "glass-bottle-mockup",
     category: "glass-bottles",
+    isCategoryHub: true,
     studioHref: "/studio?model=basil-strawberry#workspace",
     poster: "/models/bottles/glass-290-basil-poster.webp",
     priority: 0.91,
@@ -1276,6 +1280,7 @@ export const CORE_SEO_MOCKUP_PAGES: readonly SeoMockupPageEntry[] = Object.freez
   {
     slug: "pet-bottle-mockup",
     category: "pet-bottles",
+    isCategoryHub: true,
     studioHref: "/studio?model=pet-aloe#workspace",
     poster: "/models/bottles/pet-500-aloe-poster.webp",
     priority: 0.91,
@@ -1355,6 +1360,7 @@ export const CORE_SEO_MOCKUP_PAGES: readonly SeoMockupPageEntry[] = Object.freez
   {
     slug: "pp-bottle-mockup",
     category: "pp-bottles",
+    isCategoryHub: true,
     studioHref: "/studio?model=pp-500#workspace",
     poster: "/models/bottles/pp-500-poster.webp",
     priority: 0.85,
@@ -1572,7 +1578,7 @@ export const CORE_SEO_MOCKUP_PAGES: readonly SeoMockupPageEntry[] = Object.freez
   },
 ]);
 
-/** Full catalog combining all core hub/item pages and all granular per-model pages (47 total). */
+/** Full catalog combining all core hub/item pages and all granular per-model pages (42 total). */
 export const SEO_MOCKUP_PAGES: readonly SeoMockupPageEntry[] = Object.freeze([
   ...CORE_SEO_MOCKUP_PAGES,
   ...EXTENDED_SEO_MOCKUP_PAGES,

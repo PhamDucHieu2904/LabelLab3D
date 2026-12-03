@@ -205,6 +205,11 @@ export type StudioMessages = {
     liquidRoughness: string;
     capColor: string;
     topColor: string;
+    canLidHeading: string;
+    canLidColor: string;
+    canTabHeading: string;
+    canTabColor: string;
+    helpCanTopTab: string;
     bodyColor: string;
     pouchColor: string;
     cartonColor: string;
@@ -232,6 +237,22 @@ export type StudioMessages = {
     clearBottomArtwork: string;
     capTopEditorSubtitle: string;
     bottomEditorSubtitle: string;
+    bottomModeDate: string;
+    bottomModeArtwork: string;
+    bottomDateLabel: string;
+    bottomDatePlaceholder: string;
+    bottomDateQuickVn: string;
+    bottomDateQuickIntl: string;
+    bottomDateClear: string;
+    bottomDateFontLabel: string;
+    bottomDateFontDot: string;
+    bottomDateFontDotBold: string;
+    bottomDateFontLaser: string;
+    bottomDateColor: string;
+    bottomDateScale: string;
+    bottomDateRotation: string;
+    bottomDateSwatches: Record<"black" | "navy" | "white" | "silver" | "red", string>;
+    helpBottomDate: string;
     addArtwork: string;
     savedLabelHistory: string;
     clearLabel: string;
@@ -833,6 +854,11 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
     liquidRoughness: "Độ mờ bề mặt nước",
     capColor: "Màu nắp",
     topColor: "Màu nắp lon",
+    canLidHeading: "Nắp lon (phần trên)",
+    canLidColor: "Màu nắp lon",
+    canTabHeading: "Khoen bật (bên dưới)",
+    canTabColor: "Màu khoen bật",
+    helpCanTopTab: "Tùy chỉnh độc lập màu sắc và chất liệu cho toàn bộ phần nắp lon phía trên và khoen bật phía dưới.",
     bodyColor: "Màu thân",
     pouchColor: "Màu màng gói",
     cartonColor: "Màu vỏ hộp",
@@ -860,6 +886,28 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
     clearBottomArtwork: "Xóa ảnh date đáy",
     capTopEditorSubtitle: "Căn logo nằm trong vòng tròn đỉnh nắp. Nền trong suốt của PNG sẽ giữ nguyên chất liệu nắp thật.",
     bottomEditorSubtitle: "Căn mã date nằm trong vòng tròn đáy chai/lon. Nền trong suốt của PNG sẽ bám sát bề mặt đáy thật.",
+    bottomModeDate: "Nhập Date",
+    bottomModeArtwork: "Tải nhãn ảnh",
+    bottomDateLabel: "Nội dung bắn Date dưới đáy",
+    bottomDatePlaceholder: "VD:\nNSX 03/12/26\nHSD 03/12/27\nLOT VN01 14:25",
+    bottomDateQuickVn: "NSX / HSD",
+    bottomDateQuickIntl: "MFG / EXP",
+    bottomDateClear: "Xóa chữ",
+    bottomDateFontLabel: "Kiểu chữ bắn Date",
+    bottomDateFontDot: "Phun CIJ",
+    bottomDateFontDotBold: "CIJ Đậm",
+    bottomDateFontLaser: "Laser",
+    bottomDateColor: "Màu mực in Date",
+    bottomDateScale: "Cỡ chữ",
+    bottomDateRotation: "Xoay góc",
+    bottomDateSwatches: {
+      black: "Đen mực CIJ",
+      navy: "Xanh đen mực",
+      white: "Trắng Laser",
+      silver: "Bạc khắc",
+      red: "Đỏ mực",
+    },
+    helpBottomDate: "Tự động tạo chữ phun mực dot-matrix (Videojet / Domino CIJ) nền trong suốt và bám sát theo độ cong đáy chai/lon. Tự xoay góc nhìn xuống đáy để kiểm tra.",
     addArtwork: "Tải lên nhãn của bạn",
     savedLabelHistory: "Nhãn đã lưu cho mẫu này",
     clearLabel: "Xóa nhãn hiện tại",
@@ -1581,6 +1629,11 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
     liquidRoughness: "Liquid roughness",
     capColor: "Cap color",
     topColor: "Top color",
+    canLidHeading: "Can lid (top end)",
+    canLidColor: "Can lid color",
+    canTabHeading: "Pull tab",
+    canTabColor: "Pull tab color",
+    helpCanTopTab: "Customize the full top aluminum lid above and the pull tab ring below independently.",
     bodyColor: "Body color",
     pouchColor: "Foil color",
     cartonColor: "Pack color",
@@ -1608,6 +1661,28 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
     clearBottomArtwork: "Clear bottom date image",
     capTopEditorSubtitle: "Align your logo inside the circular cap-top print zone. Transparent PNG areas reveal the real cap finish.",
     bottomEditorSubtitle: "Align your date/batch code inside the circular base print zone. Transparent PNG areas reveal the real bottom surface.",
+    bottomModeDate: "Date Code",
+    bottomModeArtwork: "Upload Image",
+    bottomDateLabel: "Bottom date / batch code",
+    bottomDatePlaceholder: "e.g.\nMFG 03.12.26\nEXP 03.12.27\nLOT 01A 14:25",
+    bottomDateQuickVn: "NSX / HSD",
+    bottomDateQuickIntl: "MFG / EXP",
+    bottomDateClear: "Clear",
+    bottomDateFontLabel: "Date coder font",
+    bottomDateFontDot: "CIJ Dots",
+    bottomDateFontDotBold: "Bold CIJ",
+    bottomDateFontLaser: "Laser",
+    bottomDateColor: "Ink color",
+    bottomDateScale: "Text size",
+    bottomDateRotation: "Rotation",
+    bottomDateSwatches: {
+      black: "Jet Black Ink",
+      navy: "Deep Navy Ink",
+      white: "White Laser",
+      silver: "Silver Etch",
+      red: "Red Ink",
+    },
+    helpBottomDate: "Generates an industrial CIJ dot-matrix inkjet stamp directly onto the curved bottle or can base — no transparent PNG needed. Orbit underneath to inspect.",
     addArtwork: "Add your artwork",
     savedLabelHistory: "Saved label history",
     clearLabel: "Clear label",

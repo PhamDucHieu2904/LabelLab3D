@@ -135,6 +135,7 @@ import {
   createLocalArtwork,
   releaseLocalArtwork,
 } from "@/lib/labellab/local-artwork";
+import { renderBottomDateBlob } from "@/lib/labellab/bottom-date-canvas";
 import type { InteractivePickTarget, MockupStatus, MockupCameraPreset } from "@/lib/mockup/contracts";
 import {
   loadQualityPreference,
@@ -385,6 +386,7 @@ export default function LabellabApp() {
   const [sleeveArtwork, setSleeveArtwork] = useState<string>();
   const [capTopArtwork, setCapTopArtwork] = useState<string>();
   const [bottomArtwork, setBottomArtwork] = useState<string>();
+  const [bottomDateArtwork, setBottomDateArtwork] = useState<string>();
   const [artworkEditing, setArtworkEditing] = useState(false);
   const [artworkReset, setArtworkReset] = useState(0);
   const [tourOpen, setTourOpen] = useState(false);
@@ -450,6 +452,8 @@ export default function LabellabApp() {
   const bottomArtworkRef = useRef<string | undefined>(undefined);
   const bottomArtworkBlobRef = useRef<Blob | undefined>(undefined);
   const bottomArtworkIdRef = useRef<string | undefined>(undefined);
+  const bottomDateArtworkRef = useRef<string | undefined>(undefined);
+  const bottomDateBlobRef = useRef<Blob | undefined>(undefined);
   const suppressLibraryAutoApplyRef = useRef(false);
   const suppressCapTopAutoApplyRef = useRef(false);
   const suppressBottomAutoApplyRef = useRef(false);
@@ -886,6 +890,9 @@ export default function LabellabApp() {
         capColor: s.capColor,
         capMetalness: s.capMetalness,
         capRoughness: s.capRoughness,
+        tabColor: s.tabColor,
+        tabMetalness: s.tabMetalness,
+        tabRoughness: s.tabRoughness,
         bodyColor: s.bodyColor,
         bodyMetalness: s.bodyMetalness,
         bodyRoughness: s.bodyRoughness,
@@ -924,6 +931,9 @@ export default function LabellabApp() {
             capColor: settings.capColor,
             capMetalness: settings.capMetalness,
             capRoughness: settings.capRoughness,
+            tabColor: settings.tabColor,
+            tabMetalness: settings.tabMetalness,
+            tabRoughness: settings.tabRoughness,
             bodyColor: settings.bodyColor,
             bodyMetalness: settings.bodyMetalness,
             bodyRoughness: settings.bodyRoughness,
@@ -936,7 +946,8 @@ export default function LabellabApp() {
             customCapTopUrl: capTopArtwork,
             capTopMetalness: settings.capTopMetalness,
             capTopRoughness: settings.capTopRoughness,
-            customBottomUrl: bottomArtwork,
+            customBottomUrl:
+              settings.bottomPrintMode === "date" ? bottomDateArtwork : bottomArtwork,
             bottomMetalness: settings.bottomMetalness,
             bottomRoughness: settings.bottomRoughness,
           }
@@ -956,6 +967,7 @@ export default function LabellabApp() {
     sleeveArtwork,
     capTopArtwork,
     bottomArtwork,
+    bottomDateArtwork,
   ]);
   const activeBottleVisualSourceRef = useRef<BottlePackVisualSource | null>(activeBottleVisualSource);
   useEffect(() => {
@@ -1633,10 +1645,68 @@ export default function LabellabApp() {
       if (sleeveArtworkRef.current) releaseLocalArtwork(sleeveArtworkRef.current);
       if (capTopArtworkRef.current) releaseLocalArtwork(capTopArtworkRef.current);
       if (bottomArtworkRef.current) releaseLocalArtwork(bottomArtworkRef.current);
+      if (bottomDateArtworkRef.current) releaseLocalArtwork(bottomDateArtworkRef.current);
       if (resultRef.current) URL.revokeObjectURL(resultRef.current);
     },
     [],
   );
+
+  // Live procedural CIJ dot-matrix bottom date code generator for all bottles & cans with bottom prints.
+  const modelSupportsBottomDate = supportsBottomPrint(model.asset);
+  useEffect(() => {
+    if (
+      !hydrated ||
+      !modelSupportsBottomDate ||
+      settings.bottomPrintMode !== "date" ||
+      !settings.bottomDateText.trim()
+    ) {
+      if (bottomDateArtworkRef.current) {
+        releaseLocalArtwork(bottomDateArtworkRef.current);
+        bottomDateArtworkRef.current = undefined;
+      }
+      bottomDateBlobRef.current = undefined;
+      const frame = requestAnimationFrame(() => setBottomDateArtwork(undefined));
+      return () => cancelAnimationFrame(frame);
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void renderBottomDateBlob({
+        text: settings.bottomDateText,
+        font: settings.bottomDateFont,
+        color: settings.bottomDateColor,
+        scale: settings.bottomDateScale,
+        rotationDeg: settings.bottomDateRotation,
+        size: 1024,
+      }).then((blob) => {
+        if (cancelled) return;
+        const previous = bottomDateArtworkRef.current;
+        if (!blob) {
+          bottomDateArtworkRef.current = undefined;
+          bottomDateBlobRef.current = undefined;
+          setBottomDateArtwork(undefined);
+        } else {
+          const url = createLocalArtwork(blob);
+          bottomDateArtworkRef.current = url;
+          bottomDateBlobRef.current = blob;
+          setBottomDateArtwork(url);
+        }
+        if (previous) releaseLocalArtwork(previous);
+      });
+    }, 75);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    hydrated,
+    modelSupportsBottomDate,
+    settings.bottomPrintMode,
+    settings.bottomDateText,
+    settings.bottomDateFont,
+    settings.bottomDateColor,
+    settings.bottomDateScale,
+    settings.bottomDateRotation,
+  ]);
 
   const chooseModel = (id: string) => {
     if (exportBusy) return;
@@ -1754,6 +1824,17 @@ export default function LabellabApp() {
     bottomArtworkBlobRef.current = blob;
     bottomArtworkIdRef.current = artworkId;
     setBottomArtwork(url);
+    if (!isAutoRestore) {
+      setSettings((current) =>
+        current.bottomPrintMode === "artwork" ? current : { ...current, bottomPrintMode: "artwork" },
+      );
+    } else if (!settingsRef.current.bottomDateText.trim()) {
+      setSettings((current) =>
+        current.bottomDateText.trim() || current.bottomPrintMode === "artwork"
+          ? current
+          : { ...current, bottomPrintMode: "artwork" },
+      );
+    }
     if (previous) releaseLocalArtwork(previous);
   };
   const applyArtwork = (blob: Blob, _name?: string, artworkId?: string, isAutoRestore = false) => {
@@ -1799,6 +1880,13 @@ export default function LabellabApp() {
     const now = Date.parse(isoNow);
     const cleanGroupName = sanitizeProjectName(payload.groupName, payload.itemName);
 
+    const effectiveStudioBottomUrl =
+      settings.bottomPrintMode === "date" ? bottomDateArtworkRef.current : bottomArtworkRef.current;
+    const effectiveStudioBottomBlob =
+      settings.bottomPrintMode === "date" ? bottomDateBlobRef.current : bottomArtworkBlobRef.current;
+    const effectiveStudioBottomId =
+      settings.bottomPrintMode === "date" ? undefined : bottomArtworkIdRef.current;
+
     const packagingArtworkSnapshot = isPackaging
       ? await capturePackagingArtworkSnapshot(packagingArtworkRef.current)
       : undefined;
@@ -1813,7 +1901,7 @@ export default function LabellabApp() {
           bottlePackRef.current.modelId === settings.modelId
             ? {
                 capTopUrl: effectiveCustomProjectCapTopUrl ?? capTopArtworkRef.current,
-                bottomUrl: effectiveCustomProjectBottomUrl ?? bottomArtworkRef.current,
+                bottomUrl: effectiveCustomProjectBottomUrl ?? effectiveStudioBottomUrl,
               }
             : {
                 capTopUrl: effectiveCustomProjectCapTopUrl,
@@ -1862,8 +1950,8 @@ export default function LabellabApp() {
         ...(!isPackaging && artworkBlobRef.current ? { artworkBlob: artworkBlobRef.current } : {}),
         ...(!isPackaging && capTopArtworkIdRef.current ? { capTopArtworkId: capTopArtworkIdRef.current } : {}),
         ...(!isPackaging && capTopArtworkBlobRef.current ? { capTopArtworkBlob: capTopArtworkBlobRef.current } : {}),
-        ...(!isPackaging && bottomArtworkIdRef.current ? { bottomArtworkId: bottomArtworkIdRef.current } : {}),
-        ...(!isPackaging && bottomArtworkBlobRef.current ? { bottomArtworkBlob: bottomArtworkBlobRef.current } : {}),
+        ...(!isPackaging && effectiveStudioBottomId ? { bottomArtworkId: effectiveStudioBottomId } : {}),
+        ...(!isPackaging && effectiveStudioBottomBlob ? { bottomArtworkBlob: effectiveStudioBottomBlob } : {}),
         ...(savePreviewBlob ? { thumbnailBlob: savePreviewBlob } : {}),
         ...(isPackaging ? { packagingParams: { ...packagingParams }, bottlePack: { ...bottlePack } } : {}),
         ...(packagingArtworkSnapshot ? { packagingArtwork: packagingArtworkSnapshot } : {}),
@@ -1943,8 +2031,8 @@ export default function LabellabApp() {
       ...(!isPackaging && artworkBlobRef.current ? { artworkBlob: artworkBlobRef.current } : {}),
       ...(!isPackaging && capTopArtworkIdRef.current ? { capTopArtworkId: capTopArtworkIdRef.current } : {}),
       ...(!isPackaging && capTopArtworkBlobRef.current ? { capTopArtworkBlob: capTopArtworkBlobRef.current } : {}),
-      ...(!isPackaging && bottomArtworkIdRef.current ? { bottomArtworkId: bottomArtworkIdRef.current } : {}),
-      ...(!isPackaging && bottomArtworkBlobRef.current ? { bottomArtworkBlob: bottomArtworkBlobRef.current } : {}),
+      ...(!isPackaging && effectiveStudioBottomId ? { bottomArtworkId: effectiveStudioBottomId } : {}),
+      ...(!isPackaging && effectiveStudioBottomBlob ? { bottomArtworkBlob: effectiveStudioBottomBlob } : {}),
       ...(savePreviewBlob ? { thumbnailBlob: savePreviewBlob } : {}),
       ...(isPackaging ? { packagingParams: { ...packagingParams }, bottlePack: { ...bottlePack } } : {}),
       ...(packagingArtworkSnapshot ? { packagingArtwork: packagingArtworkSnapshot } : {}),
@@ -2060,7 +2148,9 @@ export default function LabellabApp() {
     } else {
       suppressCapTopAutoApplyRef.current = true;
     }
-    if (project.bottomArtworkBlob) {
+    const projectUsesDateText =
+      project.settings.bottomPrintMode === "date" && Boolean(project.settings.bottomDateText?.trim());
+    if (project.bottomArtworkBlob && !projectUsesDateText) {
       suppressBottomAutoApplyRef.current = true;
       applyBottomArtwork(project.bottomArtworkBlob, project.name, project.bottomArtworkId);
     } else {
@@ -2236,7 +2326,13 @@ export default function LabellabApp() {
           setCapTopArtworkOpenSignal((value) => value + 1);
         } else if (target.slot === "bottom") {
           setActiveTool("bottom");
-          setBottomArtworkOpenSignal((value) => value + 1);
+          if (settingsRef.current.bottomPrintMode === "artwork") {
+            setBottomArtworkOpenSignal((value) => value + 1);
+          } else {
+            window.requestAnimationFrame(() => {
+              document.getElementById("bottom-date-input")?.focus();
+            });
+          }
         } else {
           setBeverageArtworkOpenSignal((value) => value + 1);
         }
@@ -3006,10 +3102,10 @@ export default function LabellabApp() {
     ...(isPaperCup ? [{ id: "size" as const, label: st.rail.cupSize, title: st.rail.headingCupSize, icon: Ruler }] : []),
     ...(hasModelLabel ? [{ id: "label" as const, label: st.rail.label, title: st.rail.label, icon: Sticker }] : []),
     ...(hasModelSleeve ? [{ id: "sleeve" as const, label: st.rail.cupSleeve, title: st.rail.headingCupSleeve, icon: RectangleHorizontal }] : []),
-    ...(hasModelBottom ? [{ id: "bottom" as const, label: st.rail.bottomPrint, title: st.rail.headingBottomPrint, icon: Flower }] : []),
-    ...(hasModelLiquid ? [{ id: "liquid" as const, label: st.rail.liquid, title: st.properties.liquidAppearance, icon: Droplets }] : []),
     ...(hasModelCap ? [{ id: "cap" as const, label: model.category === "can" ? st.rail.top : model.category === "cup" ? st.rail.cupLid : st.rail.cap, title: model.category === "can" ? st.rail.headingTopTab : model.category === "cup" ? st.rail.headingCupLid : st.properties.capFinish, icon: Circle }] : []),
     ...(hasModelBody ? [{ id: "body" as const, label: model.category === "can" ? st.rail.body : model.category === "cup" ? st.rail.cupBody : st.rail.bottle, title: model.category === "can" ? st.rail.headingCanBody : model.category === "cup" ? st.rail.headingCupBody : st.properties.surfaceFinish, icon: Layers3 }] : []),
+    ...(hasModelLiquid ? [{ id: "liquid" as const, label: st.rail.liquid, title: st.properties.liquidAppearance, icon: Droplets }] : []),
+    ...(hasModelBottom ? [{ id: "bottom" as const, label: st.rail.bottomPrint, title: st.rail.headingBottomPrint, icon: Flower }] : []),
     { id: "backdrop" as const, label: st.rail.scene, title: st.scenePanel.bgAndEnv, icon: Palette },
   ];
 
@@ -3502,7 +3598,9 @@ export default function LabellabApp() {
                       artwork={artwork}
                       sleeveArtwork={sleeveArtwork}
                       capTopArtwork={capTopArtwork}
-                      bottomArtwork={bottomArtwork}
+                      bottomArtwork={
+                        settings.bottomPrintMode === "date" ? bottomDateArtwork : bottomArtwork
+                      }
                       artworkEditing={artworkEditing || saveDialogOpen}
                       deferSelection={!hydrated}
                       onStatus={handleSceneStatus}

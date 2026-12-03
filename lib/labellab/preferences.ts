@@ -8,6 +8,9 @@ import {
   type EnvironmentPresetId,
   type StudioSpotLightConfig,
 } from '../mockup/environment-presets';
+export type BottomPrintMode = "date" | "artwork";
+export type BottomDateFont = "dot-matrix" | "dot-bold" | "laser";
+
 /** Device-local scene preferences. This state grants no commercial entitlement. */
 export interface ScenePreferences {
   modelId: string;
@@ -22,6 +25,9 @@ export interface ScenePreferences {
   bodyColor: string;
   capMetalness: number;
   capRoughness: number;
+  tabColor: string;
+  tabMetalness: number;
+  tabRoughness: number;
   cupLidVisible: boolean;
   cupLidHoleSize: number;
   sleeveVisible: boolean;
@@ -48,6 +54,12 @@ export interface ScenePreferences {
   capTopMetalness: number;
   bottomRoughness: number;
   bottomMetalness: number;
+  bottomPrintMode: BottomPrintMode;
+  bottomDateText: string;
+  bottomDateFont: BottomDateFont;
+  bottomDateColor: string;
+  bottomDateScale: number;
+  bottomDateRotation: number;
   frame: "square" | "portrait" | "landscape" | "story";
   resolution: 1024 | 2048 | 4096 | 8129;
   transparent: boolean;
@@ -69,6 +81,9 @@ export const DEFAULT_PREFERENCES: Readonly<ScenePreferences> = Object.freeze({
   bodyColor: "#ffffff",
   capMetalness: 1,
   capRoughness: 0.388,
+  tabColor: "#c0c0c0",
+  tabMetalness: 1,
+  tabRoughness: 0.22,
   cupLidVisible: true,
   cupLidHoleSize: 1,
   sleeveVisible: true,
@@ -94,6 +109,12 @@ export const DEFAULT_PREFERENCES: Readonly<ScenePreferences> = Object.freeze({
   capTopMetalness: 0,
   bottomRoughness: 0.42,
   bottomMetalness: 0,
+  bottomPrintMode: "date",
+  bottomDateText: "",
+  bottomDateFont: "dot-matrix",
+  bottomDateColor: "#14181f",
+  bottomDateScale: 1,
+  bottomDateRotation: 0,
   frame: "square",
   resolution: 2048,
   transparent: false,
@@ -165,10 +186,11 @@ export const LIQUID_OPTICAL_DEFAULTS: Readonly<Record<LiquidTypeId, Readonly<Liq
 
 /** Material-only snapshots retain each model's edits without copying scene/export choices. */
 export const MATERIAL_PREFERENCE_KEYS = [
-  "liquidColor", "capColor", "bodyColor", "capMetalness", "capRoughness", "cupLidVisible", "cupLidHoleSize", "sleeveVisible", "sleeveColor", "sleeveMetalness", "sleeveRoughness", "bodyMetalness", "bodyRoughness",
+  "liquidColor", "capColor", "bodyColor", "capMetalness", "capRoughness", "tabColor", "tabMetalness", "tabRoughness", "cupLidVisible", "cupLidHoleSize", "sleeveVisible", "sleeveColor", "sleeveMetalness", "sleeveRoughness", "bodyMetalness", "bodyRoughness",
   "liquidType", "liquidCustomized", "liquidClarity", "liquidDensity", "liquidTurbidity",
   "liquidBrightness", "liquidScattering", "liquidRoughness", "liquidIor", "liquidSparkling",
   "labelOffset", "roughness", "metalness", "capTopRoughness", "capTopMetalness", "bottomRoughness", "bottomMetalness",
+  "bottomPrintMode", "bottomDateText", "bottomDateFont", "bottomDateColor", "bottomDateScale", "bottomDateRotation",
 ] as const satisfies readonly (keyof ScenePreferences)[];
 export type MaterialPreferences = Pick<ScenePreferences, (typeof MATERIAL_PREFERENCE_KEYS)[number]>;
 export function pickMaterialPreferences(settings: ScenePreferences): MaterialPreferences {
@@ -214,6 +236,13 @@ const bounded = (value: unknown, fallback: number, min: number, max: number) =>
   typeof value === "number" && Number.isFinite(value)
     ? Math.min(max, Math.max(min, value))
     : fallback;
+const sanitizeBottomDateText = (value: unknown): string => {
+  if (typeof value !== "string") return "";
+  const normalized = value
+    .replace(/\r\n?/g, "\n")
+    .replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, "");
+  return normalized.split("\n").slice(0, 4).join("\n").slice(0, 120);
+};
 
 /** Copy only known scalar fields; never coerce strings, trust prototypes, or retain extras. */
 export function parsePreferences(value: unknown): ScenePreferences {
@@ -283,6 +312,9 @@ export function parsePreferences(value: unknown): ScenePreferences {
       bodyColor: color(own("bodyColor"), batch?.bodyColor ?? (tetraCarton ? "#fbfbfa" : pouchStick ? "#f6f5f2" : defaults.bodyColor)),
       capMetalness: bounded(own("capMetalness"), glass290 ? 1 : nativeCapMetalness, 0, 1),
       capRoughness: bounded(own("capRoughness"), glass290 ? .388 : nativeCapRoughness, 0, 1),
+      tabColor: color(own("tabColor"), defaults.tabColor),
+      tabMetalness: bounded(own("tabMetalness"), defaults.tabMetalness, 0, 1),
+      tabRoughness: bounded(own("tabRoughness"), defaults.tabRoughness, 0, 1),
       cupLidVisible: typeof own("cupLidVisible") === "boolean" ? (own("cupLidVisible") as boolean) : (batch?.cupLidVisible ?? defaults.cupLidVisible),
       cupLidHoleSize: bounded(own("cupLidHoleSize"), batch?.cupLidHoleSize ?? defaults.cupLidHoleSize, 0.15, 1.4),
       sleeveVisible: typeof own("sleeveVisible") === "boolean" ? (own("sleeveVisible") as boolean) : (batch?.sleeveVisible ?? defaults.sleeveVisible),
@@ -308,6 +340,20 @@ export function parsePreferences(value: unknown): ScenePreferences {
       capTopMetalness: bounded(own("capTopMetalness"), defaults.capTopMetalness, 0, 1),
       bottomRoughness: bounded(own("bottomRoughness"), defaults.bottomRoughness, 0, 1),
       bottomMetalness: bounded(own("bottomMetalness"), defaults.bottomMetalness, 0, 1),
+      bottomPrintMode:
+        own("bottomPrintMode") === "artwork" || own("bottomPrintMode") === "date"
+          ? (own("bottomPrintMode") as BottomPrintMode)
+          : defaults.bottomPrintMode,
+      bottomDateText: sanitizeBottomDateText(own("bottomDateText")),
+      bottomDateFont:
+        own("bottomDateFont") === "dot-matrix" ||
+        own("bottomDateFont") === "dot-bold" ||
+        own("bottomDateFont") === "laser"
+          ? (own("bottomDateFont") as BottomDateFont)
+          : defaults.bottomDateFont,
+      bottomDateColor: color(own("bottomDateColor"), defaults.bottomDateColor),
+      bottomDateScale: bounded(own("bottomDateScale"), defaults.bottomDateScale, 0.5, 1.5),
+      bottomDateRotation: bounded(own("bottomDateRotation"), defaults.bottomDateRotation, 0, 360),
       frame:
         frame === "square" || frame === "portrait" || frame === "landscape" || frame === "story"
           ? frame

@@ -261,7 +261,7 @@ test('Bot Shield allows Googlebot and social link previews on /studio and /manif
 
 test('International & domestic /mockups SEO catalog has valid posters, unique slugs, sitemap entries, robots allow, and Bot Shield access', () => {
   const pages = seoMockups.SEO_MOCKUP_PAGES;
-  assert.ok(Array.isArray(pages) && pages.length >= 47, `at least 47 mockup SEO landing pages (got ${pages.length})`);
+  assert.ok(Array.isArray(pages) && pages.length >= 42, `at least 42 mockup SEO landing pages (got ${pages.length})`);
 
   const seenSlugs = new Set();
   for (const item of pages) {
@@ -320,11 +320,6 @@ test('International & domestic /mockups SEO catalog has valid posters, unique sl
     '2000ml-pp-bottle-mockup',
     'paper-coffee-cup-mockup',
     'classic-paper-coffee-cup-mockup',
-    '4oz-espresso-cup-mockup',
-    '8oz-coffee-cup-mockup',
-    '12oz-coffee-cup-mockup',
-    '16oz-coffee-cup-mockup',
-    '22oz-coffee-cup-mockup',
     'coffee-stick-pack-mockup',
   ]) {
     assert.ok(seoMockups.getSeoMockupBySlug(keySlug), `core SEO slug present: ${keySlug}`);

@@ -1,10 +1,11 @@
 "use client";
 
 import { memo, useState, type CSSProperties, type ReactNode } from "react";
-import { Check, ChevronDown, Circle, Droplets, Flower, Layers3, RectangleHorizontal, RotateCcw, Sticker } from "lucide-react";
+import { Check, ChevronDown, Circle, Droplets, Flower, ImagePlus, Layers3, RectangleHorizontal, RotateCcw, Sticker, Trash2, Type } from "lucide-react";
 import { getModelMaterialDefaults, type LabModel } from "@/lib/labellab/catalog";
 import { getLiquidPresetSettings, getLiquidType, LIQUID_TYPES } from "@/lib/labellab/liquid-presets";
-import type { ScenePreferences } from "@/lib/labellab/preferences";
+import { BOTTOM_DATE_INK_SWATCHES, formatQuickDatePreset } from "@/lib/labellab/bottom-date-canvas";
+import type { BottomDateFont, ScenePreferences } from "@/lib/labellab/preferences";
 import { supportsBottomPrint, supportsCapTopPrint } from "@/lib/viewer/surface-decals";
 import { useLocale } from "./LocaleProvider";
 import styles from "./PropertiesPanel.module.css";
@@ -96,10 +97,10 @@ function PropertiesPanel({ model, settings, onChange, artwork, sleeveArtwork, ca
   const parts = [
     { id: "label" as const, label: t.studio.rail.label, icon: Sticker, available: hasLabel },
     { id: "sleeve" as const, label: t.studio.rail.cupSleeve, icon: RectangleHorizontal, available: hasSleeve },
-    { id: "bottom" as const, label: t.studio.rail.bottomPrint, icon: Flower, available: hasBottom },
-    { id: "liquid" as const, label: t.studio.rail.liquid, icon: Droplets, available: hasLiquid },
     { id: "cap" as const, label: model.category === "can" ? t.studio.rail.top : model.category === "cup" ? t.studio.rail.cupLid : t.studio.rail.cap, icon: Circle, available: hasCap },
     { id: "body" as const, label: model.category === "can" ? t.studio.rail.body : model.category === "cup" ? t.studio.rail.cupBody : t.studio.rail.bottle, icon: Layers3, available: hasBody },
+    { id: "liquid" as const, label: t.studio.rail.liquid, icon: Droplets, available: hasLiquid },
+    { id: "bottom" as const, label: t.studio.rail.bottomPrint, icon: Flower, available: hasBottom },
   ].filter((item) => item.available);
   const requestedPart = controlledPart ?? internalPart;
   const activePart = parts.find((item) => item.id === requestedPart) ?? parts[0];
@@ -121,11 +122,30 @@ function PropertiesPanel({ model, settings, onChange, artwork, sleeveArtwork, ca
       capColor: defaults.capColor,
       capMetalness: defaults.capMetalness,
       capRoughness: defaults.capRoughness,
+      ...(model.category === "can"
+        ? {
+            tabColor: defaults.tabColor,
+            tabMetalness: defaults.tabMetalness,
+            tabRoughness: defaults.tabRoughness,
+          }
+        : {}),
       ...(hasCapTop ? { capTopMetalness: defaults.capTopMetalness, capTopRoughness: defaults.capTopRoughness } : {}),
       ...(model.category === "cup" ? { cupLidVisible: defaults.cupLidVisible, cupLidHoleSize: defaults.cupLidHoleSize } : {}),
     });
     if (selected === "sleeve") onChange({ sleeveVisible: defaults.sleeveVisible, sleeveColor: defaults.sleeveColor, sleeveMetalness: defaults.sleeveMetalness, sleeveRoughness: defaults.sleeveRoughness });
-    if (selected === "bottom") onChange({ bottomMetalness: defaults.bottomMetalness, bottomRoughness: defaults.bottomRoughness });
+    if (selected === "bottom") onChange({
+      bottomMetalness: defaults.bottomMetalness,
+      bottomRoughness: defaults.bottomRoughness,
+      ...(settings.bottomPrintMode === "date"
+        ? {
+            bottomDateText: defaults.bottomDateText,
+            bottomDateFont: defaults.bottomDateFont,
+            bottomDateColor: defaults.bottomDateColor,
+            bottomDateScale: defaults.bottomDateScale,
+            bottomDateRotation: defaults.bottomDateRotation,
+          }
+        : {}),
+    });
     if (selected === "body") onChange({ bodyColor: defaults.bodyColor, bodyMetalness: defaults.bodyMetalness, bodyRoughness: defaults.bodyRoughness });
     if (selected === "label") onChange({ labelOffset: defaults.labelOffset, roughness: defaults.roughness, metalness: defaults.metalness, ...(model.category === "pouch" || model.category === "carton" ? { bodyColor: defaults.bodyColor } : {}) });
   };
@@ -134,7 +154,7 @@ function PropertiesPanel({ model, settings, onChange, artwork, sleeveArtwork, ca
   const showArtworkInline = !isControlled || selected === "label";
   const showSleeveArtworkInline = hasSleeve && selected === "sleeve" && settings.sleeveVisible;
   const showCapTopArtworkInline = hasCapTop && selected === "cap";
-  const showBottomArtworkInline = hasBottom && selected === "bottom";
+  const showBottomArtworkInline = hasBottom && selected === "bottom" && settings.bottomPrintMode === "artwork";
   return <section className={styles.root} data-tool-section="materials" data-theme={settings.sceneMode === "studio" ? "studio" : settings.style} style={hidden ? { display: "none" } : undefined}>
     <div style={showArtworkInline ? undefined : { display: "none" }}>
       {artwork}
@@ -156,17 +176,157 @@ function PropertiesPanel({ model, settings, onChange, artwork, sleeveArtwork, ca
         {selected !== "liquid" && <p>{selected === "label" || selected === "bottom" ? p.textureReflection : p.fineTuneLight}</p>}</div>
       <button type="button" className={styles.reset} onClick={reset} aria-label={p.restoreModelDefaults} title={p.restoreModelDefaults}><RotateCcw size={14} aria-hidden="true" /></button>
     </div>
+    {selected === "bottom" && (
+      <div className={styles.modeSwitch} role="group" aria-label={p.bottomPrintFinish}>
+        <button
+          type="button"
+          aria-pressed={settings.bottomPrintMode === "date"}
+          onClick={() => onChange({ bottomPrintMode: "date" })}
+        >
+          <Type size={13} aria-hidden="true" />
+          <span>{p.bottomModeDate}</span>
+        </button>
+        <button
+          type="button"
+          aria-pressed={settings.bottomPrintMode === "artwork"}
+          onClick={() => onChange({ bottomPrintMode: "artwork" })}
+        >
+          <ImagePlus size={13} aria-hidden="true" />
+          <span>{p.bottomModeArtwork}</span>
+        </button>
+      </div>
+    )}
     {hasBottom && (
       <div style={showBottomArtworkInline ? { marginBottom: 14 } : { display: "none" }}>
         {bottomArtwork}
       </div>
     )}
+    {selected === "bottom" && settings.bottomPrintMode === "date" && <>
+      <div className={styles.dateField}>
+        <div className={styles.dateFieldHeader}>
+          <label htmlFor="bottom-date-input">{p.bottomDateLabel}</label>
+          <span className={styles.dateFieldCount}>{settings.bottomDateText.length}/120</span>
+        </div>
+        <textarea
+          id="bottom-date-input"
+          className={styles.dateTextarea}
+          rows={3}
+          maxLength={120}
+          spellCheck={false}
+          placeholder={p.bottomDatePlaceholder}
+          value={settings.bottomDateText}
+          onChange={(event) => {
+            const raw = event.target.value.replace(/\r\n?/g, "\n");
+            const clamped = raw.split("\n").slice(0, 4).join("\n").slice(0, 120);
+            onChange({ bottomDateText: clamped });
+          }}
+        />
+      </div>
+      <div className={styles.quickChips}>
+        <button
+          type="button"
+          onClick={() => onChange({ bottomDateText: formatQuickDatePreset("vn") })}
+        >
+          {p.bottomDateQuickVn}
+        </button>
+        <button
+          type="button"
+          onClick={() => onChange({ bottomDateText: formatQuickDatePreset("intl") })}
+        >
+          {p.bottomDateQuickIntl}
+        </button>
+        <button
+          type="button"
+          className={styles.quickChipDanger}
+          disabled={!settings.bottomDateText.trim()}
+          onClick={() => onChange({ bottomDateText: "" })}
+        >
+          <Trash2 size={11} aria-hidden="true" />
+          <span>{p.bottomDateClear}</span>
+        </button>
+      </div>
+      <div className={styles.fontGroup}>
+        <span>{p.bottomDateFontLabel}</span>
+        <div className={styles.fontSwitch} role="group" aria-label={p.bottomDateFontLabel}>
+          {([
+            { id: "dot-matrix" as BottomDateFont, label: p.bottomDateFontDot },
+            { id: "dot-bold" as BottomDateFont, label: p.bottomDateFontDotBold },
+            { id: "laser" as BottomDateFont, label: p.bottomDateFontLaser },
+          ]).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              aria-pressed={settings.bottomDateFont === opt.id}
+              onClick={() => onChange({ bottomDateFont: opt.id })}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className={styles.inkSwatchRow}>
+        <span>{p.colorPresets}</span>
+        <div className={styles.inkSwatches} role="group" aria-label={p.bottomDateColor}>
+          {BOTTOM_DATE_INK_SWATCHES.map((sw) => {
+            const active = settings.bottomDateColor.toLowerCase() === sw.hex.toLowerCase();
+            const isLight = sw.id === "white" || sw.id === "silver";
+            return (
+              <button
+                key={sw.id}
+                type="button"
+                className={styles.inkSwatchBtn}
+                style={{ backgroundColor: sw.hex, color: isLight ? "#111827" : "#ffffff" }}
+                title={p.bottomDateSwatches[sw.id]}
+                aria-label={p.bottomDateSwatches[sw.id]}
+                aria-pressed={active}
+                onClick={() => onChange({ bottomDateColor: sw.hex })}
+              >
+                {active && <Check size={12} strokeWidth={2.75} aria-hidden="true" />}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <PropertyColor
+        id="bottom-date-color"
+        label={p.bottomDateColor}
+        value={settings.bottomDateColor}
+        onChange={(bottomDateColor) => onChange({ bottomDateColor })}
+      />
+      <div className={styles.controlGrid}>
+        <PropertyNumber
+          id="bottom-date-scale"
+          label={p.bottomDateScale}
+          min={0.5}
+          max={1.5}
+          step={0.05}
+          scale={100}
+          unit="%"
+          value={settings.bottomDateScale}
+          onChange={(bottomDateScale) => onChange({ bottomDateScale })}
+        />
+        <PropertyNumber
+          id="bottom-date-rotation"
+          label={p.bottomDateRotation}
+          min={0}
+          max={360}
+          step={5}
+          scale={1}
+          unit="°"
+          value={settings.bottomDateRotation}
+          onChange={(bottomDateRotation) => onChange({ bottomDateRotation })}
+        />
+      </div>
+      <div className={styles.divider} />
+    </>}
     {selected === "bottom" && <>
       <div className={styles.controlGrid}>
         <PropertyNumber id="bottom-metalness" label={p.metallic} value={settings.bottomMetalness} onChange={(bottomMetalness) => onChange({ bottomMetalness })} />
         <PropertyNumber id="bottom-roughness" label={p.roughness} value={settings.bottomRoughness} onChange={(bottomRoughness) => onChange({ bottomRoughness })} />
       </div>
-      <p className={styles.help}>{p.helpBottomPrint}</p>
+      <p className={styles.help}>
+        {settings.bottomPrintMode === "date" ? p.helpBottomDate : p.helpBottomPrint}
+      </p>
     </>}
     {selected === "sleeve" && (
       <label className={styles.checkboxRow} htmlFor="cup-sleeve-visible">
@@ -256,8 +416,23 @@ function PropertiesPanel({ model, settings, onChange, artwork, sleeveArtwork, ca
       )}
       {model.category === "cup" && !settings.cupLidVisible ? (
         <p className={styles.help}>{p.cupLidHiddenHint}</p>
-      ) : <>
-        <PropertyColor id="cap-color" label={model.category === "can" ? p.topColor : p.capColor} value={settings.capColor} onChange={(capColor) => onChange({ capColor })} />
+      ) : model.category === "can" ? <>
+        <h4 className={styles.subSectionTitle}>{p.canLidHeading}</h4>
+        <PropertyColor id="cap-color" label={p.canLidColor} value={settings.capColor} onChange={(capColor) => onChange({ capColor })} />
+        <div className={styles.controlGrid}>
+          <PropertyNumber id="cap-metalness" label={p.metallic} value={settings.capMetalness} onChange={(capMetalness) => onChange({ capMetalness })} />
+          <PropertyNumber id="cap-roughness" label={p.roughness} value={settings.capRoughness} onChange={(capRoughness) => onChange({ capRoughness })} />
+        </div>
+        <div className={styles.divider} />
+        <h4 className={styles.subSectionTitle}>{p.canTabHeading}</h4>
+        <PropertyColor id="tab-color" label={p.canTabColor} value={settings.tabColor} onChange={(tabColor) => onChange({ tabColor })} />
+        <div className={styles.controlGrid}>
+          <PropertyNumber id="tab-metalness" label={p.metallic} value={settings.tabMetalness} onChange={(tabMetalness) => onChange({ tabMetalness })} />
+          <PropertyNumber id="tab-roughness" label={p.roughness} value={settings.tabRoughness} onChange={(tabRoughness) => onChange({ tabRoughness })} />
+        </div>
+        <p className={styles.help}>{p.helpCanTopTab}</p>
+      </> : <>
+        <PropertyColor id="cap-color" label={p.capColor} value={settings.capColor} onChange={(capColor) => onChange({ capColor })} />
         <div className={styles.controlGrid}>
           <PropertyNumber id="cap-metalness" label={p.metallic} value={settings.capMetalness} onChange={(capMetalness) => onChange({ capMetalness })} />
           <PropertyNumber id="cap-roughness" label={p.roughness} value={settings.capRoughness} onChange={(capRoughness) => onChange({ capRoughness })} />

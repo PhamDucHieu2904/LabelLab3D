@@ -35,6 +35,13 @@ export const LEGACY_DEMO_ANNOUNCEMENT_TITLES: ReadonlySet<string> = new Set([
 
 export const BUG_BOUNTY_ANNOUNCEMENT_ID = "promo-bug-bounty-1000";
 export const VIP_CUSTOM_MODEL_ANNOUNCEMENT_ID = "vip-custom-3d-model";
+export const UI_WEB_OPTIMIZATION_ANNOUNCEMENT_ID = "release-ui-web-optimization";
+
+/** Retired built-in system notices removed once from existing databases during migration. */
+export const RETIRED_ANNOUNCEMENT_IDS = [
+  "release-hdri-cloud",
+  "promo-checkin-streak",
+] as const;
 
 export const LABELLAB_UPDATES: readonly DefaultAnnouncementSeed[] = Object.freeze([
   {
@@ -85,6 +92,21 @@ export const LABELLAB_UPDATES: readonly DefaultAnnouncementSeed[] = Object.freez
     unread: true,
   },
   {
+    id: UI_WEB_OPTIMIZATION_ANNOUNCEMENT_ID,
+    tone: "blue",
+    category: "Hệ thống",
+    pinned: true,
+    title: "Cập nhật giao diện, tối ưu web",
+    body: "Làm mới bố cục trang chủ trực quan hơn, bổ sung thanh tìm kiếm & bộ lọc danh mục cho kho Mockup 3D và chuyển toàn bộ hình ảnh sang định dạng WebP siêu nhẹ giúp tăng tốc độ tải trang.",
+    titleEn: "UI Refresh & Web Performance Optimization",
+    bodyEn: "Refreshed the homepage layout for cleaner visual browsing, added instant search & category filtering to the 3D Mockup catalog, and optimized visual assets to lightweight WebP for faster page loads.",
+    ctaLabel: "Khám phá kho Mockup",
+    ctaLabelEn: "Browse 3D Mockups",
+    url: "/mockups",
+    time: "03/12/2026",
+    unread: true,
+  },
+  {
     id: "release-cad-boxes",
     tone: "mint",
     category: "Tính năng mới",
@@ -98,35 +120,5 @@ export const LABELLAB_UPDATES: readonly DefaultAnnouncementSeed[] = Object.freez
     url: "/studio?domain=packaging#workspace",
     time: "26/11/2026",
     unread: true,
-  },
-  {
-    id: "release-hdri-cloud",
-    tone: "blue",
-    category: "Nâng cấp",
-    pinned: false,
-    title: "Ánh sáng HDRI + Spotlight 3D, Lưu Cloud & Link chia sẻ",
-    body: "Tùy chỉnh 6 môi trường ánh sáng HDRI, xoay đèn Spotlight thực tế, đồng bộ dự án lên đám mây và tạo liên kết chia sẻ 3D tương tác để khách hàng xoay xem trực tiếp trên trình duyệt.",
-    titleEn: "HDRI + Spotlight Rig, Cloud Projects & 3D Share Links",
-    bodyEn: "Switch between 6 calibrated HDRI domes, aim directional studio spotlights, sync projects to the cloud, and share interactive 3D preview links with clients.",
-    ctaLabel: "Trải nghiệm Studio 3D",
-    ctaLabelEn: "Launch 3D Studio",
-    url: "/studio#workspace",
-    time: "26/11/2026",
-    unread: true,
-  },
-  {
-    id: "promo-checkin-streak",
-    tone: "pink",
-    category: "Ưu đãi",
-    pinned: false,
-    title: "Điểm danh 7 ngày nhận chuỗi thưởng đến +100 coin miễn phí",
-    body: "Đăng nhập điểm danh mỗi ngày để nhận coin miễn phí dùng thử Studio 3D, với mốc thưởng đặc biệt Ngày 4 (+20 coin) và Ngày 7 (+30 coin). Hỗ trợ nạp thêm tức thì qua VietQR.",
-    titleEn: "7-Day Check-In Streak: Claim Free Studio Coins Daily",
-    bodyEn: "Sign in every day to collect free studio coins with bonus milestones on Day 4 (+20 coins) and Day 7 (+30 coins) for 2K, 4K, and 8K renders.",
-    ctaLabel: "Điểm danh ngay",
-    ctaLabelEn: "Go to Check-In",
-    url: "/#home-checkin",
-    time: "26/11/2026",
-    unread: false,
   },
 ]);

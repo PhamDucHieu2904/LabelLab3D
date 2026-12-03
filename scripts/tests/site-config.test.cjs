@@ -324,7 +324,7 @@ test('bug bounty 1000 coins and VIP custom 3D model announcements are seeded and
   const updates = load(path.resolve(ROOT, 'lib/labellab/updates.ts'));
   const launchConst = load(path.resolve(ROOT, 'lib/promotions/launch-event.ts'));
 
-  // Fresh production management includes both pinned right after launch promo
+  // Fresh production management includes Launch, Bug Bounty, VIP, UI Optimization, and CAD (without retired HDRI / Check-in)
   const initial = siteConfig.createInitialProductionManagement();
   const live = siteConfig.extractLiveAnnouncements(initial, '2026-11-27');
   assert.equal(live[0].id, launchConst.LAUNCH_PROMO_ANNOUNCEMENT_ID);
@@ -332,8 +332,10 @@ test('bug bounty 1000 coins and VIP custom 3D model announcements are seeded and
   assert.equal(live[1].url, '/#home-feedback');
   assert.equal(live[2].id, updates.VIP_CUSTOM_MODEL_ANNOUNCEMENT_ID);
   assert.equal(live[2].url, '/contact');
+  assert.equal(live[3].id, updates.UI_WEB_OPTIMIZATION_ANNOUNCEMENT_ID);
+  assert.equal(live.some((r) => r.id === 'release-hdri-cloud' || r.id === 'promo-checkin-streak'), false);
 
-  // Existing DB without the new announcements imports them once after launch promo, and respects later admin deletion
+  // Existing DB without the new announcements imports them once after launch promo, retires HDRI/Check-in once, and respects later admin deletion
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('CREATE TABLE users (id TEXT PRIMARY KEY);');
   const wrap = (query, bound = []) => ({
@@ -352,20 +354,29 @@ test('bug bounty 1000 coins and VIP custom 3D model announcements are seeded and
 
   const legacySaved = structuredClone(initial);
   delete legacySaved[siteConfig.BUILTIN_ANNOUNCEMENT_MARKER_KEY];
-  legacySaved.announcements = legacySaved.announcements.filter(
-    (row) => row.id !== updates.BUG_BOUNTY_ANNOUNCEMENT_ID && row.id !== updates.VIP_CUSTOM_MODEL_ANNOUNCEMENT_ID,
-  );
+  legacySaved.announcements = [
+    ...legacySaved.announcements.filter(
+      (row) =>
+        row.id !== updates.BUG_BOUNTY_ANNOUNCEMENT_ID &&
+        row.id !== updates.VIP_CUSTOM_MODEL_ANNOUNCEMENT_ID &&
+        row.id !== updates.UI_WEB_OPTIMIZATION_ANNOUNCEMENT_ID,
+    ),
+    { id: 'release-hdri-cloud', name: 'HDRI old', status: 'Đang bật', updated: '26/11/2026', values: { category: 'Nâng cấp', text: 'Old' } },
+    { id: 'promo-checkin-streak', name: 'Check-in old', status: 'Đang bật', updated: '26/11/2026', values: { category: 'Ưu đãi', text: 'Old' } },
+  ];
   await siteConfig.writeConfigJson(env, 'management', legacySaved, null);
 
   const loaded = await siteConfig.loadManagementData(env);
   assert.deepEqual(
-    loaded.announcements.slice(0, 3).map((r) => r.id),
+    loaded.announcements.slice(0, 4).map((r) => r.id),
     [
       launchConst.LAUNCH_PROMO_ANNOUNCEMENT_ID,
       updates.BUG_BOUNTY_ANNOUNCEMENT_ID,
       updates.VIP_CUSTOM_MODEL_ANNOUNCEMENT_ID,
+      updates.UI_WEB_OPTIMIZATION_ANNOUNCEMENT_ID,
     ],
   );
+  assert.equal(loaded.announcements.some((r) => r.id === 'release-hdri-cloud' || r.id === 'promo-checkin-streak'), false);
 
   // Admin deletes bug bounty -> stays deleted on reload
   loaded.announcements = loaded.announcements.filter((r) => r.id !== updates.BUG_BOUNTY_ANNOUNCEMENT_ID);
@@ -373,4 +384,5 @@ test('bug bounty 1000 coins and VIP custom 3D model announcements are seeded and
   const reloaded = await siteConfig.loadManagementData(env);
   assert.equal(reloaded.announcements.some((r) => r.id === updates.BUG_BOUNTY_ANNOUNCEMENT_ID), false);
   assert.equal(reloaded.announcements.some((r) => r.id === updates.VIP_CUSTOM_MODEL_ANNOUNCEMENT_ID), true);
+  assert.equal(reloaded.announcements.some((r) => r.id === updates.UI_WEB_OPTIMIZATION_ANNOUNCEMENT_ID), true);
 });

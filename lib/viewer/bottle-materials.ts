@@ -6,6 +6,7 @@ import { basilMaterialRole, createBasilBottleMaterialContext, prepareBasilHighLa
 import { basilWebMaterialRole, beginBasilWebRender, endBasilWebRender, createBasilWebBottleMaterialContext, prepareBasilWebLayers } from './basil-web-materials';
 import { addBottleBackdropProjection, createBottleBackdropUniforms, updateBottleBackdropUniforms } from './bottle-backdrop';
 import { glass280MaterialRole, createGlass280MaterialContext, prepareGlass280Layers } from './glass-280-materials';
+import { prepareCanLidGeometry } from './can-lid-geometry';
 import { preparePetRingGeometry } from './pet-ring-geometry';
 import { configurePetRingMaterial, isPetRingMaterial } from './pet-ring-material';
 import { ensureBottleSurfaceDecals, getSurfaceDecalSlot } from './surface-decals';
@@ -61,6 +62,7 @@ export function bottleMaterialRole(asset: ProductAsset, mesh: THREE.Mesh, materi
  * Geometry is shared with the authored liquid; no topology or Blender asset is changed. */
 export function prepareBottleLayers(root: THREE.Object3D, asset: ProductAsset): void {
   ensureBottleSurfaceDecals(root, asset);
+  prepareCanLidGeometry(root, asset);
   preparePetRingGeometry(root, asset);
   prepareGlass280Layers(root, asset);
   prepareBasilWebLayers(root, asset);

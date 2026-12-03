@@ -6,14 +6,16 @@ export interface FeaturedHomeModel {
   readonly poster: string;
   readonly nameVi: string;
   readonly nameEn: string;
+  readonly specVi: string;
+  readonly specEn: string;
   readonly tagVi: string;
   readonly tagEn: string;
-  readonly stageTone: "rose" | "amber" | "espresso" | "mint" | "sky";
+  readonly stageTone: "rose" | "amber" | "indigo" | "emerald";
 }
 
 /**
- * Curated multi-industry 3D models showcased in the Home center-top gallery card.
- * Clicking any tile deep-links straight into Studio with that exact model or CAD template.
+ * 4 curated flagship 3D models showcased in the Home center-top studio gallery.
+ * Clicking any card deep-links straight into Studio with that exact model or CAD template.
  */
 export const HOME_FEATURED_MODELS: readonly FeaturedHomeModel[] = Object.freeze([
   {
@@ -22,7 +24,9 @@ export const HOME_FEATURED_MODELS: readonly FeaturedHomeModel[] = Object.freeze(
     modelId: "can-mango",
     poster: "/models/cans/posters/can-330.webp",
     nameVi: "Lon nhôm 330 mL",
-    nameEn: "Aluminum Can 330 mL",
+    nameEn: "Can 330 mL",
+    specVi: "Nhãn màng 360°",
+    specEn: "360° film wrap",
     tagVi: "Đồ uống",
     tagEn: "Beverage",
     stageTone: "rose",
@@ -32,22 +36,13 @@ export const HOME_FEATURED_MODELS: readonly FeaturedHomeModel[] = Object.freeze(
     href: "/studio?domain=packaging&template=fefco-0421-tray#workspace",
     templateId: "fefco-0421-tray",
     poster: "/models/packaging/fefco-0421-tray-poster.webp",
-    nameVi: "Khay trưng bày CAD",
-    nameEn: "Display Tray CAD",
+    nameVi: "Khay trưng bày",
+    nameEn: "Display Tray",
+    specVi: "Dieline CAD 1:1 mm",
+    specEn: "1:1 mm CAD dieline",
     tagVi: "FEFCO 0421",
     tagEn: "FEFCO 0421",
     stageTone: "amber",
-  },
-  {
-    id: "featured-coffee-box",
-    href: "/studio?domain=packaging&template=ecma-a21-snap-lock#workspace",
-    templateId: "ecma-a21-snap-lock",
-    poster: "/models/packaging/ecma-a21-snap-lock-poster.webp",
-    nameVi: "Hộp gài nắp CAD",
-    nameEn: "Folding Box CAD",
-    tagVi: "ECMA A21",
-    tagEn: "ECMA A21",
-    stageTone: "espresso",
   },
   {
     id: "featured-paper-cup",
@@ -55,43 +50,12 @@ export const HOME_FEATURED_MODELS: readonly FeaturedHomeModel[] = Object.freeze(
     modelId: "cup-paper-2-12oz",
     poster: "/models/cups/paper-cup-2-poster.webp",
     nameVi: "Ly cà phê giấy",
-    nameEn: "Paper Coffee Cup",
+    nameEn: "Coffee Cup",
+    specVi: "4–22 oz · Quai giấy",
+    specEn: "4–22 oz · Sleeve",
     tagVi: "F&B · Café",
     tagEn: "F&B · Café",
-    stageTone: "amber",
-  },
-  {
-    id: "featured-coffee-stick",
-    href: "/studio?model=pouch-stick-18g#workspace",
-    modelId: "pouch-stick-18g",
-    poster: "/models/pouches/stick-pack-18g-poster.webp",
-    nameVi: "Gói cà phê 18g",
-    nameEn: "Coffee Stick 18g",
-    tagVi: "Túi · Gói",
-    tagEn: "Pouch",
-    stageTone: "espresso",
-  },
-  {
-    id: "featured-tetra-carton",
-    href: "/studio?model=tetra-prisma-1000ml#workspace",
-    modelId: "tetra-prisma-1000ml",
-    poster: "/models/cartons/tetra-prisma-1000ml-poster.webp",
-    nameVi: "Hộp giấy 1000 mL",
-    nameEn: "Tetra Prisma 1L",
-    tagVi: "Hộp giấy",
-    tagEn: "Carton",
-    stageTone: "sky",
-  },
-  {
-    id: "featured-glass-290",
-    href: "/studio?model=basil-strawberry#workspace",
-    modelId: "basil-strawberry",
-    poster: "/models/bottles/glass-290-basil-poster.webp",
-    nameVi: "Chai thủy tinh 290",
-    nameEn: "Glass Bottle 290",
-    tagVi: "Thủy tinh",
-    tagEn: "Glass",
-    stageTone: "rose",
+    stageTone: "indigo",
   },
   {
     id: "featured-pet-500",
@@ -99,9 +63,11 @@ export const HOME_FEATURED_MODELS: readonly FeaturedHomeModel[] = Object.freeze(
     modelId: "pet-aloe",
     poster: "/models/bottles/pet-500-aloe-poster.webp",
     nameVi: "Chai PET 500 mL",
-    nameEn: "PET Bottle 500 mL",
+    nameEn: "PET 500 mL",
+    specVi: "Trong suốt · Đổi màu nước",
+    specEn: "Clear PET · Live liquid",
     tagVi: "Nhựa PET",
-    tagEn: "PET",
-    stageTone: "mint",
+    tagEn: "PET Bottle",
+    stageTone: "emerald",
   },
 ]);

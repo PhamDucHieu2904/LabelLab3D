@@ -13,6 +13,8 @@ import {
   BUG_BOUNTY_ANNOUNCEMENT_ID,
   LABELLAB_UPDATES,
   LEGACY_DEMO_ANNOUNCEMENT_TITLES,
+  RETIRED_ANNOUNCEMENT_IDS,
+  UI_WEB_OPTIMIZATION_ANNOUNCEMENT_ID,
   VIP_CUSTOM_MODEL_ANNOUNCEMENT_ID,
 } from "@/lib/labellab/updates";
 import { LAUNCH_PROMO_ANNOUNCEMENT_ID } from "@/lib/promotions/launch-event";
@@ -168,7 +170,12 @@ const AUTO_SEED_ANNOUNCEMENT_IDS = [
   LAUNCH_PROMO_ANNOUNCEMENT_ID,
   BUG_BOUNTY_ANNOUNCEMENT_ID,
   VIP_CUSTOM_MODEL_ANNOUNCEMENT_ID,
+  UI_WEB_OPTIMIZATION_ANNOUNCEMENT_ID,
 ] as const;
+
+function retiredAnnouncementMarker(id: string): string {
+  return `retired:${id}`;
+}
 
 export function createInitialProductionManagement(): Record<string, ManagementRecord[]> {
   const base = createManagementData();
@@ -192,7 +199,7 @@ export function createInitialProductionManagement(): Record<string, ManagementRe
     id: item.id,
     name: item.title,
     status: "Đang bật",
-    updated: today,
+    updated: item.time || today,
     values: {
       category: item.category,
       pinned: item.pinned ? "Có" : "Không",
@@ -206,9 +213,12 @@ export function createInitialProductionManagement(): Record<string, ManagementRe
       url: item.url,
     },
   }));
-  base[BUILTIN_ANNOUNCEMENT_MARKER_KEY] = LABELLAB_UPDATES.map((item) => ({
-    id: item.id,
-    name: item.id,
+  base[BUILTIN_ANNOUNCEMENT_MARKER_KEY] = [
+    ...LABELLAB_UPDATES.map((item) => item.id),
+    ...RETIRED_ANNOUNCEMENT_IDS.map(retiredAnnouncementMarker),
+  ].map((id) => ({
+    id,
+    name: id,
     status: "builtin",
     updated: "",
     values: {},
@@ -237,14 +247,22 @@ export async function loadManagementData(env: AppEnv): Promise<Record<string, Ma
     migrated.announcements = initial.announcements;
     migrated[BUILTIN_ANNOUNCEMENT_MARKER_KEY] = initial[BUILTIN_ANNOUNCEMENT_MARKER_KEY];
   } else {
-    // Seed newly added official announcements once into existing databases while respecting later admin deletions.
-    const existingList = Array.isArray(migrated.announcements) ? migrated.announcements : [];
+    // Seed newly added official announcements and retire discontinued built-in notices once into existing DBs.
+    let existingList = Array.isArray(migrated.announcements) ? migrated.announcements : [];
     const savedMarkers = Array.isArray(saved[BUILTIN_ANNOUNCEMENT_MARKER_KEY])
       ? saved[BUILTIN_ANNOUNCEMENT_MARKER_KEY]
       : [];
     const knownSeeded = savedMarkers.length > 0
       ? new Set(savedMarkers.map((row) => row.id))
       : new Set(LEGACY_SEEDED_ANNOUNCEMENT_IDS);
+
+    const idsToRetire = new Set<string>(
+      RETIRED_ANNOUNCEMENT_IDS.filter((id) => !knownSeeded.has(retiredAnnouncementMarker(id))),
+    );
+    if (idsToRetire.size > 0) {
+      existingList = existingList.filter((row) => !idsToRetire.has(row.id));
+      migrated.announcements = existingList;
+    }
 
     const additions: ManagementRecord[] = [];
     for (const id of AUTO_SEED_ANNOUNCEMENT_IDS) {
@@ -253,8 +271,26 @@ export async function loadManagementData(env: AppEnv): Promise<Record<string, Ma
       if (seed) additions.push(seed);
     }
     if (additions.length > 0) {
+      const anchorIds = [VIP_CUSTOM_MODEL_ANNOUNCEMENT_ID, BUG_BOUNTY_ANNOUNCEMENT_ID, LAUNCH_PROMO_ANNOUNCEMENT_ID];
       const launchIdx = existingList.findIndex((row) => row.id === LAUNCH_PROMO_ANNOUNCEMENT_ID);
-      if (launchIdx >= 0 && !additions.some((row) => row.id === LAUNCH_PROMO_ANNOUNCEMENT_ID)) {
+      if (
+        additions.length === 1 &&
+        additions[0].id === UI_WEB_OPTIMIZATION_ANNOUNCEMENT_ID
+      ) {
+        const insertAfterIdx = anchorIds.reduce((found, id) => {
+          if (found >= 0) return found;
+          return existingList.findIndex((row) => row.id === id);
+        }, -1);
+        if (insertAfterIdx >= 0) {
+          migrated.announcements = [
+            ...existingList.slice(0, insertAfterIdx + 1),
+            ...additions,
+            ...existingList.slice(insertAfterIdx + 1),
+          ];
+        } else {
+          migrated.announcements = [...additions, ...existingList];
+        }
+      } else if (launchIdx >= 0 && !additions.some((row) => row.id === LAUNCH_PROMO_ANNOUNCEMENT_ID)) {
         migrated.announcements = [
           ...existingList.slice(0, launchIdx + 1),
           ...additions,
@@ -264,7 +300,11 @@ export async function loadManagementData(env: AppEnv): Promise<Record<string, Ma
         migrated.announcements = [...additions, ...existingList];
       }
     }
-    const mergedMarkers = new Set([...knownSeeded, ...LABELLAB_UPDATES.map((item) => item.id)]);
+    const mergedMarkers = new Set([
+      ...knownSeeded,
+      ...LABELLAB_UPDATES.map((item) => item.id),
+      ...RETIRED_ANNOUNCEMENT_IDS.map(retiredAnnouncementMarker),
+    ]);
     migrated[BUILTIN_ANNOUNCEMENT_MARKER_KEY] = [...mergedMarkers].map((id) => ({
       id,
       name: id,

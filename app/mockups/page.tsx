@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import PageLangSwitch from "@/components/labellab/PageLangSwitch";
 import {
   getSeoMockupText,
@@ -16,7 +15,19 @@ import {
   SITE_NAME,
 } from "@/lib/seo/site";
 import { readServerLocale } from "@/lib/server/locale";
+import MockupsCatalogClient, { type CatalogCategoryGroup } from "./MockupsCatalogClient";
 import styles from "./mockups.module.css";
+
+function normalizeSearchBlob(parts: ReadonlyArray<string | undefined>): string {
+  return parts
+    .filter(Boolean)
+    .join(" ")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "d")
+    .toLowerCase();
+}
 
 export const dynamic = "force-dynamic";
 
@@ -107,6 +118,50 @@ export default async function MockupsHubPage({
     ]),
   );
 
+  const catalogGroups: CatalogCategoryGroup[] = SEO_MOCKUP_CATEGORIES.map((cat) => {
+    const categoryEntries = SEO_MOCKUP_PAGES.filter((item) => item.category === cat.id);
+    const hubEntry = categoryEntries.find((item) => item.isCategoryHub);
+    const cardEntries = categoryEntries.filter((item) => !item.isCategoryHub);
+    return {
+      id: cat.id,
+      name: en ? cat.nameEn : cat.nameVi,
+      description: en ? cat.descriptionEn : cat.descriptionVi,
+      ...(hubEntry
+        ? {
+            hubHref: `/mockups/${hubEntry.slug}?lang=${locale}`,
+            hubLabel: en ? "Category Guide & All Specs" : "Xem tổng quan dòng sản phẩm",
+          }
+        : {}),
+      items: cardEntries.map((item) => {
+        const text = getSeoMockupText(item, locale);
+        return {
+          slug: item.slug,
+          category: item.category,
+          studioHref: item.studioHref,
+          detailHref: `/mockups/${item.slug}?lang=${locale}`,
+          poster: item.poster,
+          capacityBadge: text.capacityBadge,
+          title: text.title,
+          intro: text.intro,
+          searchBlob: normalizeSearchBlob([
+            item.slug,
+            item.code,
+            item.titleEn,
+            item.titleVi,
+            item.introEn,
+            item.introVi,
+            item.capacityBadgeEn,
+            item.capacityBadgeVi,
+            cat.nameEn,
+            cat.nameVi,
+            ...item.keywordsEn,
+            ...item.keywordsVi,
+          ]),
+        };
+      }),
+    };
+  }).filter((group) => group.items.length > 0);
+
   return (
     <main className={styles.page}>
       <script
@@ -152,72 +207,9 @@ export default async function MockupsHubPage({
               ? "Select any beverage can (330 mL standard, 330 mL sleek / 320 mL, 250 mL slim, 500 mL), parametric CAD display tray, shipping carton, mailer box, folding carton, Tetra Prisma pack, glass/PET/PP bottle, paper coffee cup, or stick pack. Customize live in WebGL and export transparent 8K PNGs plus 1:1 mm PDF, SVG, and DXF dielines."
               : "Chọn mẫu lon nhôm (330 mL tiêu chuẩn, lon cao 330 mL sleek / 320 mL, 250 mL slim, 500 mL), khay trưng bày CAD FEFCO 0421, thùng carton FEFCO 0201, hộp ship COD, hộp giấy nắp gài, hộp sữa Tetra Prisma, chai thủy tinh/PET/PP, ly giấy cà phê hoặc gói stick 18g. Tùy biến trực tiếp trên trình duyệt và xuất PNG tách nền 8K cùng khuôn bế 1:1 mm."}
           </p>
-
-          <nav className={styles.catPills} aria-label={en ? "Mockup categories" : "Danh mục mockup"}>
-            {SEO_MOCKUP_CATEGORIES.map((cat) => {
-              const count = SEO_MOCKUP_PAGES.filter((item) => item.category === cat.id).length;
-              return (
-                <a key={cat.id} href={`#cat-${cat.id}`} className={styles.catPill}>
-                  <span>{en ? cat.nameEn : cat.nameVi}</span>
-                  <span className={styles.catCount}>{count}</span>
-                </a>
-              );
-            })}
-          </nav>
         </header>
 
-        {SEO_MOCKUP_CATEGORIES.map((cat) => {
-          const items = SEO_MOCKUP_PAGES.filter((item) => item.category === cat.id);
-          return (
-            <section
-              key={cat.id}
-              id={`cat-${cat.id}`}
-              className={styles.categorySection}
-              aria-labelledby={`heading-${cat.id}`}
-            >
-              <div className={styles.categoryHeader}>
-                <h2 id={`heading-${cat.id}`}>{en ? cat.nameEn : cat.nameVi}</h2>
-                <p>{en ? cat.descriptionEn : cat.descriptionVi}</p>
-              </div>
-
-              <div className={styles.grid}>
-                {items.map((item) => {
-                  const text = getSeoMockupText(item, locale);
-                  const detailHref = `/mockups/${item.slug}?lang=${locale}`;
-                  return (
-                    <article key={item.slug} className={styles.card}>
-                      <Link href={detailHref} className={styles.cardStage}>
-                        <span className={styles.cardBadge}>{text.capacityBadge}</span>
-                        <Image
-                          src={item.poster}
-                          alt={text.title}
-                          fill
-                          sizes="(max-width: 640px) 92vw, (max-width: 1024px) 44vw, 310px"
-                          className={styles.cardImage}
-                        />
-                      </Link>
-                      <div className={styles.cardBody}>
-                        <h3 className={styles.cardTitle}>
-                          <Link href={detailHref}>{text.title}</Link>
-                        </h3>
-                        <p className={styles.cardDesc}>{text.intro}</p>
-                        <div className={styles.cardActions}>
-                          <Link href={item.studioHref} className={styles.cardPrimaryBtn}>
-                            <span>{en ? "Customize 3D" : "Mở trong Studio"}</span>
-                            <ArrowRight size={13} aria-hidden="true" />
-                          </Link>
-                          <Link href={detailHref} className={styles.cardDetailLink}>
-                            {en ? "Specs & Dieline →" : "Thông số & Dieline →"}
-                          </Link>
-                        </div>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            </section>
-          );
-        })}
+        <MockupsCatalogClient locale={locale} categories={catalogGroups} />
 
         <footer className={styles.bottomFooter}>
           <span>

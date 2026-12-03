@@ -3,7 +3,11 @@ import type { LabModel } from './catalog';
 import type { LiveMaterialOverrides } from '../viewer/material-adjustments';
 import { supportsBottomPrint, supportsCapTopPrint } from '../viewer/surface-decals';
 
-type FinishDefaults = Pick<ScenePreferences, 'capColor' | 'bodyColor' | 'capMetalness' | 'capRoughness' | 'bodyMetalness' | 'bodyRoughness'>;
+type FinishDefaults = Pick<
+  ScenePreferences,
+  'capColor' | 'bodyColor' | 'capMetalness' | 'capRoughness' | 'bodyMetalness' | 'bodyRoughness'
+> &
+  Partial<Pick<ScenePreferences, 'tabColor' | 'tabMetalness' | 'tabRoughness'>>;
 
 /** Build only supported semantic edits; untouched finishes retain per-mesh PBR. */
 export function createMaterialOverrides(settings: ScenePreferences, model: LabModel, defaults: FinishDefaults): LiveMaterialOverrides {
@@ -24,18 +28,48 @@ export function createMaterialOverrides(settings: ScenePreferences, model: LabMo
       } } : {}),
     };
   }
-  const capSlot = slots.cap?.length ? 'cap' : slots.tab?.length ? 'tab' : undefined;
-  if (capSlot) {
+  const hasSplitCanLid =
+    model.asset.packaging === 'can' && Boolean(slots.body?.length) && Boolean(slots.tab?.length);
+  const hasExplicitCapAndTab = Boolean(slots.cap?.length) && Boolean(slots.tab?.length);
+  if (hasSplitCanLid || hasExplicitCapAndTab) {
     const capColor = typeof settings.capColor === 'string' ? settings.capColor : defaults.capColor;
-    const defaultCapColor = defaults.capColor ?? '#ffffff';
-    overrides[capSlot] = {
+    const defaultCapColor = defaults.capColor ?? '#c0c0c0';
+    overrides.cap = {
       ...(capColor.toLowerCase() !== defaultCapColor.toLowerCase() ? { color: capColor } : {}),
       ...(settings.capMetalness !== defaults.capMetalness ? { metalness: settings.capMetalness } : {}),
       ...(settings.capRoughness !== defaults.capRoughness ? { roughness: settings.capRoughness } : {}),
-      ...(model.category === 'cup'
-        ? { visible: settings.cupLidVisible, lidHoleSize: settings.cupLidHoleSize }
-        : {}),
     };
+    const defaultTabColor = defaults.tabColor ?? '#c0c0c0';
+    const defaultTabMetalness = defaults.tabMetalness ?? 1;
+    const defaultTabRoughness = defaults.tabRoughness ?? 0.22;
+    const tabColor = typeof settings.tabColor === 'string' ? settings.tabColor : defaultTabColor;
+    const tabMetalness =
+      typeof settings.tabMetalness === 'number' && Number.isFinite(settings.tabMetalness)
+        ? settings.tabMetalness
+        : defaultTabMetalness;
+    const tabRoughness =
+      typeof settings.tabRoughness === 'number' && Number.isFinite(settings.tabRoughness)
+        ? settings.tabRoughness
+        : defaultTabRoughness;
+    overrides.tab = {
+      ...(tabColor.toLowerCase() !== defaultTabColor.toLowerCase() ? { color: tabColor } : {}),
+      ...(tabMetalness !== defaultTabMetalness ? { metalness: tabMetalness } : {}),
+      ...(tabRoughness !== defaultTabRoughness ? { roughness: tabRoughness } : {}),
+    };
+  } else {
+    const capSlot = slots.cap?.length ? 'cap' : slots.tab?.length ? 'tab' : undefined;
+    if (capSlot) {
+      const capColor = typeof settings.capColor === 'string' ? settings.capColor : defaults.capColor;
+      const defaultCapColor = defaults.capColor ?? '#ffffff';
+      overrides[capSlot] = {
+        ...(capColor.toLowerCase() !== defaultCapColor.toLowerCase() ? { color: capColor } : {}),
+        ...(settings.capMetalness !== defaults.capMetalness ? { metalness: settings.capMetalness } : {}),
+        ...(settings.capRoughness !== defaults.capRoughness ? { roughness: settings.capRoughness } : {}),
+        ...(model.category === 'cup'
+          ? { visible: settings.cupLidVisible, lidHoleSize: settings.cupLidHoleSize }
+          : {}),
+      };
+    }
   }
   if (slots.body?.length) {
     const bodyColor = settings.bodyColor ?? defaults.bodyColor ?? '#ffffff';

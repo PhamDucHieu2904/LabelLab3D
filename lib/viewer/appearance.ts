@@ -4,6 +4,7 @@ import { ProductAppearance, ProductAsset, resolveMaterialOverride, type TextureS
 import { bottleMaterialRole, configureBottleRenderOrder, createBottleMaterialContext, prepareBottleLayers } from './bottle-materials';
 import { liquidColorUpdates, type LiveMaterialOverrides } from './material-adjustments';
 import { configureLiveLiquidOptics, liquidOpticsUpdates } from './liquid-adjustments';
+import { isCanLidMaterial } from './can-lid-geometry';
 import { configurePetRingMaterial, isPetRingMaterial } from './pet-ring-material';
 import { createPetRingMaterialContext } from './pet-ring-context';
 import { getSurfaceDecalSlot, isSurfaceDecalSlot } from './surface-decals';
@@ -201,6 +202,7 @@ export function createAppearanceHandle(root: THREE.Object3D, asset: ProductAsset
       const slotFor = (binding: MaterialBinding) => {
         const decalSlot = getSurfaceDecalSlot(binding.mesh);
         if (decalSlot) return decalSlot;
+        if (isCanLidMaterial(asset, binding.original)) return 'cap';
         return isPetRingMaterial(asset, binding.original)
           ? 'ring'
           : Object.entries(asset.materialSlots ?? {}).find(([, names]) =>

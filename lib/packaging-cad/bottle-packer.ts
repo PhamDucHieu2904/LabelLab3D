@@ -25,6 +25,7 @@ import {
   isBasilWebSeedMetadata,
   type BasilWebSeedMetadata,
 } from '../viewer/basil-web-seed-contract';
+import { CAN_LID_MATERIAL_NAME, prepareCanLidGeometry } from '../viewer/can-lid-geometry';
 import { preparePetRingGeometry } from '../viewer/pet-ring-geometry';
 import { computeRoughnessCoupledPhysicalFinish } from '../viewer/roughness-finish';
 import {
@@ -66,6 +67,10 @@ export interface BottlePackVisualSource {
   capColor?: string;
   capMetalness?: number;
   capRoughness?: number;
+  /** Optional live or custom-project aluminum can pull-tab edits. */
+  tabColor?: string;
+  tabMetalness?: number;
+  tabRoughness?: number;
   /** Optional live or custom-project body edits. */
   bodyColor?: string;
   bodyMetalness?: number;
@@ -170,6 +175,7 @@ function resolveSemanticSlot(
   meshName: string,
   materialName: string,
 ): string | undefined {
+  if (model.asset.packaging === 'can' && materialName === CAN_LID_MATERIAL_NAME) return 'cap';
   const slots = model.asset.materialSlots ?? {};
   for (const [slot, names] of Object.entries(slots)) {
     if (names.includes(materialName) || names.includes(meshName)) return slot;
@@ -1196,7 +1202,8 @@ export function createBottlePacker(callbacks?: {
       if (model.asset.orientation) {
         wrapper.rotation.set(...model.asset.orientation);
       }
-      // Partition neck collar into Ring on legacy 1L short PET assets.
+      // Partition top lid end-piece on aluminum cans and neck collar on legacy 1L short PET assets.
+      prepareCanLidGeometry(wrapper, model.asset);
       preparePetRingGeometry(wrapper, model.asset);
       wrapper.updateMatrixWorld(true);
 
@@ -1848,19 +1855,25 @@ export function createBottlePacker(callbacks?: {
       }
 
       if (slot === 'cap' || slot === 'tab') {
-        const capHex =
-          safeHex(visual.capColor) ??
-          safeHex(slotSpec?.color) ??
-          (origStd ? `#${origStd.color.getHexString()}` : '#c4c8cc');
+        const isCanTab = slot === 'tab' && model.category === 'can';
+        const capHex = isCanTab
+          ? (safeHex(visual.tabColor) ??
+              safeHex(slotSpec?.color) ??
+              (origStd ? `#${origStd.color.getHexString()}` : '#c0c0c0'))
+          : (safeHex(visual.capColor) ??
+              safeHex(slotSpec?.color) ??
+              (origStd ? `#${origStd.color.getHexString()}` : '#c4c8cc'));
         const isPlasticCap =
           model.category === 'pet' || model.category === 'pp' || model.category === 'cup' || model.category === 'carton';
+        const rawMetal = isCanTab ? visual.tabMetalness : visual.capMetalness;
+        const rawRough = isCanTab ? visual.tabRoughness : visual.capRoughness;
         const capMetal =
-          typeof visual.capMetalness === 'number' && Number.isFinite(visual.capMetalness)
-            ? visual.capMetalness
+          typeof rawMetal === 'number' && Number.isFinite(rawMetal)
+            ? rawMetal
             : (slotSpec?.metalness ?? (isPlasticCap ? 0 : 0.92));
         const capRough =
-          typeof visual.capRoughness === 'number' && Number.isFinite(visual.capRoughness)
-            ? visual.capRoughness
+          typeof rawRough === 'number' && Number.isFinite(rawRough)
+            ? rawRough
             : (slotSpec?.roughness ?? (isPlasticCap ? 0.29 : 0.3));
         // Glass bottle caps stay opaque so clear glass necks refract rear caps realistically.
         const deferCapAfterTransmission = isTransmissivePet;
@@ -2085,6 +2098,9 @@ export function createBottlePacker(callbacks?: {
         visualSource.capColor ?? '',
         visualSource.capMetalness ?? '',
         visualSource.capRoughness ?? '',
+        visualSource.tabColor ?? '',
+        visualSource.tabMetalness ?? '',
+        visualSource.tabRoughness ?? '',
         visualSource.bodyColor ?? '',
         visualSource.bodyMetalness ?? '',
         visualSource.bodyRoughness ?? '',

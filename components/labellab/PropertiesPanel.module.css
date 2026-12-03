@@ -101,8 +101,36 @@
 .surfaceType { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; padding: 12px; border: 1px solid var(--prop-line); border-radius: 10px; background: var(--prop-soft); }
 .surfaceType span { display: grid; gap: 5px; color: var(--prop-ink); font-size: 12px; }
 .surfaceType small { color: var(--prop-muted); font-size: 10px; }
+.subSectionTitle { display: flex; align-items: center; gap: 6px; margin: 0 0 11px; color: var(--prop-ink); font-size: 12px; font-weight: 650; letter-spacing: -.01em; }
+.modeSwitch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 3px; margin-bottom: 14px; border: 1px solid var(--prop-line); border-radius: 10px; background: var(--prop-field); }
+.modeSwitch button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 33px; padding: 4px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--prop-muted); font: inherit; font-size: 11px; font-weight: 550; cursor: pointer; transition: background 150ms, color 150ms; }
+.modeSwitch button:hover { background: var(--prop-soft); color: var(--prop-ink); }
+.modeSwitch button[aria-pressed="true"] { background: var(--prop-active); color: var(--prop-active-ink); font-weight: 650; box-shadow: 0 2px 6px #00000014; }
+.dateField { display: grid; gap: 7px; margin-bottom: 12px; }
+.dateFieldHeader { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dateFieldHeader label { color: var(--prop-ink); font-size: 11px; font-weight: 600; }
+.dateFieldCount { color: var(--prop-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+.dateTextarea { width: 100%; min-height: 76px; resize: vertical; padding: 9px 10px; border: 1px solid var(--prop-line); border-radius: 9px; background: var(--prop-field); color: var(--prop-ink); font-family: "Consolas", "SFMono-Regular", "Menlo", "Courier New", monospace; font-size: 12px; line-height: 1.5; letter-spacing: 0.08em; text-transform: uppercase; outline-offset: 2px; box-sizing: border-box; }
+.dateTextarea::placeholder { color: var(--prop-muted); opacity: 0.72; text-transform: none; letter-spacing: 0.02em; }
+.quickChips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.quickChips button { display: inline-flex; align-items: center; gap: 4px; height: 27px; padding: 0 9px; border: 1px solid var(--prop-line); border-radius: 7px; background: var(--prop-field); color: var(--prop-ink); font: inherit; font-size: 10.5px; font-weight: 550; cursor: pointer; transition: background 140ms, border-color 140ms; }
+.quickChips button:hover:not(:disabled) { background: var(--prop-soft); }
+.quickChips button:disabled { opacity: 0.45; cursor: not-allowed; }
+.quickChipDanger { color: var(--prop-muted) !important; margin-left: auto; }
+.fontGroup { display: grid; gap: 7px; margin-bottom: 14px; }
+.fontGroup > span { color: var(--prop-ink); font-size: 11px; font-weight: 550; }
+.fontSwitch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 3px; border: 1px solid var(--prop-line); border-radius: 9px; background: var(--prop-field); }
+.fontSwitch button { min-height: 29px; padding: 3px 4px; border: 0; border-radius: 6px; background: transparent; color: var(--prop-muted); font: inherit; font-size: 10px; font-weight: 550; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background 140ms, color 140ms; }
+.fontSwitch button:hover { background: var(--prop-soft); color: var(--prop-ink); }
+.fontSwitch button[aria-pressed="true"] { background: var(--prop-active); color: var(--prop-active-ink); font-weight: 650; }
+.inkSwatchRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 11px; }
+.inkSwatchRow > span { color: var(--prop-muted); font-size: 10.5px; }
+.inkSwatches { display: flex; align-items: center; gap: 6px; }
+.inkSwatchBtn { display: grid; place-items: center; width: 23px; height: 23px; padding: 0; border: 1.5px solid #ffffff85; border-radius: 50%; cursor: pointer; box-shadow: 0 1px 3px #00000024; transition: transform 120ms; }
+.inkSwatchBtn:hover { transform: scale(1.08); }
+.inkSwatchBtn[aria-pressed="true"] { outline: 1.5px solid var(--prop-ink); outline-offset: 2px; }
 .help { color: var(--prop-muted); margin: 15px 0 3px; font-size: 11px; line-height: 1.65; }
-.root :is(input, select, button, summary):focus-visible { outline: 2px solid var(--prop-ink); outline-offset: 3px; }
+.root :is(input, select, button, summary, textarea):focus-visible { outline: 2px solid var(--prop-ink); outline-offset: 3px; }
 @container labellab-page (max-width: 1000px) {
   .parts button { min-height: 48px; flex-direction: row; font-size: 12px; }
   .controlGrid { gap: 14px 20px; }

@@ -11,12 +11,10 @@ function toneClass(tone: FeaturedHomeModel["stageTone"]): string {
   switch (tone) {
     case "amber":
       return styles.toneAmber;
-    case "espresso":
-      return styles.toneEspresso;
-    case "mint":
-      return styles.toneMint;
-    case "sky":
-      return styles.toneSky;
+    case "indigo":
+      return styles.toneIndigo;
+    case "emerald":
+      return styles.toneEmerald;
     default:
       return styles.toneRose;
   }
@@ -45,29 +43,38 @@ export default function HomeFeaturedModelsCard() {
       <div className={styles.grid} role="list" aria-label={h.featuredTitle}>
         {HOME_FEATURED_MODELS.map((item) => {
           const name = locale === "vi" ? item.nameVi : item.nameEn;
+          const spec = locale === "vi" ? item.specVi : item.specEn;
           const tag = locale === "vi" ? item.tagVi : item.tagEn;
           return (
             <Link
               key={item.id}
               href={item.href}
               role="listitem"
-              className={styles.tile}
+              className={`${styles.tile} ${toneClass(item.stageTone)}`}
               title={h.featuredOpenModelAria(name)}
               aria-label={h.featuredOpenModelAria(name)}
             >
-              <div className={`${styles.stage} ${toneClass(item.stageTone)}`}>
+              <div className={styles.tileTop}>
                 <span className={styles.tag}>{tag}</span>
+                <span className={styles.arrowCircle} aria-hidden="true">
+                  <ArrowUpRight className={styles.tileArrow} />
+                </span>
+              </div>
+
+              <div className={styles.stage}>
+                <span className={styles.floorGlow} aria-hidden="true" />
                 <Image
                   src={item.poster}
                   alt={name}
                   fill
-                  sizes="(max-width: 860px) 44vw, 180px"
+                  sizes="(max-width: 860px) 44vw, 220px"
                   className={styles.posterImg}
                 />
               </div>
+
               <div className={styles.meta}>
-                <span className={styles.name}>{name}</span>
-                <ArrowUpRight className={styles.tileArrow} aria-hidden="true" />
+                <strong className={styles.name}>{name}</strong>
+                <span className={styles.spec}>{spec}</span>
               </div>
             </Link>
           );

@@ -40,9 +40,36 @@ export const DEFAULT_PUBLIC_ANNOUNCEMENTS: PublicAnnouncement[] = LABELLAB_UPDAT
   unread: true,
 }));
 
-/** Stable read fingerprint — if admin edits an announcement and updates its date, it surfaces as new again. */
-export function announcementReadKey(item: Pick<PublicAnnouncement, "id" | "time">): string {
+function hashAnnouncementContent(input: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+/**
+ * Stable content fingerprint independent of volatile date formatting.
+ * Once read, an announcement stays read across reloads and days until Admin
+ * meaningfully edits its title/body/link or publishes a new announcement ID.
+ */
+export function announcementReadKey(
+  item: Pick<PublicAnnouncement, "id" | "title" | "body" | "url">,
+): string {
+  const fingerprint = `${(item.title ?? "").trim()}|${(item.body ?? "").trim()}|${(item.url ?? "").trim()}`;
+  return `${item.id}:v2:${hashAnnouncementContent(fingerprint)}`;
+}
+
+function legacyAnnouncementReadKey(item: Pick<PublicAnnouncement, "id" | "time">): string {
   return `${item.id}:${item.time}`;
+}
+
+export function isAnnouncementInReadSet(
+  readIds: ReadonlySet<string>,
+  item: Pick<PublicAnnouncement, "id" | "title" | "body" | "url" | "time">,
+): boolean {
+  return readIds.has(announcementReadKey(item)) || readIds.has(legacyAnnouncementReadKey(item));
 }
 
 export function safeAnnouncementHref(rawUrl: string | undefined): string {
@@ -118,6 +145,7 @@ export function useAnnouncementReadState(announcements: readonly PublicAnnouncem
       setReadIds(readStoredIds());
       setHydrated(true);
     };
+    // Sync immediately via microtask/effect so persisted read state applies cleanly without flashing unread.
     const frame = requestAnimationFrame(sync);
     window.addEventListener(READ_SYNC_EVENT, sync);
     window.addEventListener("storage", sync);
@@ -130,8 +158,8 @@ export function useAnnouncementReadState(announcements: readonly PublicAnnouncem
 
   const isUnread = useCallback(
     (item: PublicAnnouncement) => {
-      if (!hydrated) return true;
-      return !readIds.has(announcementReadKey(item));
+      if (!hydrated) return false;
+      return !isAnnouncementInReadSet(readIds, item);
     },
     [hydrated, readIds],
   );
