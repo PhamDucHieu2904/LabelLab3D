@@ -261,7 +261,7 @@ test('Bot Shield allows Googlebot and social link previews on /studio and /manif
 
 test('International & domestic /mockups SEO catalog has valid posters, unique slugs, sitemap entries, robots allow, and Bot Shield access', () => {
   const pages = seoMockups.SEO_MOCKUP_PAGES;
-  assert.ok(Array.isArray(pages) && pages.length >= 19, 'at least 19 mockup SEO landing pages');
+  assert.ok(Array.isArray(pages) && pages.length >= 47, `at least 47 mockup SEO landing pages (got ${pages.length})`);
 
   const seenSlugs = new Set();
   for (const item of pages) {
@@ -293,9 +293,38 @@ test('International & domestic /mockups SEO catalog has valid posters, unique sl
     'mailer-box-mockup',
     'folding-box-mockup',
     'tetra-prisma-carton-mockup',
+    'tetra-prisma-330ml-mockup',
+    'tetra-prisma-500ml-mockup',
+    'tetra-prisma-1000ml-mockup',
     'glass-bottle-mockup',
+    '280ml-glass-bottle-mockup',
+    '290ml-glass-bottle-mockup',
+    '290ml-pullcap-glass-bottle-mockup',
+    '300ml-glass-bottle-mockup',
+    '485ml-glass-bottle-mockup',
     'pet-bottle-mockup',
+    '320ml-pet-bottle-mockup',
+    '325ml-pet-bottle-mockup',
+    '330ml-pet-bottle-mockup',
+    '350ml-pet-bottle-mockup',
+    '500ml-pet-bottle-mockup',
+    '1000ml-pet-bottle-mockup',
+    '1000ml-short-pet-bottle-mockup',
+    '1500ml-pet-bottle-mockup',
+    'pp-bottle-mockup',
+    '500ml-pp-bottle-mockup',
+    '500ml-pp-bottle-2-mockup',
+    '1000ml-pp-bottle-mockup',
+    '1000ml-pp-bottle-2-mockup',
+    '1250ml-pp-bottle-mockup',
+    '2000ml-pp-bottle-mockup',
     'paper-coffee-cup-mockup',
+    'classic-paper-coffee-cup-mockup',
+    '4oz-espresso-cup-mockup',
+    '8oz-coffee-cup-mockup',
+    '12oz-coffee-cup-mockup',
+    '16oz-coffee-cup-mockup',
+    '22oz-coffee-cup-mockup',
     'coffee-stick-pack-mockup',
   ]) {
     assert.ok(seoMockups.getSeoMockupBySlug(keySlug), `core SEO slug present: ${keySlug}`);

@@ -1,10 +1,13 @@
 import type { UiLocale } from "@/lib/i18n/locale";
+import { EXTENDED_SEO_MOCKUP_PAGES } from "./mockups-extended";
 
 export type SeoMockupCategoryId =
   | "cans"
   | "packaging-cad"
   | "cartons"
-  | "bottles"
+  | "glass-bottles"
+  | "pet-bottles"
+  | "pp-bottles"
   | "cups-pouches";
 
 export interface SeoMockupVariantLink {
@@ -94,13 +97,31 @@ export const SEO_MOCKUP_CATEGORIES: readonly SeoMockupCategoryMeta[] = Object.fr
       "Mockup hộp giấy 8 cạnh tiệt trùng kèm nắp vặn và khung keyline chuẩn 1:1 mm cho sữa tươi, nước ép trái cây và sữa hạt.",
   },
   {
-    id: "bottles",
-    nameEn: "Glass, PET & PP Bottle Mockups",
-    nameVi: "Mockup Chai Thủy Tinh, Nhựa PET & Nhựa PP 3D",
+    id: "glass-bottles",
+    nameEn: "Glass Beverage Bottle Mockups",
+    nameVi: "Mockup Chai Thủy Tinh 3D (280 mL – 485 mL)",
     descriptionEn:
-      "Real-time refractive glass, crystal PET, and opaque PP beverage bottles with customizable liquid colors, seeds, condensation droplets, and cap finishes.",
+      "Refractive 3D glass bottles from 280 mL coffee latte and 290 mL screw/pull-cap basil & chia bottles to 300 mL beaded glass and 485 mL dairy/kombucha bottles.",
     descriptionVi:
-      "Chai thủy tinh khúc xạ thực, chai nhựa PET trong suốt và chai PP đục hỗ trợ tùy chỉnh màu nước, hạt chia/é, giọt sương lạnh và màu nắp.",
+      "Chai thủy tinh 3D khúc xạ thực đầy đủ từ 280 mL cà phê latte, 290 mL nắp vặn & nắp giật (hạt é, hạt chia, sữa), 300 mL vân hạt nổi đến 485 mL cỡ lớn.",
+  },
+  {
+    id: "pet-bottles",
+    nameEn: "PET Plastic Bottle Mockups",
+    nameVi: "Mockup Chai Nhựa PET 3D (320 mL – 1.5 Lít)",
+    descriptionEn:
+      "Crystal-clear 3D PET bottles across 320 mL, 325 mL, 330 mL sparkling energy, 350 mL, 500 mL, 1 L (2 styles), and 1.5 L with short and full-sleeve labels.",
+    descriptionVi:
+      "Chai nhựa PET trong suốt 3D đủ dung tích 320 mL, 325 mL, 330 mL tăng lực có gas, 350 mL, 500 mL, 1 Lít (2 dáng) và 1.5 Lít kèm nhãn ngắn & nhãn full thân.",
+  },
+  {
+    id: "pp-bottles",
+    nameEn: "PP Opaque Plastic Bottle Mockups",
+    nameVi: "Mockup Chai Nhựa PP Đục 3D (500 mL – 2 Lít)",
+    descriptionEn:
+      "Satin-finish opaque PP / HDPE bottles in 500 mL (2 styles), 1 L (2 styles), 1.25 L, and 2 L with customizable bottle body and cap colors.",
+    descriptionVi:
+      "Chai nhựa PP / HDPE trắng đục 3D đầy đủ 500 mL (2 dáng), 1 Lít (2 dáng), 1.25 Lít và 2 Lít, đổi màu thân nhựa và màu nắp linh hoạt.",
   },
   {
     id: "cups-pouches",
@@ -113,7 +134,7 @@ export const SEO_MOCKUP_CATEGORIES: readonly SeoMockupCategoryMeta[] = Object.fr
   },
 ]);
 
-export const SEO_MOCKUP_PAGES: readonly SeoMockupPageEntry[] = Object.freeze([
+export const CORE_SEO_MOCKUP_PAGES: readonly SeoMockupPageEntry[] = Object.freeze([
   // ==================== ALUMINUM CANS ====================
   {
     slug: "330ml-can-mockup",
@@ -1175,7 +1196,7 @@ export const SEO_MOCKUP_PAGES: readonly SeoMockupPageEntry[] = Object.freeze([
   // ==================== BOTTLES ====================
   {
     slug: "glass-bottle-mockup",
-    category: "bottles",
+    category: "glass-bottles",
     studioHref: "/studio?model=basil-strawberry#workspace",
     poster: "/models/bottles/glass-290-basil-poster.webp",
     priority: 0.91,
@@ -1254,7 +1275,7 @@ export const SEO_MOCKUP_PAGES: readonly SeoMockupPageEntry[] = Object.freeze([
 
   {
     slug: "pet-bottle-mockup",
-    category: "bottles",
+    category: "pet-bottles",
     studioHref: "/studio?model=pet-aloe#workspace",
     poster: "/models/bottles/pet-500-aloe-poster.webp",
     priority: 0.91,
@@ -1333,7 +1354,7 @@ export const SEO_MOCKUP_PAGES: readonly SeoMockupPageEntry[] = Object.freeze([
 
   {
     slug: "pp-bottle-mockup",
-    category: "bottles",
+    category: "pp-bottles",
     studioHref: "/studio?model=pp-500#workspace",
     poster: "/models/bottles/pp-500-poster.webp",
     priority: 0.85,
@@ -1549,6 +1570,12 @@ export const SEO_MOCKUP_PAGES: readonly SeoMockupPageEntry[] = Object.freeze([
     ],
     relatedSlugs: ["paper-coffee-cup-mockup", "folding-box-mockup", "180ml-mini-can-mockup", "mailer-box-mockup"],
   },
+]);
+
+/** Full catalog combining all core hub/item pages and all granular per-model pages (47 total). */
+export const SEO_MOCKUP_PAGES: readonly SeoMockupPageEntry[] = Object.freeze([
+  ...CORE_SEO_MOCKUP_PAGES,
+  ...EXTENDED_SEO_MOCKUP_PAGES,
 ]);
 
 export function getSeoMockupBySlug(slug: string): SeoMockupPageEntry | undefined {

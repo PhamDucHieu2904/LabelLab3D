@@ -7,7 +7,7 @@ export const SITE_CONTACT_EMAIL = "hypermockup@gmail.com";
 export const OG_IMAGE_PATH = "/branding/og-hypermockup.jpg";
 export const OG_IMAGE_WIDTH = 1200;
 export const OG_IMAGE_HEIGHT = 630;
-export const SEO_LAST_MODIFIED_ISO = "2026-12-03T02:00:00.000Z";
+export const SEO_LAST_MODIFIED_ISO = "2026-12-03T02:40:00.000Z";
 
 export const INDEXABLE_ROBOTS: NonNullable<Metadata["robots"]> = {
   index: true,
