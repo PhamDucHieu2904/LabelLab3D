@@ -7,6 +7,7 @@ import { configureLiveLiquidOptics, liquidOpticsUpdates } from './liquid-adjustm
 import { configurePetRingMaterial, isPetRingMaterial } from './pet-ring-material';
 import { createPetRingMaterialContext } from './pet-ring-context';
 import { getSurfaceDecalSlot, isSurfaceDecalSlot } from './surface-decals';
+import { configureTransparentFilmLabelMaterial, supportsTransparentFilmLabel } from './label-transparency';
 import {
   applyRoughnessCoupledPhysicalFinish,
   readAuthoredPhysicalFinish,
@@ -304,6 +305,12 @@ export function createAppearanceHandle(root: THREE.Object3D, asset: ProductAsset
             applyRoughnessCoupledPhysicalFinish(material, override.roughness, authoredPhysical);
           }
           if (options.editable && slot === 'liquid') configureLiveLiquidOptics(material, bottleRole || slot);
+          if (slot === 'label' && Boolean(material.map) && supportsTransparentFilmLabel(asset)) {
+            configureTransparentFilmLabelMaterial(material, asset, {
+              hasCustomMap: true,
+              opacity: override.opacity,
+            });
+          }
           if (slot === 'label' && material.map && (override.textureOffsetX !== undefined || options.editable)) {
             // Offset may also target embedded artwork. Clone only its transform;
             // image data remains shared, the imported sampler stays untouched.
@@ -328,7 +335,13 @@ export function createAppearanceHandle(root: THREE.Object3D, asset: ProductAsset
         return;
       }
       restore();
-      nextMaterials.forEach((material, binding) => { setMaterial(binding, material); ownedMaterials.add(material); });
+      nextMaterials.forEach((material, binding) => {
+        setMaterial(binding, material);
+        ownedMaterials.add(material);
+        if ((asset.packaging === 'can' || asset.packaging === 'pp') && slotFor(binding) === 'label' && material instanceof THREE.MeshStandardMaterial) {
+          binding.mesh.renderOrder = material.map && supportsTransparentFilmLabel(asset) ? 30 : 0;
+        }
+      });
         bindings.forEach(binding => {
           const material = nextMaterials.get(binding) ?? binding.original;
           if (slotFor(binding) === 'cap' && material instanceof THREE.MeshStandardMaterial) ringOptics?.registerCap(material);

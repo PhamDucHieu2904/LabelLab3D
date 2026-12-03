@@ -205,6 +205,7 @@ import {
   supportsBottomPrint,
   supportsCapTopPrint,
 } from "@/lib/viewer/surface-decals";
+import { supportsTransparentFilmLabel } from "@/lib/viewer/label-transparency";
 import { useAccount, useAuthDialog } from "./AuthDialog";
 import { useGuideDialog } from "./UserGuideModal";
 import StudioOnboardingTour, {
@@ -2777,6 +2778,13 @@ export default function LabellabApp() {
 
   const isPaperCup = isPaperCupModel(model.id);
   const hasModelLabel = Boolean(model.asset.materialSlots?.label?.length);
+  const hasTransparentFilmLabel = supportsTransparentFilmLabel(model.asset);
+  const labelPreviewTintColor =
+    model.category === "can"
+      ? (settings.bodyColor && settings.bodyColor.toLowerCase() !== "#ffffff" ? settings.bodyColor : "#aeb6be")
+      : model.category === "pp"
+        ? (settings.bodyColor && settings.bodyColor.toLowerCase() !== "#ffffff" ? settings.bodyColor : "#e2e6eb")
+        : "#cfd6de";
   const hasModelSleeve = Boolean(model.asset.materialSlots?.sleeve?.length);
   const hasModelCapTop = supportsCapTopPrint(model.asset);
   const hasModelBottom = supportsBottomPrint(model.asset);
@@ -3979,7 +3987,10 @@ export default function LabellabApp() {
                     />
                   )}
                   <PropertiesPanel key={model.id} model={model} settings={settings} activePart={activeBeveragePart} hidden={isPaperCup && effectiveTool === "size"}
-                    artwork={<ArtworkLibrary key={`${model.id}:${artworkReset}`} modelId={model.id} modelName={model.name} disabled={exportBusy}
+                    artwork={<ArtworkLibrary key={`${model.id}:${artworkReset}`} modelId={model.id} modelName={model.name}
+                      backgroundColor={hasTransparentFilmLabel ? "transparent" : "white"}
+                      previewTintColor={hasTransparentFilmLabel ? labelPreviewTintColor : undefined}
+                      disabled={exportBusy}
                       resetSignal={artworkReset} openSignal={beverageArtworkOpenSignal} onApply={applyArtwork} onClear={clearArtwork} onEditorStateChange={setArtworkEditing} />}
                     sleeveArtwork={hasModelSleeve ? (
                       <ArtworkLibrary key={`${cupSleeveArtworkId(model.id)}:${artworkReset}`} modelId={cupSleeveArtworkId(model.id)} modelName={`${model.name} · ${st.rail.cupSleeve}`} disabled={exportBusy}

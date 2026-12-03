@@ -12,6 +12,8 @@ export type StoredArtwork = {
   dieline: ArtworkDieline;
   /** Optional isolation namespace so bottle labels and each box face keep independent histories. */
   scope?: string;
+  /** Background mode used when rendering `preview` ('white' for paper labels, 'transparent' for film/decal). */
+  background?: string;
   createdAt: number;
   updatedAt: number;
 };

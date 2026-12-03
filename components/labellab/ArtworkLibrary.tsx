@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import ArtworkEditor, { type ArtworkEditorResult } from "./ArtworkEditor";
+import { renderArtworkCrop } from "@/lib/labellab/artwork-canvas";
 import { getArtworkDieline } from "@/lib/labellab/artwork-transform";
 import { getArtworkEditorInitial } from "@/lib/labellab/artwork-editor-state";
 import {
@@ -34,6 +35,40 @@ type Props = {
   onClear: () => void;
   onEditorStateChange?: (open: boolean) => void;
 };
+
+async function decodeSourceImage(blob: Blob): Promise<{ image: HTMLImageElement; revoke: () => void }> {
+  return await new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob);
+    const image = new Image();
+    image.onload = () => resolve({ image, revoke: () => URL.revokeObjectURL(url) });
+    image.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Saved artwork source could not be decoded."));
+    };
+    image.src = url;
+  });
+}
+
+async function ensurePreviewBackground(
+  record: StoredArtwork,
+  backgroundColor: string | "transparent",
+): Promise<StoredArtwork> {
+  const currentBg = record.background ?? "white";
+  if (currentBg === backgroundColor || !record.source) return record;
+  try {
+    const { image, revoke } = await decodeSourceImage(record.source);
+    try {
+      const preview = await renderArtworkCrop(image, record.transform, record.dieline, 4096, backgroundColor);
+      const updated: StoredArtwork = { ...record, preview, background: backgroundColor };
+      void saveArtwork(updated).catch(() => {});
+      return updated;
+    } finally {
+      revoke();
+    }
+  } catch {
+    return record;
+  }
+}
 
 export default function ArtworkLibrary({
   modelId,
@@ -92,6 +127,11 @@ export default function ArtworkLibrary({
         }
       }
       if (cancelled) return;
+      if (selected) {
+        selected = await ensurePreviewBackground(selected, backgroundColor);
+        if (cancelled) return;
+        merged = merged.map(item => (item.id === selected!.id ? selected! : item));
+      }
       setRecords(merged);
       setSelection(selected?.id);
       if (selected) callbacks.current.onApply(selected.preview, selected.name, selected.id, true);
@@ -100,7 +140,7 @@ export default function ArtworkLibrary({
       if (!cancelled) setError(reason instanceof Error ? reason.message : "Saved artworks could not be loaded.");
     }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [modelId, scope]);
+  }, [modelId, scope, backgroundColor]);
 
   useEffect(() => {
     if (previousOpen.current === openSignal) return;
@@ -149,6 +189,7 @@ export default function ArtworkLibrary({
       ...result,
       id: editingSameSource ? editor!.initial!.id : crypto.randomUUID(),
       scope,
+      background: backgroundColor,
       createdAt: editingSameSource ? editor!.initial!.createdAt : now,
       updatedAt: now,
     };

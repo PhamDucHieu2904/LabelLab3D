@@ -34,6 +34,10 @@ import {
   supportsCapTopPrint,
 } from '../viewer/surface-decals';
 import {
+  FILM_LABEL_ALPHA_TEST,
+  supportsTransparentFilmLabel,
+} from '../viewer/label-transparency';
+import {
   clampPackGrid,
   MM_TO_METRE,
   PACK_MAX_TOTAL_ITEMS,
@@ -1530,11 +1534,13 @@ export function createBottlePacker(callbacks?: {
       if (slot === 'label') {
         const isCan = model.category === 'can';
         const isPouch = model.category === 'pouch' || model.category === 'carton';
-        // For glass bottles (2 mm wall refraction), keep label opaque so rear bottles seen
+        const transparentFilmLabel = Boolean(labelTexture) && supportsTransparentFilmLabel(model.asset);
+        const hasOpaqueSolidBody = isCan || model.category === 'pp';
+        // For glass bottles (2 mm wall refraction), keep paper labels opaque so rear bottles seen
         // through a front bottle's clear glass neck show their REAL label (not naked liquid!).
-        // For thick-volume PET bottles (12 mm liquid refraction), keep label in transparent queue
-        // at alpha=1 so liquid volume refraction cannot pull label pixels across the seam.
-        const deferLabelAfterTransmission = isTransmissivePet;
+        // For thick-volume PET bottles (12 mm liquid refraction) or transparent film labels,
+        // keep label in transparent queue so cutouts reveal aluminum, glass, PP, or liquid cleanly.
+        const deferLabelAfterTransmission = isTransmissivePet || transparentFilmLabel;
         const labelRough =
           typeof visual.labelRoughness === 'number' && Number.isFinite(visual.labelRoughness)
             ? visual.labelRoughness
@@ -1568,6 +1574,12 @@ export function createBottlePacker(callbacks?: {
               clearcoatRoughness: glossLabelCoupled.clearcoatRoughness,
               specularIntensity: glossLabelCoupled.specularIntensity,
               envMapIntensity: isPouch ? 1.25 : 1.35,
+              transparent: transparentFilmLabel,
+              opacity: 1,
+              alphaTest: transparentFilmLabel ? FILM_LABEL_ALPHA_TEST : 0,
+              depthWrite: transparentFilmLabel ? !hasOpaqueSolidBody : true,
+              depthTest: true,
+              side: THREE.FrontSide,
               polygonOffset: !isPouch,
               // Zero slope-scale factor prevents edge-on label faces on lying bottles from punching through box walls.
               polygonOffsetFactor: 0,
@@ -1581,7 +1593,8 @@ export function createBottlePacker(callbacks?: {
               envMapIntensity: 1.18,
               transparent: deferLabelAfterTransmission,
               opacity: 1,
-              depthWrite: true,
+              alphaTest: transparentFilmLabel ? FILM_LABEL_ALPHA_TEST : 0,
+              depthWrite: transparentFilmLabel ? !hasOpaqueSolidBody : true,
               depthTest: true,
               side: THREE.FrontSide,
               polygonOffset: true,
@@ -1597,7 +1610,7 @@ export function createBottlePacker(callbacks?: {
         return {
           material: mat,
           renderOrder: deferLabelAfterTransmission ? 30 : isGlassBottle ? 3 : 10,
-          castShadow: true,
+          castShadow: !transparentFilmLabel,
           receiveShadow: true,
         };
       }
@@ -1997,10 +2010,11 @@ export function createBottlePacker(callbacks?: {
         });
       }
 
-      // For clear glass & PET bottles, add the unprinted matte inner paper backing (BackSide)
-      // of the wrapped label so looking through clear necks shows realistic curved paper stock
-      // instead of an invisible culled backface or rear-bottle liquid bleeding through.
-      if (slot === 'label' && isTransmissiveBottle) {
+      // For clear glass & PET bottles with opaque paper labels (or blank wraps),
+      // add the unprinted matte inner paper backing (BackSide) of the wrapped label so
+      // looking through clear necks shows realistic curved paper stock.
+      // Film labels with custom artwork omit the solid paper backing so cutouts stay transparent.
+      if (slot === 'label' && isTransmissiveBottle && !(labelTexture && supportsTransparentFilmLabel(model.asset))) {
         const backPaperMat = createLabelPaperBackingMaterial();
         createdMaterials.push(backPaperMat);
         layers.push({
