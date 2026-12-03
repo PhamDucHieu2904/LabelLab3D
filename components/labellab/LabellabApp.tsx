@@ -340,7 +340,7 @@ export default function LabellabApp() {
   const [preloadStage, setPreloadStage] = useState<StudioPreloadStage>("engine");
   const [preloadModelsDone, setPreloadModelsDone] = useState(0);
   const [preloadModelsTotal, setPreloadModelsTotal] = useState(0);
-  const preloadStartedRef = useRef(false);
+  const preloadDoneRef = useRef(false);
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
   const [libraryPage, setLibraryPage] = useState(0);
@@ -1289,6 +1289,7 @@ export default function LabellabApp() {
   }, [ready]);
 
   const handleSkipPreload = useCallback(() => {
+    preloadDoneRef.current = true;
     setPreloadClosing(true);
     window.setTimeout(() => setPreloadOpen(false), 260);
   }, []);
@@ -1298,9 +1299,9 @@ export default function LabellabApp() {
   // 2) Pre-compiles ALL 6 optical 3D shader archetypes onto GPU program cache
   // 3) Downloads ALL 39 catalog GLBs (~16 MB) into the 64 MB RAM cache
   // 4) Pre-warms 3D packaging thumbnails & waits for initial scene ready
+  // React Strict Mode safe: only marks preloadDoneRef upon actual completion/skip.
   useEffect(() => {
-    if (!hydrated || preloadStartedRef.current) return;
-    preloadStartedRef.current = true;
+    if (!hydrated || preloadDoneRef.current) return;
 
     let cancelled = false;
     let closeTimer = 0;
@@ -1314,13 +1315,13 @@ export default function LabellabApp() {
       while (!cancelled && !sceneRef.current?.getCanvas() && performance.now() - waitMountStart < 3500) {
         await new Promise<void>((r) => window.requestAnimationFrame(() => r()));
       }
-      if (cancelled) return;
+      if (cancelled || preloadDoneRef.current) return;
       setPreloadPct(18);
 
       // Start catalog GLB network prefetch in parallel while GPU background threads compile shaders!
       let latestModelFraction = 0;
       const catalogPromise = prefetchStudioCatalogWithProgress(catalogSources, (done, total) => {
-        if (cancelled) return;
+        if (cancelled || preloadDoneRef.current) return;
         latestModelFraction = total > 0 ? done / total : 1;
         setPreloadModelsDone(done);
         setPreloadModelsTotal(total);
@@ -1330,27 +1331,28 @@ export default function LabellabApp() {
       // Stage 2: Pre-compile all 3D optical shader families once (18% -> 56%).
       setPreloadStage("shaders");
       await sceneRef.current?.prewarmMaterials((shaderFraction) => {
-        if (cancelled) return;
+        if (cancelled || preloadDoneRef.current) return;
         setPreloadPct((prev) => Math.max(prev, 18 + shaderFraction * 38));
       });
-      if (cancelled) return;
+      if (cancelled || preloadDoneRef.current) return;
 
       // Stage 3: Complete full catalog GLB RAM caching (56% -> 92%).
       setPreloadStage("models");
       setPreloadPct((prev) => Math.max(prev, 56 + latestModelFraction * 36));
       await catalogPromise;
-      if (cancelled) return;
+      if (cancelled || preloadDoneRef.current) return;
 
       // Stage 4: Kick off 3D box thumbnail warmup & ensure active initial model is ready (92% -> 100%).
       setPreloadStage("finalize");
       setPreloadPct(95);
       warmPackagingTemplateThumbnailsIdle(PACKAGING_TEMPLATES);
       const waitReadyStart = performance.now();
-      while (!cancelled && !readyRef.current && performance.now() - waitReadyStart < 2500) {
+      while (!cancelled && !preloadDoneRef.current && !readyRef.current && performance.now() - waitReadyStart < 2500) {
         await new Promise<void>((r) => window.requestAnimationFrame(() => r()));
       }
-      if (cancelled) return;
+      if (cancelled || preloadDoneRef.current) return;
 
+      preloadDoneRef.current = true;
       setPreloadPct(100);
       await new Promise<void>((r) => window.setTimeout(r, 180));
       if (cancelled) return;
