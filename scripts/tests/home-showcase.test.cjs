@@ -96,3 +96,15 @@ test('HYPERDES_PROMO_SLIDES exposes 3 bilingual HyperDes tool banners with valid
     assert.ok(fs.existsSync(publicFilePath(slide.banner)), `Missing HyperDes banner file on disk: ${slide.banner}`);
   });
 });
+
+test('HyperDesPromoCard CSS overrides globals.css .home-card > * cascade regardless of production stylesheet order', () => {
+  const tsx = fs.readFileSync(path.resolve(ROOT, 'components/labellab/HyperDesPromoCard.tsx'), 'utf8');
+  const css = fs.readFileSync(path.resolve(ROOT, 'components/labellab/HyperDesPromoCard.module.css'), 'utf8');
+
+  assert.doesNotMatch(tsx, /\bhome-promo-card\b/, 'Legacy .home-promo-card class overrides background/color in prod CSS');
+  assert.match(css, /\.card\.card\s*\{/, '.card must beat .home-card specificity (0,2,0 > 0,1,0)');
+  assert.match(css, /\.card\s*>\s*\.mediaStage\s*\{/, '.mediaStage must beat .home-card > * specificity so banners keep height');
+  assert.match(css, /\.card\s*>\s*\.scrim\s*\{/, '.scrim must beat .home-card > * specificity');
+  assert.match(css, /\.card\s*>\s*\.content\s*\{/, '.content must beat .home-card > * specificity');
+  assert.match(css, /\.card\s*>\s*\.controls\s*\{/, '.controls must beat .home-card > * specificity');
+});

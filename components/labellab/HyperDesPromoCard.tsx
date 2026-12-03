@@ -64,7 +64,7 @@ export default function HyperDesPromoCard() {
 
   return (
     <article
-      className={`home-card home-promo-card ${styles.card}`}
+      className={`home-card ${styles.card}`}
       aria-roledescription="carousel"
       aria-label={regionLabel}
       onMouseEnter={() => setPaused(true)}
