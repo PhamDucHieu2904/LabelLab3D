@@ -88,6 +88,7 @@ export default function LegalFooter({ initialLegal }: { initialLegal?: Partial<P
         </div>
 
         <nav className={styles.links} aria-label={f.linksAria}>
+          <Link href={`/mockups?lang=${locale}`}>{f.mockups}</Link>
           <Link href={`/about?lang=${locale}`}>{f.about}</Link>
           <Link href={`/legal/terms?lang=${locale}`}>{f.terms}</Link>
           <Link href={`/legal/privacy?lang=${locale}`}>{f.privacy}</Link>

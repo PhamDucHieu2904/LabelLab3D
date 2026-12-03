@@ -211,6 +211,10 @@ export default async function AboutPage({
             <span>{en ? "Open Mockup Studio" : "Mở Mockup Studio"}</span>
             <ArrowRight size={16} aria-hidden="true" />
           </Link>
+          <Link href={`/mockups?lang=${locale}`} className={styles.ctaSecondary}>
+            <Box size={16} aria-hidden="true" />
+            <span>{en ? "3D Mockup Library" : "Kho Mockup 3D"}</span>
+          </Link>
           <Link href={`/contact?lang=${locale}`} className={styles.ctaSecondary}>
             <Mail size={16} aria-hidden="true" />
             <span>{en ? "Contact & Support" : "Liên hệ & Hỗ trợ"}</span>

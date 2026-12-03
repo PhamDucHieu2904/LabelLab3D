@@ -30,7 +30,7 @@ export default function robots(): MetadataRoute.Robots {
       })),
       {
         userAgent: "*",
-        allow: ["/", "/studio", "/about", "/contact", "/legal/", "/api/site/config"],
+        allow: ["/", "/studio", "/mockups", "/mockups/", "/about", "/contact", "/legal/", "/api/site/config"],
         disallow: ["/admin", "/api/", "/payment/", "/s/"],
       },
     ],

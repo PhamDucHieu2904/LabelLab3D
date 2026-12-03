@@ -86,6 +86,10 @@ const ALLOWED_SEARCH_BOT_TOKENS = [
   "bingbot",
   "duckduckbot",
   "applebot",
+  "yandexbot",
+  "yeti",
+  "slurp",
+  "seznambot",
 ];
 
 // Dedicated link-preview crawlers only — never add bare "zalo" here because Zalo's
@@ -98,6 +102,10 @@ const ALLOWED_SOCIAL_PREVIEW_BOT_TOKENS = [
   "telegrambot",
   "discordbot",
   "slackbot",
+  "pinterestbot",
+  "pinterest/",
+  "redditbot",
+  "whatsapp",
   "zalopreview",
   "zalo-bot",
   "zalo_crawler",
@@ -106,6 +114,7 @@ const ALLOWED_SOCIAL_PREVIEW_BOT_TOKENS = [
 const PUBLIC_SEO_PATHS = new Set([
   "/",
   "/studio",
+  "/mockups",
   "/about",
   "/contact",
   "/legal",
@@ -185,7 +194,11 @@ function normalizeSeoPathname(pathname: string): string {
 
 function isPublicSeoPath(pathname: string): boolean {
   const normalized = normalizeSeoPathname(pathname);
-  return PUBLIC_SEO_PATHS.has(normalized) || normalized.startsWith("/legal/");
+  return (
+    PUBLIC_SEO_PATHS.has(normalized) ||
+    normalized.startsWith("/mockups/") ||
+    normalized.startsWith("/legal/")
+  );
 }
 
 function isPublicReadApiForSearchBot(pathname: string): boolean {

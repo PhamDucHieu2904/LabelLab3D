@@ -62,6 +62,7 @@ export default function SiteHeader({ activePage, disabled = false, onOpenProject
       <nav className={styles.nav} aria-label={t.header.navAria}>
         <Link href="/" aria-current={activePage === "home" ? "page" : undefined}>{t.header.home}</Link>
         <Link href="/studio#workspace" aria-current={activePage === "studio" ? "page" : undefined}>{t.header.studio}</Link>
+        <Link href={`/mockups?lang=${locale}`}>{t.header.mockups}</Link>
       </nav>
       <div className={styles.actions}>
         <Link

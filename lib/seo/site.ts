@@ -7,7 +7,7 @@ export const SITE_CONTACT_EMAIL = "hypermockup@gmail.com";
 export const OG_IMAGE_PATH = "/branding/og-hypermockup.jpg";
 export const OG_IMAGE_WIDTH = 1200;
 export const OG_IMAGE_HEIGHT = 630;
-export const SEO_LAST_MODIFIED_ISO = "2026-11-29T03:00:00.000Z";
+export const SEO_LAST_MODIFIED_ISO = "2026-12-03T02:00:00.000Z";
 
 export const INDEXABLE_ROBOTS: NonNullable<Metadata["robots"]> = {
   index: true,
@@ -62,14 +62,14 @@ export function buildRootMetadata(locale: UiLocale, explicitLang?: string): Meta
   const canonical = normalizedLang ? `/?lang=${normalizedLang}` : "/";
   const ogUrl = buildAbsoluteUrl(canonical);
   const defaultTitle = en
-    ? "HyperMockup — Online 3D Packaging Mockup Studio & 1:1 mm CAD Dielines"
-    : "HyperMockup — Tạo Mockup Bao Bì 3D & Dieline CAD 1:1 mm Online";
+    ? "HyperMockup — Online 3D Packaging Mockup Studio (Cans, Trays, Cartons & 1:1 mm Dielines)"
+    : "HyperMockup — Tạo Mockup Bao Bì 3D (Lon, Khay, Thùng Carton, Chai Lọ & Dieline 1:1 mm)";
   const description = en
-    ? "Create photorealistic 3D packaging mockups for glass bottles, cans, and parametric CAD boxes in your browser. Export up to 8K PNG renders, 1:1 mm PDF/SVG/DXF dielines, and live 3D share links."
-    : "Tạo mockup bao bì 3D chai thủy tinh, lon nhôm, hộp giấy tham số (mm) ngay trên trình duyệt. Render PNG tới 8K, xuất khuôn bế CAD 1:1 PDF/SVG/DXF và chia sẻ link 3D.";
+    ? "Create photorealistic 3D packaging mockups online: 330 mL standard & sleek cans (320 mL), display trays (FEFCO 0421), shipping cartons (FEFCO 0201), mailers, Tetra Prisma, glass & PET bottles, and coffee cups. Export 8K PNG & 1:1 mm PDF/SVG/DXF dielines."
+    : "Tạo mockup bao bì 3D trực tuyến: lon nhôm 330 mL, lon cao sleek 320 mL, khay trưng bày FEFCO 0421, thùng carton FEFCO 0201, hộp giấy, Tetra Prisma, chai thủy tinh/PET và ly cà phê. Xuất ảnh PNG 8K & khuôn bế CAD 1:1 PDF/SVG/DXF.";
   const ogAlt = en
-    ? "HyperMockup — 3D packaging mockups for bottles, cans, and parametric CAD boxes"
-    : "HyperMockup — Studio tạo mockup bao bì 3D chai lọ, lon nhôm và hộp CAD 1:1 mm";
+    ? "HyperMockup — 3D packaging mockups for 330 mL cans, sleek cans, display trays, cartons, bottles, and parametric CAD boxes"
+    : "HyperMockup — Studio tạo mockup bao bì 3D lon nhôm 330 mL, khay trưng bày, thùng carton, chai lọ và hộp CAD 1:1 mm";
   const googleVerification = getGoogleSiteVerification();
 
   return {
@@ -84,11 +84,29 @@ export function buildRootMetadata(locale: UiLocale, explicitLang?: string): Meta
       ? [
           "3D packaging mockup",
           "online 3D mockup generator",
+          "330 ml can mockup",
+          "330 ml sleek can mockup",
+          "320 ml can mockup",
+          "250 ml slim can mockup",
+          "500 ml beer can mockup",
+          "tray mockup",
+          "display tray mockup",
+          "FEFCO 0421 tray mockup",
+          "carton mockup",
+          "shipping carton mockup",
+          "FEFCO 0201 box dieline",
+          "mailer box mockup",
+          "FEFCO 0427 mailer box",
+          "folding box mockup",
+          "rigid gift box mockup",
+          "tetra prisma carton mockup",
           "3D bottle mockup",
-          "aluminum can mockup 3D",
+          "glass bottle mockup 3D",
+          "PET bottle mockup 3D",
+          "paper coffee cup mockup",
+          "coffee stick pack mockup",
           "parametric box CAD",
           "1:1 mm dieline generator",
-          "FEFCO 0201 box dieline",
           "packaging mockup studio",
           "3D mockup share link",
           "HyperMockup",
@@ -96,9 +114,24 @@ export function buildRootMetadata(locale: UiLocale, explicitLang?: string): Meta
       : [
           "tạo mockup 3D online",
           "mockup bao bì 3D",
-          "mockup chai lọ 3D",
-          "mockup lon nhôm 3D",
+          "mockup lon 330ml",
+          "mockup lon cao 330ml sleek",
+          "mockup lon 320ml",
+          "mockup lon 250ml slim",
+          "mockup lon bia 500ml",
+          "mockup khay trưng bày",
+          "mockup khay carton FEFCO 0421",
+          "mockup thùng carton 3D",
+          "mockup thùng carton FEFCO 0201",
+          "mockup thùng bia 24 lon",
+          "mockup hộp ship COD FEFCO 0427",
           "mockup hộp giấy 3D",
+          "mockup hộp cứng âm dương",
+          "mockup hộp sữa tetra prisma",
+          "mockup chai thủy tinh 3D",
+          "mockup chai nhựa PET 3D",
+          "mockup ly giấy cà phê",
+          "mockup gói cà phê stick",
           "xuất dieline CAD 1:1 mm",
           "khuôn bế hộp FEFCO",
           "render ảnh mockup 8K",
@@ -156,6 +189,8 @@ export type BilingualPageMetaOptions = {
   locale: UiLocale;
   explicitLang?: string;
   includeHreflang?: boolean;
+  keywords?: readonly string[];
+  imageUrl?: string;
 };
 
 export function buildPageMetadata({
@@ -165,16 +200,22 @@ export function buildPageMetadata({
   locale,
   explicitLang,
   includeHreflang = false,
+  keywords,
+  imageUrl,
 }: BilingualPageMetaOptions): Metadata {
   const en = locale === "en";
   const normalizedLang = explicitLang === "vi" || explicitLang === "en" ? explicitLang : null;
   const canonical = includeHreflang && normalizedLang ? `${path}?lang=${normalizedLang}` : path;
   const fullTitle = `${title} | ${SITE_NAME}`;
   const ogUrl = buildAbsoluteUrl(canonical);
+  const ogImages = imageUrl
+    ? [{ url: imageUrl, alt: fullTitle }, buildOgImage(fullTitle)]
+    : [buildOgImage(fullTitle)];
 
   return {
     title,
     description,
+    ...(keywords && keywords.length > 0 ? { keywords: [...keywords] } : {}),
     alternates: {
       canonical,
       ...(includeHreflang
@@ -195,13 +236,13 @@ export function buildPageMetadata({
       type: "website",
       locale: en ? "en_US" : "vi_VN",
       alternateLocale: en ? ["vi_VN"] : ["en_US"],
-      images: [buildOgImage(fullTitle)],
+      images: ogImages,
     },
     twitter: {
       card: "summary_large_image",
       title: fullTitle,
       description,
-      images: [OG_IMAGE_PATH],
+      images: [imageUrl ?? OG_IMAGE_PATH],
     },
   };
 }
@@ -270,21 +311,89 @@ export function buildRootJsonLd(locale: UiLocale) {
         },
         featureList: en
           ? [
-              "Real-time WebGL PBR 3D mockups for glass bottles, aluminum cans, and PET containers",
-              "Parametric millimeter CAD boxes and beverage trays (FEFCO 0201, tuck-end, display trays)",
+              "Real-time WebGL PBR 3D mockups for 330 mL standard & sleek (320 mL) cans, 250 mL slim cans, 500 mL tallboys, glass & PET bottles",
+              "Parametric millimeter CAD display trays, shipping cartons, beer cases, mailers, folding & rigid boxes (FEFCO 0421, 0201, 0201E, 0427, ECMA A10, A21)",
+              "Tetra Prisma aseptic cartons (330 mL / 500 mL / 1 L), paper coffee cups (4–22 oz with sleeve), and 18 g coffee stick packs",
               "1:1 mm print-ready dieline export to PDF, SVG, and DXF",
               "High-resolution PNG renders up to 8K with transparent background",
               "Interactive 3D share links for client packaging review",
             ]
           : [
-              "Mockup 3D PBR thời gian thực cho chai thủy tinh, lon nhôm, chai nhựa PET/PP",
-              "Hộp giấy và khay trưng bày CAD tham số theo milimét (FEFCO 0201, nắp gài, vách ngăn)",
+              "Mockup 3D PBR thời gian thực cho lon nhôm 330 mL, lon cao sleek 320 mL, lon 250 mL slim, lon 500 mL, chai thủy tinh và chai nhựa PET/PP",
+              "Khay trưng bày, thùng carton, thùng bia, hộp ship COD và hộp giấy CAD tham số theo milimét (FEFCO 0421, 0201, 0201E, 0427, ECMA A10, A21)",
+              "Hộp giấy tiệt trùng Tetra Prisma (330 mL / 500 mL / 1 Lít), ly cà phê giấy (4–22 oz kèm quai) và gói cà phê stick 18g",
               "Xuất bản vẽ khuôn bế dieline tỉ lệ 1:1 (mm) chuẩn in PDF, SVG, DXF",
               "Render ảnh PNG độ phân giải cao tới 8K hỗ trợ tách nền trong suốt",
               "Chia sẻ link xem mockup 3D tương tác trực tiếp cho khách hàng duyệt mẫu",
             ],
       },
     ],
+  };
+}
+
+export function buildMockupCollectionJsonLd(input: {
+  name: string;
+  description: string;
+  path: string;
+  locale: UiLocale;
+  items: ReadonlyArray<{ name: string; path: string; image: string; description: string }>;
+}) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name: input.name,
+    description: input.description,
+    url: buildAbsoluteUrl(input.path),
+    inLanguage: input.locale === "en" ? "en-US" : "vi-VN",
+    isPartOf: { "@id": `${SITE_URL}/#website` },
+    mainEntity: {
+      "@type": "ItemList",
+      numberOfItems: input.items.length,
+      itemListElement: input.items.map((item, index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        name: item.name,
+        url: buildAbsoluteUrl(item.path),
+        image: buildAbsoluteUrl(item.image),
+        description: item.description,
+      })),
+    },
+  };
+}
+
+export function buildMockupItemJsonLd(input: {
+  name: string;
+  description: string;
+  path: string;
+  studioHref: string;
+  image: string;
+  locale: UiLocale;
+  categoryName: string;
+  keywords: readonly string[];
+  code?: string;
+}) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: input.name,
+    description: input.description,
+    url: buildAbsoluteUrl(input.path),
+    installUrl: buildAbsoluteUrl(input.studioHref),
+    image: buildAbsoluteUrl(input.image),
+    applicationCategory: "DesignApplication",
+    applicationSubCategory: input.categoryName,
+    operatingSystem: "Web Browser",
+    browserRequirements: "Requires WebGL2",
+    inLanguage: input.locale === "en" ? "en-US" : "vi-VN",
+    keywords: input.keywords.join(", "),
+    ...(input.code ? { softwareVersion: input.code } : {}),
+    creator: { "@id": `${SITE_URL}/#organization` },
+    offers: {
+      "@type": "Offer",
+      price: "0",
+      priceCurrency: input.locale === "en" ? "USD" : "VND",
+      availability: "https://schema.org/InStock",
+    },
   };
 }
 

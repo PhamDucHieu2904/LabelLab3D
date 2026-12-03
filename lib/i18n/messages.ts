@@ -9,6 +9,7 @@ export type UiMessages = {
     navAria: string;
     home: string;
     studio: string;
+    mockups: string;
     myProjects: string;
     openGuide: string;
     openNotifications: string;
@@ -361,6 +362,7 @@ export type UiMessages = {
     ownerSummaryNamed: (name: string, taxId: string) => string;
     ownerSummaryFallback: string;
     ownerInfoButton: string;
+    mockups: string;
     about: string;
     contact: string;
     terms: string;
@@ -421,6 +423,7 @@ const VI_MESSAGES: UiMessages = {
     navAria: "Điều hướng chính",
     home: "Trang chủ",
     studio: "Mockup Studio",
+    mockups: "Kho Mockup",
     myProjects: "Dự án của tôi",
     openGuide: "Hướng dẫn sử dụng",
     openNotifications: "Mở thông báo từ Admin",
@@ -785,6 +788,7 @@ const VI_MESSAGES: UiMessages = {
     ownerSummaryNamed: (name, taxId) => `Chủ sở hữu: ${name}${taxId ? ` · MST: ${taxId}` : ""}`,
     ownerSummaryFallback: "Kinh doanh cá nhân tại Việt Nam",
     ownerInfoButton: "Thông tin chủ sở hữu",
+    mockups: "Kho Mockup 3D",
     about: "Giới thiệu",
     contact: "Liên hệ",
     terms: "Điều khoản",
@@ -849,6 +853,7 @@ const EN_MESSAGES: UiMessages = {
     navAria: "Main navigation",
     home: "Home",
     studio: "Mockup Studio",
+    mockups: "Mockups",
     myProjects: "My projects",
     openGuide: "User guide",
     openNotifications: "Open Admin notifications",
@@ -1213,6 +1218,7 @@ const EN_MESSAGES: UiMessages = {
     ownerSummaryNamed: (name, taxId) => `Owner: ${name}${taxId ? ` · Tax ID: ${taxId}` : ""}`,
     ownerSummaryFallback: "Individual business operator (Vietnam)",
     ownerInfoButton: "Owner info",
+    mockups: "3D Mockups",
     about: "About",
     contact: "Contact",
     terms: "Terms",

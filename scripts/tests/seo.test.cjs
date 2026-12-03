@@ -36,6 +36,7 @@ function loadSource(filename) {
 }
 
 const seo = loadSource(path.join(root, 'lib/seo/site'));
+const seoMockups = loadSource(path.join(root, 'lib/seo/mockups'));
 const robotsMod = loadSource(path.join(root, 'app/robots'));
 const sitemapMod = loadSource(path.join(root, 'app/sitemap'));
 const manifestMod = loadSource(path.join(root, 'app/manifest'));
@@ -256,4 +257,106 @@ test('Bot Shield allows Googlebot and social link previews on /studio and /manif
   });
   assert.equal(gptStudio.allowed, false);
   assert.equal(gptStudio.status, 403);
+});
+
+test('International & domestic /mockups SEO catalog has valid posters, unique slugs, sitemap entries, robots allow, and Bot Shield access', () => {
+  const pages = seoMockups.SEO_MOCKUP_PAGES;
+  assert.ok(Array.isArray(pages) && pages.length >= 19, 'at least 19 mockup SEO landing pages');
+
+  const seenSlugs = new Set();
+  for (const item of pages) {
+    assert.ok(!seenSlugs.has(item.slug), `unique slug: ${item.slug}`);
+    seenSlugs.add(item.slug);
+    assert.ok(item.titleEn.length > 5 && item.titleVi.length > 5, `bilingual titles for ${item.slug}`);
+    assert.ok(item.metaDescriptionEn.length >= 80 && item.metaDescriptionVi.length >= 80, `meta descriptions for ${item.slug}`);
+    assert.ok(item.keywordsEn.length >= 4 && item.keywordsVi.length >= 3, `bilingual keywords for ${item.slug}`);
+    assert.ok(item.specs.length >= 2, `specs rows for ${item.slug}`);
+    assert.ok(item.studioHref.startsWith('/studio?'), `studio deep link for ${item.slug}`);
+
+    const posterAbs = path.join(root, 'public', item.poster.replace(/^\//, ''));
+    assert.ok(fs.existsSync(posterAbs), `poster exists on disk for ${item.slug}: ${item.poster}`);
+
+    for (const rel of item.relatedSlugs) {
+      assert.ok(seoMockups.getSeoMockupBySlug(rel), `related slug resolves: ${rel}`);
+    }
+  }
+
+  // Must cover the core international + domestic search targets
+  for (const keySlug of [
+    '330ml-can-mockup',
+    '330ml-sleek-can-mockup',
+    '250ml-slim-can-mockup',
+    '500ml-can-mockup',
+    'tray-mockup',
+    'carton-mockup',
+    'beer-case-carton-mockup',
+    'mailer-box-mockup',
+    'folding-box-mockup',
+    'tetra-prisma-carton-mockup',
+    'glass-bottle-mockup',
+    'pet-bottle-mockup',
+    'paper-coffee-cup-mockup',
+    'coffee-stick-pack-mockup',
+  ]) {
+    assert.ok(seoMockups.getSeoMockupBySlug(keySlug), `core SEO slug present: ${keySlug}`);
+  }
+
+  // Sitemap includes /mockups and every /mockups/[slug] with vi, en, and x-default
+  const sitemapEntries = sitemapMod.default();
+  const sitemapUrls = new Set(sitemapEntries.map((entry) => entry.url));
+  assert.ok(sitemapUrls.has('https://hypermockup.com/mockups'), 'sitemap includes /mockups');
+  for (const item of pages) {
+    const expectedUrl = `https://hypermockup.com/mockups/${item.slug}`;
+    assert.ok(sitemapUrls.has(expectedUrl), `sitemap includes ${expectedUrl}`);
+    const entry = sitemapEntries.find((e) => e.url === expectedUrl);
+    assert.equal(entry?.alternates?.languages?.en, `${expectedUrl}?lang=en`);
+    assert.equal(entry?.alternates?.languages?.vi, `${expectedUrl}?lang=vi`);
+    assert.equal(entry?.alternates?.languages?.['x-default'], expectedUrl);
+  }
+
+  // Robots allows /mockups
+  const robotsCfg = robotsMod.default();
+  const wildcard = robotsCfg.rules.find((r) => r.userAgent === '*');
+  assert.ok(wildcard.allow.includes('/mockups'), 'robots allows /mockups');
+  assert.ok(wildcard.allow.includes('/mockups/'), 'robots allows /mockups/');
+
+  // Bot Shield allows search + international social bots on /mockups and detail pages
+  botShield.resetBotShieldStateForTests();
+  for (const ua of [
+    'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+    'Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)',
+    'Pinterestbot/1.0 (+http://www.pinterest.com/bot.html)',
+    'Mozilla/5.0 (compatible; Redditbot/1.0; +http://www.reddit.com/feedback)',
+  ]) {
+    for (const p of ['/mockups', '/mockups/330ml-sleek-can-mockup', '/mockups/tray-mockup', '/mockups/carton-mockup']) {
+      const res = botShield.evaluateIncomingRequest({ pathname: p, method: 'GET', userAgent: ua, ip: '66.249.66.42' });
+      assert.equal(res.allowed, true, `${ua} allowed on ${p}`);
+    }
+  }
+
+  // JSON-LD builders for collection and individual mockup pages
+  const colLd = seo.buildMockupCollectionJsonLd({
+    name: '3D Mockups',
+    description: 'Catalog',
+    path: '/mockups?lang=en',
+    locale: 'en',
+    items: [{ name: '330 mL Can', path: '/mockups/330ml-can-mockup?lang=en', image: '/models/cans/posters/can-330.webp', description: 'Can' }],
+  });
+  assert.equal(colLd['@type'], 'CollectionPage');
+  assert.equal(colLd.mainEntity['@type'], 'ItemList');
+  assert.equal(colLd.mainEntity.numberOfItems, 1);
+
+  const itemLd = seo.buildMockupItemJsonLd({
+    name: '330 mL Sleek Can Mockup',
+    description: '320 mL / 330 mL sleek can',
+    path: '/mockups/330ml-sleek-can-mockup?lang=en',
+    studioHref: '/studio?model=can-320#workspace',
+    image: '/models/cans/posters/can-320.webp',
+    locale: 'en',
+    categoryName: 'Aluminum Beverage Can Mockups',
+    keywords: ['330 ml sleek can mockup', '320 ml can mockup'],
+    code: '330 mL Sleek · 320 mL Can',
+  });
+  assert.equal(itemLd['@type'], 'SoftwareApplication');
+  assert.ok(itemLd.keywords.includes('330 ml sleek can mockup'));
 });

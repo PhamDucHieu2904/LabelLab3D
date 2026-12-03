@@ -20,15 +20,34 @@ export async function generateMetadata({
   const en = locale === "en";
   return buildPageMetadata({
     title: en
-      ? "3D Packaging Mockup Studio — Bottles, Cans, Boxes & 1:1 mm Dielines"
-      : "Mockup Studio 3D — Chai, Lon, Hộp & Dieline CAD 1:1 mm",
+      ? "3D Packaging Mockup Studio — 330 mL Cans, Trays, Cartons, Bottles & 1:1 mm Dielines"
+      : "Mockup Studio 3D — Lon 330 mL/320 mL, Khay, Thùng Carton, Chai Lọ & Dieline 1:1 mm",
     description: en
-      ? "Wrap label artwork live on 3D glass bottles, aluminum cans, PET containers, and parametric CAD boxes in WebGL. Render up to 8K PNG, export 1:1 mm PDF/SVG/DXF dielines, and share interactive 3D client links."
-      : "Bọc nhãn trực tiếp lên chai thủy tinh, lon nhôm, chai PET và hộp giấy CAD tham số 3D bằng WebGL. Xuất ảnh PNG tới 8K, khuôn bế 1:1 mm PDF/SVG/DXF và chia sẻ link duyệt mẫu 3D.",
+      ? "Wrap label artwork live on 330 mL standard & sleek cans (320 mL), display trays (FEFCO 0421), shipping cartons (FEFCO 0201), mailers, Tetra Prisma, glass & PET bottles, and paper coffee cups in WebGL. Render up to 8K PNG and export 1:1 mm PDF/SVG/DXF dielines."
+      : "Bọc nhãn trực tiếp lên lon nhôm 330 mL, lon cao sleek 320 mL, khay trưng bày FEFCO 0421, thùng carton FEFCO 0201, hộp giấy, Tetra Prisma, chai thủy tinh/PET và ly cà phê 3D bằng WebGL. Xuất ảnh PNG 8K và khuôn bế 1:1 mm PDF/SVG/DXF.",
     path: "/studio",
     locale,
     explicitLang: query.lang,
     includeHreflang: true,
+    keywords: en
+      ? [
+          "3D packaging mockup studio",
+          "330 ml can mockup",
+          "330 ml sleek can mockup",
+          "320 ml can mockup",
+          "tray mockup FEFCO 0421",
+          "carton mockup FEFCO 0201",
+          "1:1 mm dieline generator",
+          "8K mockup render online",
+        ]
+      : [
+          "studio mockup bao bì 3D",
+          "mockup lon 330ml",
+          "mockup lon cao 320ml",
+          "mockup khay trưng bày FEFCO 0421",
+          "mockup thùng carton FEFCO 0201",
+          "xuất dieline CAD 1:1 mm",
+        ],
   });
 }
 

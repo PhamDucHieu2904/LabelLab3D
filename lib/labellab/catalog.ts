@@ -184,7 +184,7 @@ const nativeCanModels: LabModel[] = [
   fromNativeCan("can-320", {
     id: "can-320",
     name: "Can - 320 mL",
-    description: "320 mL aluminum can · blank wrap, ready for artwork.",
+    description: "320 mL / 330 mL sleek tall aluminum can · blank wrap, ready for artwork.",
   }),
   fromNativeCan("can-500", {
     id: "can-500",
@@ -954,11 +954,11 @@ export const LAB_MODEL_FAMILIES: LabModelFamily[] = [
   {
     id: "can-320-standard",
     name: "Can - 320 mL",
-    description: "320 mL aluminum can",
+    description: "320 mL / 330 mL sleek aluminum can",
     category: "can",
     volume: "320 mL",
     poster: nativeCanPosters["can-320"],
-    variants: [{ id: "standard", label: "Standard", order: 0, modelId: "can-320", available: true }],
+    variants: [{ id: "standard", label: "Standard / 330 mL Sleek", order: 0, modelId: "can-320", available: true }],
   },
   {
     id: "can-330-standard",
