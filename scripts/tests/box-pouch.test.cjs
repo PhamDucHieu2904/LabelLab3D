@@ -271,6 +271,36 @@ for (const s of SERIES) {
           notchDepthMeasured > 2.2 && notchDepthMeasured < 3.1,
           `${spec.id} V-tear notch depth ${notchDepthMeasured.toFixed(2)} mm should stay ~2.45 mm`,
         );
+      } else {
+        // Verify sculpted side-gusset coffee bag bottom has authentic recessed folds & folded heat-seal fin relief
+        const bottom = scene.getObjectByName('CoffeeBagBottom');
+        const bPos = bottom.geometry.getAttribute('position');
+        let bMinY = Infinity;
+        let bMaxY = -Infinity;
+        let finCenterMinY = Infinity;
+        let cavityMaxY = -Infinity;
+        for (let i = 0; i < bPos.count; i++) {
+          const xMm = bPos.getX(i) * 1000;
+          const yMm = bPos.getY(i) * 1000;
+          const zMm = bPos.getZ(i) * 1000;
+          if (yMm < bMinY) bMinY = yMm;
+          if (yMm > bMaxY) bMaxY = yMm;
+          if (Math.abs(xMm) < spec.widthMm * 0.25 && zMm < 0 && zMm > -spec.gussetMm * 0.1) {
+            if (yMm < finCenterMinY) finCenterMinY = yMm;
+          }
+          if (Math.abs(xMm) < spec.widthMm * 0.3 && Math.abs(zMm) > spec.gussetMm * 0.16 && Math.abs(zMm) < spec.gussetMm * 0.34) {
+            if (yMm > cavityMaxY) cavityMaxY = yMm;
+          }
+        }
+        assert.ok(Math.abs(bMinY) < 0.02, `${spec.id} standing rim sits flush on Y=0 (got ${bMinY.toFixed(4)} mm)`);
+        assert.ok(
+          bMaxY - bMinY > 1.4,
+          `${spec.id} bottom must have recessed 3D fold/seal relief > 1.4 mm (got ${(bMaxY - bMinY).toFixed(3)} mm)`,
+        );
+        assert.ok(
+          finCenterMinY > 0.25 && finCenterMinY < cavityMaxY - 0.25,
+          `${spec.id} folded center fin (${finCenterMinY.toFixed(2)} mm) should sit proud of recessed floor (${cavityMaxY.toFixed(2)} mm) yet above Y=0`,
+        );
       }
 
       scene.traverse((obj) => {

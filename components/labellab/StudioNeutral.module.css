@@ -89,6 +89,19 @@
   color: #92400e;
 }
 .theme:global(.creative-space.is-studio) :global(.dieline-export-subtitle) { color: var(--studio-muted); opacity: 1; }
+.theme:global(.creative-space.is-studio) :global(.dieline-export-parts) {
+  border-color: var(--studio-line);
+  background: var(--studio-soft);
+}
+.theme:global(.creative-space.is-studio) :global(.dieline-export-parts button) {
+  color: var(--studio-muted);
+  opacity: 1;
+}
+.theme:global(.creative-space.is-studio) :global(.dieline-export-parts button[aria-pressed="true"]) {
+  color: #fff;
+  background: var(--studio-charcoal);
+  box-shadow: none;
+}
 .theme:global(.creative-space.is-studio) :global(.dieline-export-actions button) {
   color: var(--studio-ink);
   border-color: var(--studio-line);

@@ -4772,6 +4772,41 @@ select {
   line-height: 1.35;
   opacity: 0.78;
 }
+.dieline-export-parts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid #ffffff3d;
+  border-radius: 10px;
+  background: #ffffff12;
+}
+.dieline-export-parts button {
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: 600 11px/1 var(--font-ui);
+  opacity: 0.82;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, opacity 150ms ease;
+}
+.dieline-export-parts button:hover:not(:disabled):not([aria-pressed="true"]) {
+  background: #ffffff1f;
+  opacity: 1;
+}
+.dieline-export-parts button[aria-pressed="true"] {
+  background: #fff;
+  color: #4b2333;
+  opacity: 1;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+}
+.dieline-export-parts button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 .dieline-export-actions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -4811,6 +4846,18 @@ select {
   background: #fffbeb;
   border: 1px solid #fde68a;
   color: #92400e;
+}
+.creative-space[data-style="white"] .dieline-export-parts {
+  border-color: #d8d8de;
+  background: #f4f2f6;
+}
+.creative-space[data-style="white"] .dieline-export-parts button {
+  color: #5b5360;
+}
+.creative-space[data-style="white"] .dieline-export-parts button[aria-pressed="true"] {
+  background: #fff;
+  color: #2f2833;
+  box-shadow: 0 1px 4px rgba(61, 53, 64, 0.12);
 }
 .creative-space[data-style="white"] .dieline-export-actions button {
   border-color: #d8d8de;
@@ -4929,13 +4976,26 @@ select {
 .camera-mode-frame .camera-preset.animated-preset:disabled { opacity:.45; cursor:not-allowed; }
 @container labellab-page (max-width: 900px) { .camera-presets { position:static; transform:none; max-width:calc(100vw - 32px); } }
 
-/* Desktop keeps the compact preset dock centered while the mouse and keyboard
-   remain the primary navigation controls. */
+/* Desktop keeps the compact preset dock & bottom controls dead-center on the
+   3D stage (matching the 50% viewport center of the 3D product & hover pill),
+   while zoom-tools stay aligned beside the right Render sidebar. */
 @container labellab-page (min-width: 1001px) {
-  .stage-bottom { left: 98px; right: 316px; bottom: 18px; justify-content: center; gap: 0; }
+  .workspace-layout .stage-bottom,
+  .workspace-layout.has-tool-panel .stage-bottom,
+  .workspace-layout.canvas-only .stage-bottom {
+    left: 20px;
+    right: 20px;
+    bottom: 18px;
+    justify-content: center;
+    gap: 0;
+  }
   .stage-bottom > .camera-presets { position: static; transform: none; }
   .stage-bottom > .zoom-tools { position: absolute; right: 0; }
+  .workspace-layout.has-render-panel .stage-bottom > .zoom-tools { right: 296px; }
   .vertical-tools .camera-dpad { display: none; }
+}
+@container labellab-page (min-width: 1001px) and (max-width: 1250px) {
+  .stage-bottom > .zoom-tools button:last-child span { display: none; }
 }
 
 /* ========================================================================
@@ -5501,6 +5561,17 @@ select {
 }
 .creative-space[data-style="dark"]:not(.is-studio) .dieline-export-subtitle {
   color: #9fa4ad;
+}
+.creative-space[data-style="dark"]:not(.is-studio) .dieline-export-parts {
+  border-color: #32353d;
+  background: #181a1f;
+}
+.creative-space[data-style="dark"]:not(.is-studio) .dieline-export-parts button {
+  color: #aeb3bc;
+}
+.creative-space[data-style="dark"]:not(.is-studio) .dieline-export-parts button[aria-pressed="true"] {
+  background: #ffffff;
+  color: #111215;
 }
 .creative-space[data-style="dark"]:not(.is-studio) .dieline-export-actions button {
   color: #f4f5f7;

@@ -8,10 +8,18 @@ import { MOCKUP_ASPECTS } from "@/lib/mockup/camera";
 import { DEFAULT_RENDER_COIN_COST, resolveRenderCoinCost } from "@/lib/payments/packages";
 import { useLocale } from "./LocaleProvider";
 
+export interface DielineExportPartOption {
+  id: string;
+  label: string;
+}
+
 export interface DielineExportConfig {
   cost: number;
   busy?: boolean;
   templateCode?: string;
+  parts?: readonly DielineExportPartOption[];
+  activePartId?: string;
+  onSelectPart?: (partId: string) => void;
   onDownload: (format: "svg" | "pdf" | "dxf") => void;
 }
 
@@ -25,7 +33,7 @@ export interface RenderPanelProps {
   onRender: () => void;
   result?: { url: string; name: string };
   baseRenderCost?: number;
-  /** Shown beneath Render Image in Boxes & Trays mode for 1:1 mm production vector downloads. */
+  /** Shown beneath Render Image in Boxes & Trays and Cups & Pouches modes for 1:1 mm production vector downloads. */
   dielineExport?: DielineExportConfig;
 }
 
@@ -120,6 +128,24 @@ function RenderPanel({
         <p className="dieline-export-subtitle">
           {dielineExport.templateCode ? `${dielineExport.templateCode} · ` : ""}{r.dielineSub}
         </p>
+        {dielineExport.parts && dielineExport.parts.length > 1 && dielineExport.onSelectPart && (
+          <div className="dieline-export-parts" role="group" aria-label={r.dielineTitle}>
+            {dielineExport.parts.map((part) => {
+              const selected = part.id === dielineExport.activePartId;
+              return (
+                <button
+                  key={part.id}
+                  type="button"
+                  aria-pressed={selected}
+                  disabled={busy || dielineExport.busy}
+                  onClick={() => dielineExport.onSelectPart?.(part.id)}
+                >
+                  {part.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
         <div className="dieline-export-actions">
           <button
             type="button"

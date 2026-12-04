@@ -2,8 +2,8 @@
   "id": "coffee-bag-gusset",
   "src": "/models/pouches/coffee-bag-gusset.glb",
   "poster": "/models/pouches/coffee-bag-gusset-poster.webp",
-  "bytes": 75924,
-  "sha256": "b26012be41451a47f6539d8720a4d7bd5b2bd98c8aff6cc795437a767812150a",
+  "bytes": 122172,
+  "sha256": "1cb7a09e595f7e752113575cd55eb615d325272b069a78836bf8557e1c4e6716",
   "baseSpec": {
     "id": "pouch-coffee-gusset-250g",
     "weightGrams": 250,
@@ -129,47 +129,47 @@
     },
     "lossless": false,
     "simplification": false,
-    "uncompressedBytes": 549176,
-    "savedPercent": 86.17,
-    "triangles": 19056,
+    "uncompressedBytes": 1173804,
+    "savedPercent": 89.59,
+    "triangles": 41364,
     "topologyPreserved": true,
-    "maxPositionErrorMeters": 7.896319382245425e-7,
-    "maxNormalAngleDegrees": 0.01406755143161593,
-    "maxUvError": 0.00000616908073425293,
-    "maxUvErrorAt4096px": 0.0252685546875,
+    "maxPositionErrorMeters": 2.731942506427688e-7,
+    "maxNormalAngleDegrees": 0.013912550437707274,
+    "maxUvError": 0.0000023245811462402344,
+    "maxUvErrorAt4096px": 0.009521484375,
     "sceneSha256": "d91f79f727e855ad9572485e63d79e7cc3f04b3ba632833313ab1def861b8f12",
     "decodedPositionHashes": [
-      "c741c7f13cef1133a89317eb46b2bed69ba6b7953455a6645d1e62efe65811fe",
-      "4ad57afe0d7aa85b7e363621ae7bf66132dec76cf78e0b1e6eb5128ac210c13b",
-      "af2ff4e87f45ab63b05e8d2b58fe109b14e71acf22ecd86d6ba839fe80d44309",
-      "fbc3b3a8714a0e74105959d84a4c01cc27eab0d13d55b20b7dda91e88a0822b6",
-      "0af8630c748c4f92ae9a90294c714c255bc04d045b9670fd5ddaaee776d32c19"
+      "e72f26e4991546f1ac3ecd81569ba04d2228c3893df689b7568f6362ca76e5bc",
+      "eaafba50c2bf9c64153fb6170f53fc13601440ade0db8d55934d18258a7c914b",
+      "5204b6330674bc7cae222af36191461ea352ab56cdfd99bfcefcaccbdcb8f195",
+      "97c65896b0fc0256d735d9483534388253bb9aecfabcd4eb3288e8102e808457",
+      "c02983b55e5b43ec03e69dd92299e7b57f63c785c043b54fb5fd936b37c59a07"
     ],
     "decodedAttributeHashes": [
       {
-        "POSITION": "c741c7f13cef1133a89317eb46b2bed69ba6b7953455a6645d1e62efe65811fe",
-        "NORMAL": "a89b6b59a2c568d0caedf708c3d69f4ca9a8c0d8713a22c137a46b0920d3ab76",
-        "TEXCOORD_0": "f71506a26f34f66183aa54d01bedcff051ab6398f7e70bf7c6075bc48795ed90"
+        "POSITION": "e72f26e4991546f1ac3ecd81569ba04d2228c3893df689b7568f6362ca76e5bc",
+        "NORMAL": "0522095b86af2777765edbae08a7c421bfdc593821ac97cdaec9944b1fbc6ae3",
+        "TEXCOORD_0": "6be51bb45e9d9a8bed9d2dddde666f03f0d88e3e4f057f8bebef28b3e1b2c785"
       },
       {
-        "POSITION": "4ad57afe0d7aa85b7e363621ae7bf66132dec76cf78e0b1e6eb5128ac210c13b",
-        "NORMAL": "8a140c5524fb885728f8143fb0121a245dabacba069442f8f928558801adad24",
-        "TEXCOORD_0": "0b9f26be0121d7d60ab309e3927fdd2bbaaebf2f9ab661261aefb8c6b2c3a580"
+        "POSITION": "eaafba50c2bf9c64153fb6170f53fc13601440ade0db8d55934d18258a7c914b",
+        "NORMAL": "785a6a059ca82d2f54da184c263132cec563cf199d5495a83fe27d15397cacba",
+        "TEXCOORD_0": "74de755d329a6a2a23d57eb276e31ab70f19debfa19cf611a0ab70b6f2a0f5ca"
       },
       {
-        "POSITION": "af2ff4e87f45ab63b05e8d2b58fe109b14e71acf22ecd86d6ba839fe80d44309",
-        "NORMAL": "dd1319151595d501054f46e3d154abfccacd11f48606334188ccc4ac7394eced",
-        "TEXCOORD_0": "92aecd2c8bb390a48dbace330f71add6aa01055070a345f074128a2c42ce7146"
+        "POSITION": "5204b6330674bc7cae222af36191461ea352ab56cdfd99bfcefcaccbdcb8f195",
+        "NORMAL": "7d044b8381514ebe8cd5077ac7c21e454a3656a26946a60a2bc6bc24e3f2efbb",
+        "TEXCOORD_0": "a768ccecde6a6bd5fe41c0bec64802eb4e79e233179d59a57b8b636b284603cb"
       },
       {
-        "POSITION": "fbc3b3a8714a0e74105959d84a4c01cc27eab0d13d55b20b7dda91e88a0822b6",
-        "NORMAL": "1bd5e5859b698723de2ea16798116c4f8eb8a3cceb4106631f2aa82289f871a9",
-        "TEXCOORD_0": "496187cc0df43ecbae55e4c83bb0f4231c799d73036e7c4911d1e591491d2da2"
+        "POSITION": "97c65896b0fc0256d735d9483534388253bb9aecfabcd4eb3288e8102e808457",
+        "NORMAL": "dfbdb9ea29b64cec48b16359631cb0f68ee4f799fee530fe3eb752190a09bafc",
+        "TEXCOORD_0": "0d2f8aaa7a254009e5f01e95a48c2364c3bd3c15fdb82671c42b5a5a3a399a48"
       },
       {
-        "POSITION": "0af8630c748c4f92ae9a90294c714c255bc04d045b9670fd5ddaaee776d32c19",
-        "NORMAL": "11031e68762c3109e945144429cb0fe7bf6cb147f2219e1e33903704f69df4ac",
-        "TEXCOORD_0": "e73a5e88d15a9f741e3a55a05d64c4744a824cab32b4deb3a0bae1a421d24147"
+        "POSITION": "c02983b55e5b43ec03e69dd92299e7b57f63c785c043b54fb5fd936b37c59a07",
+        "NORMAL": "3067ef4a000388bf684a9d6c37dbb3f623dea820b762253731bb770cb54621ae",
+        "TEXCOORD_0": "24cff07575375485ee40a617d668b895cb2185914c8aa3bbd55de47e5e91d4db"
       }
     ]
   }

@@ -14,6 +14,7 @@ import {
   Circle,
   Coffee,
   Droplets,
+  FileCode2,
   FileImage,
   Flower,
   Globe2,
@@ -40,6 +41,7 @@ import {
   Sticker,
   Sun,
   Upload,
+  Waves,
   Wrench,
   X,
 } from "lucide-react";
@@ -109,6 +111,41 @@ import PackagingBottomDock, {
 import PackagingDielineViewport from "./packaging/PackagingDielineViewport";
 import PackagingArtworkPanel from "./packaging/PackagingArtworkPanel";
 import PackagingFaceArtworkModal from "./packaging/PackagingFaceArtworkModal";
+import type {
+  GarmentArtworkState,
+  GarmentParams,
+  GarmentPartGroup,
+  GarmentPrintZoneId,
+  GarmentTemplateId,
+  GarmentZoneArtwork,
+} from "@/lib/apparel/types";
+import {
+  APPAREL_TEMPLATES,
+  createDefaultGarmentParams,
+  getApparelTemplate,
+  solveGarmentTemplate,
+} from "@/lib/apparel/templates/registry";
+import {
+  loadApparelPreferences,
+  saveApparelPreferences,
+} from "@/lib/apparel/preferences";
+import {
+  createApparelSubject,
+  type ApparelSubjectController,
+} from "@/lib/apparel/adapter";
+import {
+  exportApparelPatternDxf,
+  exportApparelPatternPdf,
+  exportApparelPatternSvg,
+} from "@/lib/apparel/exporters/pattern-dieline";
+import ApparelLibrary from "./apparel/ApparelLibrary";
+import ApparelInspector, { type ApparelInspectorSection } from "./apparel/ApparelInspector";
+import ApparelArtworkPanel from "./apparel/ApparelArtworkPanel";
+import ApparelDielineViewport from "./apparel/ApparelDielineViewport";
+import ApparelBottomDock, {
+  type ApparelCameraPreset,
+  type ApparelViewMode,
+} from "./apparel/ApparelBottomDock";
 import ProjectsModal from "./ProjectsModal";
 import SaveProjectDialog, { type SaveProjectPayload } from "./SaveProjectDialog";
 import ShareProjectDialog from "./ShareProjectDialog";
@@ -207,8 +244,16 @@ import ModelVariantsPanel from "./ModelVariantsPanel";
 import CupSizePanel from "./CupSizePanel";
 import PouchSizePanel from "./PouchSizePanel";
 import PropertiesPanel, { type PropertiesPart } from "./PropertiesPanel";
-import { cupSleeveArtworkId, isPaperCupFamilyId, isPaperCupModel } from "@/lib/labellab/paper-cups";
+import { cupSleeveArtworkId, hasPaperCupSleeve, isPaperCupFamilyId, isPaperCupModel } from "@/lib/labellab/paper-cups";
 import { isBoxPouchFamilyId, isBoxPouchModel } from "@/lib/labellab/box-pouches";
+import {
+  buildCupsPouchesDielineDocument,
+  exportCupsPouchesDielineDxf,
+  exportCupsPouchesDielinePdf,
+  exportCupsPouchesDielineSvg,
+  getCupsPouchesDielineMeta,
+  type CupsPouchesDielinePart,
+} from "@/lib/labellab/cups-pouches-dieline";
 import {
   bottleBottomArtworkId,
   bottleCapTopArtworkId,
@@ -248,7 +293,14 @@ type PackagingTool =
   | "pkg-structure"
   | "pkg-procad"
   | "scene";
-type EditorTool = BeverageTool | PackagingTool;
+type ApparelTool =
+  | "models"
+  | "apparel-size"
+  | "apparel-drape"
+  | "apparel-fabric"
+  | "apparel-pattern"
+  | "apparel-print";
+type EditorTool = BeverageTool | PackagingTool | ApparelTool;
 const VALID_BEVERAGE_MODEL_IDS = new Set(LAB_MODELS.map((m) => m.id));
 const libraryPageSize = 8; // Two columns, four rows.
 
@@ -330,6 +382,21 @@ export default function LabellabApp() {
   const bottlePackRef = useRef<BottlePackConfig>(bottlePack);
   const beverageSceneModeRef = useRef<ScenePreferences["sceneMode"]>("website");
   const isPackaging = domain === "packaging";
+  const isApparel = domain === "apparel";
+
+  // --- Isolated Fashion & Apparel Domain State (decoupled from Beverage & Packaging logic) ---
+  const [apparelParams, setApparelParams] = useState<GarmentParams>(() =>
+    createDefaultGarmentParams("studio-tshirt"),
+  );
+  const [apparelArtwork, setApparelArtwork] = useState<GarmentArtworkState>({ zones: {} });
+  const [apparelViewMode, setApparelViewMode] = useState<ApparelViewMode>("3d");
+  const [apparelSelectedZone, setApparelSelectedZone] = useState<GarmentPrintZoneId>("front");
+  const [apparelHoverPart, setApparelHoverPart] = useState<GarmentPartGroup | null>(null);
+  const [apparelCameraId, setApparelCameraId] = useState("iso");
+  const [apparelSubject, setApparelSubject] = useState<ApparelSubjectController | null>(null);
+  const apparelSubjectRef = useRef<ApparelSubjectController | null>(null);
+  const apparelParamsRef = useRef<GarmentParams>(apparelParams);
+  const apparelArtworkRef = useRef<GarmentArtworkState>(apparelArtwork);
 
   const [settings, setSettings] = useState<ScenePreferences>({
     ...DEFAULT_PREFERENCES,
@@ -403,6 +470,7 @@ export default function LabellabApp() {
     projectExtendCost: DEFAULT_PROJECT_EXTEND_COIN_COST,
   });
   const [dielineBusy, setDielineBusy] = useState(false);
+  const [cupsDielinePart, setCupsDielinePart] = useState<CupsPouchesDielinePart>("label");
   const [exportBusy, setExportBusy] = useState(false);
   const [renderProgress, setRenderProgress] = useState<number | null>(null);
   const [activeCamera, setActiveCamera] = useState<"animated" | MockupCameraPreset>("animated");
@@ -465,6 +533,12 @@ export default function LabellabApp() {
     new Map<string, ReturnType<typeof getModelMaterialDefaults>>(),
   );
   const model = getLabModel(settings.modelId);
+  const effectiveCupsDielinePart: CupsPouchesDielinePart =
+    hasPaperCupSleeve(model.id) && cupsDielinePart === "sleeve" ? "sleeve" : "label";
+  const activeCupsDielineMeta = useMemo(
+    () => (isCupsPouches ? getCupsPouchesDielineMeta(model.id, effectiveCupsDielinePart) : null),
+    [isCupsPouches, model.id, effectiveCupsDielinePart],
+  );
   const studio = settings.sceneMode === "studio";
   const whiteStyle = settings.style === "white";
   const ready = status === "ready";
@@ -493,6 +567,14 @@ export default function LabellabApp() {
   const activePackagingTemplate = useMemo(
     () => getPackagingTemplate(packagingParams.templateId),
     [packagingParams.templateId],
+  );
+  const activeApparelTemplate = useMemo(
+    () => getApparelTemplate(apparelParams.templateId),
+    [apparelParams.templateId],
+  );
+  const solvedApparel = useMemo(
+    () => solveGarmentTemplate(apparelParams),
+    [apparelParams],
   );
   // Exclude 60 Hz foldProgress & viewport overlay flags from CAD geometry solving so fold playback
   // and overlay toggles never re-run polygon CAD + 2D SVG dieline generation 60 times/sec!
@@ -1104,6 +1186,7 @@ export default function LabellabApp() {
   useEffect(() => {
     const initial = loadPreferences();
     const initialPackaging = { ...loadPackagingParams(), showDimensions: false };
+    const initialApparel = { ...loadApparelPreferences(), showDimensions: false };
     const initialBottlePack = loadBottlePackConfig(VALID_BEVERAGE_MODEL_IDS, initial.modelId);
     // Respect an explicit model or domain deep link without accepting external URLs.
     const params = new URLSearchParams(location.search);
@@ -1118,6 +1201,8 @@ export default function LabellabApp() {
       if (id !== initial.modelId) {
         Object.assign(initial, getModelMaterialDefaults(id), { modelId: id });
       }
+    } else if (requestedDomain === "apparel") {
+      nextDomain = "apparel";
     } else if (requestedDomain === "packaging" || requestedTemplate) {
       nextDomain = "packaging";
     } else if (requestedDomain === "cups-pouches") {
@@ -1148,7 +1233,7 @@ export default function LabellabApp() {
     }
 
     beverageSceneModeRef.current = initial.sceneMode;
-    if (nextDomain === "packaging") {
+    if (nextDomain === "packaging" || nextDomain === "apparel") {
       initial.sceneMode = "studio";
     }
 
@@ -1156,10 +1241,12 @@ export default function LabellabApp() {
     /* eslint-disable react-hooks/set-state-in-effect */
     setDomain(nextDomain);
     setPackagingParams(initialPackaging);
+    setApparelParams(initialApparel);
     setBottlePack(initialBottlePack);
     setQualityPreference(loadQualityPreference());
     setSettings(initial);
     if (nextDomain === "packaging") setActiveTool("pkg-size");
+    else if (nextDomain === "apparel") setActiveTool("apparel-size");
     setActiveCamera(
       initial.sceneMode === "studio"
         ? "view-4"
@@ -1263,10 +1350,16 @@ export default function LabellabApp() {
     settingsRef.current = settings;
   }, [settings]);
   useEffect(() => {
-    if (!hydrated || isPackaging) return;
+    apparelParamsRef.current = apparelParams;
+  }, [apparelParams]);
+  useEffect(() => {
+    apparelArtworkRef.current = apparelArtwork;
+  }, [apparelArtwork]);
+  useEffect(() => {
+    if (!hydrated || isPackaging || isApparel) return;
     const timer = window.setTimeout(() => savePreferences(settings), 220);
     return () => window.clearTimeout(timer);
-  }, [settings, hydrated, isPackaging]);
+  }, [settings, hydrated, isPackaging, isApparel]);
   useEffect(() => {
     if (hydrated) saveDomain(domain);
   }, [domain, hydrated]);
@@ -1275,6 +1368,11 @@ export default function LabellabApp() {
     const timer = window.setTimeout(() => savePackagingParams(packagingParams), 240);
     return () => window.clearTimeout(timer);
   }, [packagingParams, hydrated]);
+  useEffect(() => {
+    if (!hydrated) return;
+    const timer = window.setTimeout(() => saveApparelPreferences(apparelParams), 240);
+    return () => window.clearTimeout(timer);
+  }, [apparelParams, hydrated]);
   useEffect(() => {
     if (!hydrated) return;
     const timer = window.setTimeout(() => saveBottlePackConfig(bottlePack, VALID_BEVERAGE_MODEL_IDS), 240);
@@ -1288,6 +1386,7 @@ export default function LabellabApp() {
     const flushAll = () => {
       savePreferences(settingsRef.current);
       savePackagingParams(packagingParamsRef.current);
+      saveApparelPreferences(apparelParamsRef.current);
       saveBottlePackConfig(bottlePackRef.current, VALID_BEVERAGE_MODEL_IDS);
     };
     window.addEventListener("pagehide", flushAll);
@@ -1386,7 +1485,7 @@ export default function LabellabApp() {
   useEffect(() => {
     if (!hydrated || !ready || preloadOpen) return;
     const cancelThumbWarmup = warmPackagingTemplateThumbnailsIdle(PACKAGING_TEMPLATES);
-    if (isPackaging) {
+    if (isPackaging || isApparel) {
       return cancelThumbWarmup;
     }
     const visibleSources: string[] = [];
@@ -1401,7 +1500,7 @@ export default function LabellabApp() {
       cancelThumbWarmup();
       cancelModelPrefetch();
     };
-  }, [hydrated, ready, preloadOpen, isPackaging, visibleModelFamilies, settings.modelId]);
+  }, [hydrated, ready, preloadOpen, isPackaging, isApparel, visibleModelFamilies, settings.modelId]);
 
   const prefetchFamilyModel = useCallback(
     (family: (typeof LAB_MODEL_FAMILIES)[number]) => {
@@ -1498,6 +1597,32 @@ export default function LabellabApp() {
     );
     sceneRef.current?.refreshProceduralBounds(false);
   }, [isPackaging, packagingSubject, bottlePack, activeBottleVisualSource, activeBoxVisualSource]);
+
+  // Mount or tear down the isolated procedural Fashion & Apparel subject cleanly on domain transitions.
+  useEffect(() => {
+    if (!hydrated) return;
+    if (!isApparel) {
+      if (apparelSubjectRef.current) {
+        apparelSubjectRef.current = null;
+      }
+      /* eslint-disable react-hooks/set-state-in-effect */
+      setApparelSubject(null);
+      /* eslint-enable react-hooks/set-state-in-effect */
+      return;
+    }
+    if (!apparelSubjectRef.current) {
+      const subject = createApparelSubject(apparelParamsRef.current, apparelArtworkRef.current, {
+        onNeedsRender: () => sceneRef.current?.requestFrame(),
+        onBoundsChanged: () => sceneRef.current?.refreshProceduralBounds(false),
+      });
+      apparelSubjectRef.current = subject;
+      setApparelSubject(subject);
+      window.requestAnimationFrame(() => {
+        sceneRef.current?.cameraAngles(24, 8, 30, false);
+        setApparelCameraId("iso");
+      });
+    }
+  }, [hydrated, isApparel]);
 
   const refreshCloudState = useCallback(async () => {
     try {
@@ -2306,6 +2431,13 @@ export default function LabellabApp() {
           ? prev
           : target;
       }
+      if (prev.kind === "apparel-zone" && target.kind === "apparel-zone") {
+        return prev.zoneId === target.zoneId &&
+          prev.widthCm === target.widthCm &&
+          prev.heightCm === target.heightCm
+          ? prev
+          : target;
+      }
       return target;
     });
   }, []);
@@ -2313,6 +2445,11 @@ export default function LabellabApp() {
     (target: InteractivePickTarget) => {
       if (exportBusy) return;
       setHoverTarget(null);
+      if (isApparel && target.kind === "apparel-zone") {
+        setApparelSelectedZone(target.zoneId as GarmentPrintZoneId);
+        setActiveTool("apparel-print");
+        return;
+      }
       if (isPackaging) {
         if (target.kind === "packaging-face") {
           setSelectedPanelId(target.panelId);
@@ -2322,6 +2459,7 @@ export default function LabellabApp() {
       } else if (target.kind === "bottle-label") {
         if (target.slot === "sleeve") {
           setActiveTool("sleeve");
+          setCupsDielinePart("sleeve");
           setSleeveArtworkOpenSignal((value) => value + 1);
         } else if (target.slot === "capTop") {
           setActiveTool("cap");
@@ -2340,7 +2478,7 @@ export default function LabellabApp() {
         }
       }
     },
-    [exportBusy, isPackaging],
+    [exportBusy, isPackaging, isApparel],
   );
   const openFaceArtworkEditor = (panelId: string, surface: "outside" | "inside") => {
     if (exportBusy) return;
@@ -2477,12 +2615,17 @@ export default function LabellabApp() {
     setActiveFamilyId(null);
     setHoverTarget(null);
     setActiveArtworkTarget(null);
-    if (domain !== "packaging") beverageSceneModeRef.current = settings.sceneMode;
+    if (domain !== "packaging" && domain !== "apparel") beverageSceneModeRef.current = settings.sceneMode;
     setDomain(next);
     if (next === "packaging") {
       setSettings((cur) => ({ ...cur, sceneMode: "studio", motion: "off" }));
       setActiveTool("pkg-size");
       setPackagingViewMode("3d");
+    } else if (next === "apparel") {
+      setPackagingFoldPlaying(false);
+      setSettings((cur) => ({ ...cur, sceneMode: "studio", motion: "off" }));
+      setActiveTool("apparel-size");
+      setApparelViewMode("3d");
     } else {
       setPackagingFoldPlaying(false);
       setFilter("all");
@@ -2832,10 +2975,17 @@ export default function LabellabApp() {
     setToast(st.toasts.clearedBoxArtworks);
   };
 
-  const downloadPackagingDieline = async (format: "svg" | "pdf" | "dxf") => {
+  const executeVectorDielineDownload = async (params: {
+    format: "svg" | "pdf" | "dxf";
+    reserveModelId: string;
+    fileBaseName: string;
+    widthMm: number;
+    heightMm: number;
+    buildBlob: () => Blob;
+  }) => {
     if (exportBusy || dielineBusy) return;
     setDielineBusy(true);
-    const solved = solvedPackaging;
+    const { format, reserveModelId, fileBaseName, widthMm, heightMm, buildBlob } = params;
     const reservationKey = `reserve_${crypto.randomUUID().replaceAll("-", "")}`;
     let reserved = false;
     let chargedAmount = sitePricing.dielineCost;
@@ -2847,7 +2997,7 @@ export default function LabellabApp() {
         body: JSON.stringify({
           action: "dieline",
           idempotencyKey: reservationKey,
-          modelId: solved.templateId,
+          modelId: reserveModelId,
           format,
         }),
       });
@@ -2880,18 +3030,7 @@ export default function LabellabApp() {
       reserved = !isFree;
       recordDielineStarted();
 
-      const baseName = `hypermockup-${solved.templateId}-${Math.round(solved.params.lengthMm)}x${Math.round(solved.params.widthMm)}x${Math.round(solved.params.heightMm)}mm`;
-      let blob: Blob;
-      if (format === "svg") {
-        blob = new Blob([exportDielineSvg(solved, { side: packagingSurface })], { type: "image/svg+xml;charset=utf-8" });
-      } else if (format === "dxf") {
-        blob = new Blob([exportDielineDxf(solved, packagingSurface)], { type: "application/dxf;charset=utf-8" });
-      } else {
-        const bytes = exportDielinePdf(solved, packagingSurface);
-        const copy = new Uint8Array(bytes.byteLength);
-        copy.set(bytes);
-        blob = new Blob([copy], { type: "application/pdf" });
-      }
+      const blob = buildBlob();
 
       if (reserved) {
         const commitResponse = await fetch("/api/account/coin/commit", {
@@ -2909,7 +3048,7 @@ export default function LabellabApp() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `${baseName}.${format}`;
+      link.download = `${fileBaseName}.${format}`;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -2917,8 +3056,8 @@ export default function LabellabApp() {
       setToast(
         st.toasts.dielineDownloaded(
           format.toUpperCase(),
-          Math.round(solved.blankBounds.width),
-          Math.round(solved.blankBounds.height),
+          Math.round(widthMm),
+          Math.round(heightMm),
           chargedAmount,
         ),
       );
@@ -2939,16 +3078,209 @@ export default function LabellabApp() {
     }
   };
 
+  const downloadPackagingDieline = async (format: "svg" | "pdf" | "dxf") => {
+    const solved = solvedPackaging;
+    const baseName = `hypermockup-${solved.templateId}-${Math.round(solved.params.lengthMm)}x${Math.round(solved.params.widthMm)}x${Math.round(solved.params.heightMm)}mm`;
+    await executeVectorDielineDownload({
+      format,
+      reserveModelId: solved.templateId,
+      fileBaseName: baseName,
+      widthMm: solved.blankBounds.width,
+      heightMm: solved.blankBounds.height,
+      buildBlob: () => {
+        if (format === "svg") {
+          return new Blob([exportDielineSvg(solved, { side: packagingSurface })], { type: "image/svg+xml;charset=utf-8" });
+        }
+        if (format === "dxf") {
+          return new Blob([exportDielineDxf(solved, packagingSurface)], { type: "application/dxf;charset=utf-8" });
+        }
+        const bytes = exportDielinePdf(solved, packagingSurface);
+        const copy = new Uint8Array(bytes.byteLength);
+        copy.set(bytes);
+        return new Blob([copy], { type: "application/pdf" });
+      },
+    });
+  };
+
+  const downloadCupsPouchesDieline = async (format: "svg" | "pdf" | "dxf") => {
+    const doc = buildCupsPouchesDielineDocument(model.id, effectiveCupsDielinePart);
+    if (!doc) return;
+    await executeVectorDielineDownload({
+      format,
+      reserveModelId: doc.meta.reserveModelId,
+      fileBaseName: doc.meta.fileBaseName,
+      widthMm: doc.widthMm,
+      heightMm: doc.heightMm,
+      buildBlob: () => {
+        if (format === "svg") {
+          return new Blob([exportCupsPouchesDielineSvg(doc)], { type: "image/svg+xml;charset=utf-8" });
+        }
+        if (format === "dxf") {
+          return new Blob([exportCupsPouchesDielineDxf(doc)], { type: "application/dxf;charset=utf-8" });
+        }
+        const bytes = exportCupsPouchesDielinePdf(doc);
+        const copy = new Uint8Array(bytes.byteLength);
+        copy.set(bytes);
+        return new Blob([copy], { type: "application/pdf" });
+      },
+    });
+  };
+
   const selectPackagingCamera = (preset: PackagingCameraViewPreset) => {
     setPackagingCameraId(preset.id);
     sceneRef.current?.cameraAngles(preset.yawDeg, preset.pitchDeg, preset.fov ?? 32, true);
+  };
+
+  // --- Isolated Fashion & Apparel Handlers ---
+  const updateApparel = (patch: Partial<GarmentParams>, interactive = false) => {
+    if (exportBusy) return;
+    setApparelParams((current) => {
+      const next = { ...current, ...patch };
+      const subject = apparelSubjectRef.current;
+      if (subject) {
+        subject.syncParams(next, { interactive });
+        sceneRef.current?.refreshProceduralBounds(false);
+      }
+      return next;
+    });
+  };
+
+  const selectApparelTemplate = (templateId: GarmentTemplateId) => {
+    if (exportBusy) return;
+    const next = createDefaultGarmentParams(templateId);
+    setApparelParams(next);
+    const subject = apparelSubjectRef.current;
+    if (subject) {
+      subject.syncParams(next, { interactive: false });
+      sceneRef.current?.refreshProceduralBounds(true);
+      sceneRef.current?.cameraAngles(24, 8, 30, true);
+      setApparelCameraId("iso");
+    }
+  };
+
+  const selectApparelCamera = (preset: ApparelCameraPreset) => {
+    setApparelCameraId(preset.id);
+    sceneRef.current?.cameraAngles(preset.yawDeg, preset.pitchDeg, preset.fov, true);
+  };
+
+  const handleApparelHoverPart = useCallback((part: GarmentPartGroup | null) => {
+    setApparelHoverPart(part);
+    apparelSubjectRef.current?.setHighlightPart(part);
+  }, []);
+
+  const handleApparelUploadZone = (zoneId: GarmentPrintZoneId, file: File) => {
+    const objectUrl = URL.createObjectURL(file);
+    setApparelArtwork((prev) => {
+      const oldUrl = prev.zones[zoneId]?.imageUrl;
+      if (oldUrl?.startsWith("blob:")) URL.revokeObjectURL(oldUrl);
+      const nextZone: GarmentZoneArtwork = {
+        zoneId,
+        artworkName: file.name,
+        imageUrl: objectUrl,
+        scale: prev.zones[zoneId]?.scale ?? 0.72,
+        offsetX: prev.zones[zoneId]?.offsetX ?? 0,
+        offsetY: prev.zones[zoneId]?.offsetY ?? (zoneId === "front" ? 0.08 : 0.04),
+        rotationDeg: prev.zones[zoneId]?.rotationDeg ?? 0,
+        opacity: prev.zones[zoneId]?.opacity ?? 1,
+      };
+      const next: GarmentArtworkState = {
+        zones: { ...prev.zones, [zoneId]: nextZone },
+      };
+      apparelArtworkRef.current = next;
+      void apparelSubjectRef.current?.syncArtwork(next);
+      return next;
+    });
+  };
+
+  const handleApparelUpdateZone = (
+    zoneId: GarmentPrintZoneId,
+    patch: Partial<GarmentZoneArtwork>,
+  ) => {
+    setApparelArtwork((prev) => {
+      const existing = prev.zones[zoneId];
+      if (!existing) return prev;
+      const next: GarmentArtworkState = {
+        zones: { ...prev.zones, [zoneId]: { ...existing, ...patch } },
+      };
+      apparelArtworkRef.current = next;
+      void apparelSubjectRef.current?.syncArtwork(next);
+      return next;
+    });
+  };
+
+  const handleApparelClearZone = (zoneId: GarmentPrintZoneId) => {
+    setApparelArtwork((prev) => {
+      const oldUrl = prev.zones[zoneId]?.imageUrl;
+      if (oldUrl?.startsWith("blob:")) URL.revokeObjectURL(oldUrl);
+      const nextZones = { ...prev.zones };
+      delete nextZones[zoneId];
+      const next: GarmentArtworkState = { zones: nextZones };
+      apparelArtworkRef.current = next;
+      void apparelSubjectRef.current?.syncArtwork(next);
+      return next;
+    });
+  };
+
+  const handleApparelClearAll = () => {
+    setApparelArtwork((prev) => {
+      for (const z of Object.values(prev.zones)) {
+        if (z?.imageUrl?.startsWith("blob:")) URL.revokeObjectURL(z.imageUrl);
+      }
+      const next: GarmentArtworkState = { zones: {} };
+      apparelArtworkRef.current = next;
+      void apparelSubjectRef.current?.syncArtwork(next);
+      return next;
+    });
+  };
+
+  const downloadApparelPattern = (format: "svg" | "pdf" | "dxf") => {
+    const p = solvedApparel.params;
+    const sizeSlug = p.sizeCode === "custom" ? "custom" : p.sizeCode.toLowerCase();
+    const baseName = `labellab-${solvedApparel.templateCode.toLowerCase()}-${sizeSlug}-${Math.round(p.chestWidthCm)}x${Math.round(p.bodyLengthCm)}cm`;
+    let blob: Blob;
+    if (format === "svg") {
+      blob = new Blob(
+        [
+          exportApparelPatternSvg(solvedApparel, {
+            includeDimensions: true,
+            includePrintZones: true,
+            includeSeamAllowance: true,
+            includeNotches: true,
+            includeGrainlines: true,
+          }),
+        ],
+        { type: "image/svg+xml;charset=utf-8" },
+      );
+    } else if (format === "dxf") {
+      blob = new Blob([exportApparelPatternDxf(solvedApparel)], {
+        type: "application/dxf;charset=utf-8",
+      });
+    } else {
+      const bytes = exportApparelPatternPdf(solvedApparel);
+      const copy = new Uint8Array(bytes.byteLength);
+      copy.set(bytes);
+      blob = new Blob([copy], { type: "application/pdf" });
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${baseName}.${format}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setToast(`Downloaded 1:1 pattern ${baseName}.${format}`);
   };
 
   const exportPreview = async () => {
     if (!ready || exportBusy) return;
     setExportBusy(true);
     setRenderProgress(0);
-    const activeExportId = isPackaging ? packagingParams.templateId : model.id;
+    const activeExportId = isPackaging
+      ? packagingParams.templateId
+      : isApparel
+        ? apparelParams.templateId
+        : model.id;
     const expectedCost = resolveRenderCoinCost(settings.resolution, sitePricing.renderCost);
     const reservationKey = `reserve_${crypto.randomUUID().replaceAll("-", "")}`;
     let reserved = false;
@@ -3005,7 +3337,9 @@ export default function LabellabApp() {
       resultRef.current = url;
       const sizeSuffix = isPackaging
         ? `-${Math.round(packagingParams.lengthMm)}x${Math.round(packagingParams.widthMm)}x${Math.round(packagingParams.heightMm)}mm`
-        : "";
+        : isApparel
+          ? `-${apparelParams.sizeCode.toLowerCase()}-${apparelParams.wrinkleMode}`
+          : "";
       setExportResult({ url, name: `hypermockup-${activeExportId}${sizeSuffix}-${settings.resolution}${settings.transparent ? "-transparent" : ""}.png` });
       setToast(st.toasts.imageReady);
     } catch (error) {
@@ -3033,10 +3367,23 @@ export default function LabellabApp() {
   };
   const selectTool = (tool: EditorTool) => {
     setActiveFamilyId(null);
+    if (tool === "sleeve") setCupsDielinePart("sleeve");
+    else if (tool === "label") setCupsDielinePart("label");
     setActiveTool((current) => (current === tool ? null : tool));
   };
   const reset = async () => {
     if (exportBusy) return;
+    if (isApparel) {
+      const defaults = createDefaultGarmentParams(apparelParams.templateId);
+      setApparelParams(defaults);
+      handleApparelClearAll();
+      apparelSubjectRef.current?.syncParams(defaults, { interactive: false });
+      sceneRef.current?.refreshProceduralBounds(true);
+      sceneRef.current?.cameraAngles(24, 8, 30, true);
+      setApparelCameraId("iso");
+      setToast(st.toasts.restoredTemplateDefaults(activeApparelTemplate.code));
+      return;
+    }
     if (isPackaging) {
       setPackagingFoldPlaying(false);
       packagingSubjectRef.current?.setFoldPlaying(false);
@@ -3131,9 +3478,26 @@ export default function LabellabApp() {
     { id: "scene", label: st.rail.design, title: st.rail.headingBoxDesign, icon: Palette },
   ];
 
+  const apparelRailItems: ReadonlyArray<{
+    id: ApparelTool;
+    label: string;
+    title: string;
+    icon: typeof Ruler;
+  }> = [
+    { id: "apparel-size", label: st.rail.apparelSize, title: st.rail.headingApparelSize(activeApparelTemplate.code), icon: Ruler },
+    { id: "apparel-drape", label: st.rail.apparelDrape, title: st.rail.headingApparelDrape, icon: Waves },
+    { id: "apparel-fabric", label: st.rail.apparelFabric, title: st.rail.headingApparelFabric, icon: Layers },
+    { id: "apparel-pattern", label: st.rail.apparelPattern, title: st.rail.headingApparelPattern, icon: FileCode2 },
+    { id: "apparel-print", label: st.rail.apparelPrint, title: st.rail.headingApparelPrint, icon: Palette },
+  ];
+
   // Resolve effective active tool if switching models/templates hides a part (e.g. liquid on aluminum cans).
   const effectiveTool: EditorTool | null = (() => {
     if (!activeTool || activeTool === "models") return activeTool;
+    if (isApparel) {
+      if (apparelRailItems.some((item) => item.id === activeTool)) return activeTool;
+      return "apparel-size";
+    }
     if (isPackaging) {
       if (packagingRailItems.some((item) => item.id === activeTool)) return activeTool;
       return "pkg-size";
@@ -3144,7 +3508,9 @@ export default function LabellabApp() {
 
   const isControlsOpen = effectiveTool !== null && effectiveTool !== "models";
   const controlsToolGroup: "scene" | "materials" =
-    effectiveTool === "scene" || effectiveTool === "backdrop" ? "scene" : "materials";
+    effectiveTool === "scene" || effectiveTool === "backdrop" || effectiveTool === "apparel-print"
+      ? "scene"
+      : "materials";
 
   const activeBeveragePart: PropertiesPart =
     effectiveTool === "liquid" ||
@@ -3173,7 +3539,30 @@ export default function LabellabApp() {
             ? "procad"
             : "size";
 
+  const activeApparelSection: ApparelInspectorSection =
+    effectiveTool === "apparel-drape"
+      ? "drape"
+      : effectiveTool === "apparel-fabric"
+        ? "fabric"
+        : effectiveTool === "apparel-pattern"
+          ? "pattern"
+          : "size";
+
   const controlsHeading = (() => {
+    if (isApparel) {
+      switch (effectiveTool) {
+        case "apparel-drape":
+          return { icon: Waves, title: st.rail.headingApparelDrape };
+        case "apparel-fabric":
+          return { icon: Layers, title: st.rail.headingApparelFabric };
+        case "apparel-pattern":
+          return { icon: FileCode2, title: st.rail.headingApparelPattern };
+        case "apparel-print":
+          return { icon: Palette, title: st.rail.headingApparelPrint };
+        default:
+          return { icon: Ruler, title: st.rail.headingApparelSize(activeApparelTemplate.code) };
+      }
+    }
     if (isPackaging) {
       switch (effectiveTool) {
         case "pkg-pack":
@@ -3278,7 +3667,7 @@ export default function LabellabApp() {
       propsEl?.removeEventListener("scroll", onScroll);
       ro.disconnect();
     };
-  }, [effectiveTool, isPackaging, model.id, bottlePack.enabled]);
+  }, [effectiveTool, isPackaging, isApparel, model.id, bottlePack.enabled]);
 
   return (
     <main>
@@ -3297,10 +3686,12 @@ export default function LabellabApp() {
         <div className="workspace-heading">
           <div>
             <div className="eyebrow">
-              <span /> {isPackaging ? st.eyebrowPackaging : st.eyebrowBeverage}
+              <span /> {isApparel ? st.eyebrowApparel : isPackaging ? st.eyebrowPackaging : st.eyebrowBeverage}
             </div>
             <h1>
-              {isPackaging ? (
+              {isApparel ? (
+                <>{st.heroApparelLead}<span>{st.heroApparelAccent}</span></>
+              ) : isPackaging ? (
                 <>{st.heroPackagingLead}<span>{st.heroPackagingAccent}</span></>
               ) : (
                 <>{st.heroBeverageLead}<span>{st.heroBeverageAccent}</span></>
@@ -3323,22 +3714,41 @@ export default function LabellabApp() {
                   type="button"
                   className={effectiveTool === "models" ? "is-active" : ""}
                   aria-pressed={effectiveTool === "models"}
-                  aria-label={isPackaging ? st.rail.templates : st.rail.models}
-                  title={isPackaging ? st.library.boxTemplates : st.library.modelLibrary}
+                  aria-label={isApparel ? st.rail.apparelGarments : isPackaging ? st.rail.templates : st.rail.models}
+                  title={isApparel ? st.library.apparelTemplates : isPackaging ? st.library.boxTemplates : st.library.modelLibrary}
                   onClick={() => selectTool("models")}
                 >
-                  {isPackaging ? <Package size={18} /> : <Box size={18} />}
-                  <span>{isPackaging ? st.rail.templates : st.rail.models}</span>
+                  {isApparel ? <Shirt size={18} /> : isPackaging ? <Package size={18} /> : <Box size={18} />}
+                  <span>{isApparel ? st.rail.apparelGarments : isPackaging ? st.rail.templates : st.rail.models}</span>
                 </button>
               </div>
               <div
                 ref={railPropsRef}
                 className="editor-rail-card editor-rail-props"
                 role="group"
-                aria-label={isPackaging ? "Box & CAD controls" : "Product properties"}
+                aria-label={isApparel ? "Apparel controls" : isPackaging ? "Box & CAD controls" : "Product properties"}
               >
-                {isPackaging
-                  ? packagingRailItems.map((item) => {
+                {isApparel
+                  ? apparelRailItems.map((item) => {
+                      const Icon = item.icon;
+                      const active = effectiveTool === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className={active ? "is-active" : ""}
+                          aria-pressed={active}
+                          aria-label={item.label}
+                          title={item.title}
+                          onClick={() => selectTool(item.id)}
+                        >
+                          <Icon size={17} aria-hidden="true" />
+                          <span>{item.label}</span>
+                        </button>
+                      );
+                    })
+                  : isPackaging
+                    ? packagingRailItems.map((item) => {
                       const Icon = item.icon;
                       const active = effectiveTool === item.id;
                       return (
@@ -3407,12 +3817,19 @@ export default function LabellabApp() {
               aria-hidden={effectiveTool !== "models"}
             >
               <div className="panel-title">
-                <h2>{isPackaging ? st.library.boxTemplates : st.library.modelLibrary}</h2>
+                <h2>{isApparel ? st.library.apparelTemplates : isPackaging ? st.library.boxTemplates : st.library.modelLibrary}</h2>
                 {activeTool === "models" && (
-                  <span className="count-badge">{isPackaging ? PACKAGING_TEMPLATES.length : domainModelFamilies.length}</span>
+                  <span className="count-badge">{isApparel ? APPAREL_TEMPLATES.length : isPackaging ? PACKAGING_TEMPLATES.length : domainModelFamilies.length}</span>
                 )}
               </div>
-              {activeTool === "models" && isPackaging ? (
+              {activeTool === "models" && isApparel ? (
+                <ApparelLibrary
+                  activeTemplateId={apparelParams.templateId}
+                  tone={studio ? "neutral" : settings.style}
+                  disabled={exportBusy}
+                  onSelectTemplate={selectApparelTemplate}
+                />
+              ) : activeTool === "models" && isPackaging ? (
                 <PackagingLibrary
                   activeTemplateId={packagingParams.templateId}
                   tone={studio ? "neutral" : settings.style}
@@ -3508,7 +3925,7 @@ export default function LabellabApp() {
                   )}
                 </>
               ) : null}
-              {!isPackaging && activeTool === "models" && libraryPageCount > 1 && (
+              {!isPackaging && !isApparel && activeTool === "models" && libraryPageCount > 1 && (
                 <div className={`library-bottom ${modelLibrary.footer}`}>
                   <nav className={modelLibrary.pagination} aria-label="Model library pages">
                     <button type="button" aria-label="Previous model page" aria-controls="model-library-grid"
@@ -3525,7 +3942,7 @@ export default function LabellabApp() {
               )}
             </aside>
 
-            {!isPackaging && variantsOpen && activeFamily && (
+            {!isPackaging && !isApparel && variantsOpen && activeFamily && (
                 <ModelVariantsPanel
                   family={activeFamily}
                   modelId={model.id}
@@ -3547,7 +3964,50 @@ export default function LabellabApp() {
                   <div className="product-highlight" aria-hidden="true" />
                 )}
                 <div className="scene-area">
-                  {isPackaging ? (
+                  {isApparel ? (
+                    <div
+                      className={`${pkgStyles.splitContainer} ${apparelViewMode !== "3d" ? pkgStyles.splitContainerInset : ""}`}
+                      style={
+                        {
+                          "--pkg-left-inset": effectiveTool ? "372px" : "88px",
+                          "--pkg-right-inset": apparelViewMode === "2d" ? "312px" : "306px",
+                        } as CSSProperties
+                      }
+                    >
+                      {(apparelViewMode === "split" || apparelViewMode === "2d") && (
+                        <ApparelDielineViewport
+                          solved={solvedApparel}
+                          fullWidth={apparelViewMode === "2d"}
+                          highlightPartGroup={apparelHoverPart}
+                          disabled={exportBusy}
+                          onChangeUnit={(unit) => updateApparel({ unit }, false)}
+                          onSelectZone={(zoneId) => {
+                            setApparelSelectedZone(zoneId);
+                            setActiveTool("apparel-print");
+                          }}
+                          onDownloadPattern={(fmt) => downloadApparelPattern(fmt)}
+                        />
+                      )}
+                      <div className={apparelViewMode === "2d" ? pkgStyles.splitPane3DHidden : pkgStyles.splitPane3D}>
+                        <SceneCanvas
+                          ref={sceneRef}
+                          model={model}
+                          proceduralSubject={apparelSubject}
+                          subjectName={activeApparelTemplate.name}
+                          qualityPreference={qualityPreference}
+                          onQualityChange={setQualityReport}
+                          settings={settings}
+                          artwork={artwork}
+                          artworkEditing={artworkEditing || saveDialogOpen}
+                          deferSelection={!hydrated}
+                          onStatus={handleSceneStatus}
+                          renderCanvasRef={renderCanvasRef}
+                          onHoverTarget={handleSceneHoverTarget}
+                          onPickTarget={handleScenePickTarget}
+                        />
+                      </div>
+                    </div>
+                  ) : isPackaging ? (
                     <div
                       className={`${pkgStyles.splitContainer} ${packagingViewMode !== "3d" ? pkgStyles.splitContainerInset : ""}`}
                       style={
@@ -3616,10 +4076,18 @@ export default function LabellabApp() {
                   )}
                 </div>
               </div>
-              {hoverTarget && !activeArtworkTarget && !saveDialogOpen && !modal && !artworkEditing && !(isPackaging && packagingViewMode === "2d") && (
+              {hoverTarget && !activeArtworkTarget && !saveDialogOpen && !modal && !artworkEditing && !(isPackaging && packagingViewMode === "2d") && !(isApparel && apparelViewMode === "2d") && (
                 <div className={pkgStyles.hoverPill} role="status" aria-live="polite">
                   <MousePointerClick size={14} aria-hidden="true" color="#60a5fa" />
-                  {hoverTarget.kind === "packaging-face" ? (
+                  {hoverTarget.kind === "apparel-zone" ? (
+                    <>
+                      <span className={pkgStyles.hoverPillAccent}>{hoverTarget.shortCode}</span>
+                      <span>
+                        {hoverTarget.label} ({hoverTarget.widthCm} × {hoverTarget.heightCm} cm)
+                      </span>
+                      <span className={pkgStyles.hoverPillHint}>{st.viewport.hoverClickReplace}</span>
+                    </>
+                  ) : hoverTarget.kind === "packaging-face" ? (
                     <>
                       <span className={pkgStyles.hoverPillAccent}>
                         {hoverTarget.surface === "outside" ? st.viewport.hoverOutside : st.viewport.hoverInside}
@@ -3684,7 +4152,12 @@ export default function LabellabApp() {
                             : item.id === "apparel"
                               ? st.domains.apparel
                               : st.domains.beverage;
-                      const badge = item.badge === "SOON" ? st.domains.soon : item.badge;
+                      const badge =
+                        item.badge === "SOON" || item.badge === "Soon"
+                          ? st.domains.soon
+                          : item.badge === "New"
+                            ? st.domains.newBadge
+                            : item.badge;
                       return (
                         <button
                           key={item.id}
@@ -3712,7 +4185,7 @@ export default function LabellabApp() {
                   </div>
                 </div>
                 <div className="vertical-tools">
-                  {!(isPackaging && packagingViewMode === "2d") && (
+                  {!(isPackaging && packagingViewMode === "2d") && !(isApparel && apparelViewMode === "2d") && (
                     <div className="camera-dpad" aria-label="Camera navigation">
                       <button
                         type="button"
@@ -3829,7 +4302,37 @@ export default function LabellabApp() {
                   />
                 </div>
                 <div className="stage-bottom" data-tour="camera-controls">
-                  {isPackaging ? (
+                  {isApparel ? (
+                    <ApparelBottomDock
+                      wrinkleMode={apparelParams.wrinkleMode}
+                      viewMode={apparelViewMode}
+                      showDimensions={apparelParams.showDimensions}
+                      showPrintGuides={apparelParams.showPrintGuides}
+                      activeCameraId={apparelCameraId}
+                      unit={apparelParams.unit}
+                      disabled={exportBusy}
+                      onChangeWrinkleMode={(mode) => updateApparel({ wrinkleMode: mode }, false)}
+                      onViewModeChange={(mode) => {
+                        setApparelViewMode(mode);
+                        if (mode === "2d") setHoverTarget(null);
+                      }}
+                      onToggleDimensions={() => {
+                        const next = !apparelParams.showDimensions;
+                        setApparelParams((cur) => ({ ...cur, showDimensions: next }));
+                        apparelSubjectRef.current?.setDimensionsVisible(next);
+                        sceneRef.current?.requestFrame();
+                      }}
+                      onTogglePrintGuides={() =>
+                        updateApparel({ showPrintGuides: !apparelParams.showPrintGuides }, false)
+                      }
+                      onSelectCamera={selectApparelCamera}
+                      onZoom={(factor) => sceneRef.current?.zoom(factor)}
+                      onResetCamera={() => {
+                        setApparelCameraId("iso");
+                        sceneRef.current?.cameraAngles(24, 8, 30, true);
+                      }}
+                    />
+                  ) : isPackaging ? (
                     <PackagingBottomDock
                       foldProgress={packagingParams.foldProgress}
                       lidOpenMinFold={activePackagingTemplate.lidOpenMinFold}
@@ -3934,7 +4437,42 @@ export default function LabellabApp() {
                   <ControlsHeadingIcon size={16} aria-hidden="true" /> {controlsHeading.title}
                 </h2>
               </div>
-              {isPackaging ? (
+              {isApparel ? (
+                <>
+                  {effectiveTool === "apparel-print" && (
+                    <section className="control-section" data-tool-section="scene">
+                      <ApparelArtworkPanel
+                        solved={solvedApparel}
+                        artwork={apparelArtwork}
+                        selectedZone={apparelSelectedZone}
+                        tone={studio ? "studio" : settings.style}
+                        disabled={exportBusy}
+                        onSelectZone={setApparelSelectedZone}
+                        onUploadZoneImage={handleApparelUploadZone}
+                        onUpdateZoneTransform={handleApparelUpdateZone}
+                        onClearZone={handleApparelClearZone}
+                        onClearAll={handleApparelClearAll}
+                      />
+                    </section>
+                  )}
+                  {isControlsOpen && effectiveTool !== "apparel-print" && (
+                    <section className="control-section" data-tool-section="materials">
+                      <ApparelInspector
+                        params={apparelParams}
+                        solved={solvedApparel}
+                        activeSection={activeApparelSection}
+                        tone={studio ? "studio" : settings.style}
+                        disabled={exportBusy}
+                        onChange={updateApparel}
+                        onReset={() => void reset()}
+                        onHoverPart={handleApparelHoverPart}
+                        onDownloadPattern={downloadApparelPattern}
+                        onOpen2DView={() => setApparelViewMode("split")}
+                      />
+                    </section>
+                  )}
+                </>
+              ) : isPackaging ? (
                 <>
                   {effectiveTool === "scene" && (
                     <section className="control-section" data-tool-section="scene">
@@ -4375,14 +4913,37 @@ export default function LabellabApp() {
               result={exportResult}
               baseRenderCost={sitePricing.renderCost}
               dielineExport={
-                isPackaging
+                isApparel
                   ? {
+                      cost: 0,
+                      busy: false,
+                      templateCode: `${activeApparelTemplate.code} · ${apparelParams.sizeCode.toUpperCase()}`,
+                      onDownload: (fmt) => downloadApparelPattern(fmt),
+                    }
+                  : isPackaging
+                    ? {
                       cost: sitePricing.dielineCost,
                       busy: dielineBusy,
                       templateCode: activePackagingTemplate.code,
                       onDownload: (fmt) => void downloadPackagingDieline(fmt),
                     }
-                  : undefined
+                  : isCupsPouches && activeCupsDielineMeta
+                    ? {
+                        cost: sitePricing.dielineCost,
+                        busy: dielineBusy,
+                        templateCode: activeCupsDielineMeta.templateCode,
+                        parts: activeCupsDielineMeta.hasSleeve
+                          ? [
+                              { id: "label", label: st.render.dielinePartCupWrap },
+                              { id: "sleeve", label: st.render.dielinePartCupSleeve },
+                            ]
+                          : undefined,
+                        activePartId: activeCupsDielineMeta.part,
+                        onSelectPart: (partId) =>
+                          setCupsDielinePart(partId === "sleeve" ? "sleeve" : "label"),
+                        onDownload: (fmt) => void downloadCupsPouchesDieline(fmt),
+                      }
+                    : undefined
               }
             />
           </div>
@@ -4473,7 +5034,7 @@ export default function LabellabApp() {
           </div>
         )}
       </dialog>
-      {activeArtworkTarget && isPackaging && (
+      {activeArtworkTarget && activeArtworkTarget.kind !== "apparel-zone" && isPackaging && (
         <PackagingFaceArtworkModal
           key={
             activeArtworkTarget.kind === "packaging-face"

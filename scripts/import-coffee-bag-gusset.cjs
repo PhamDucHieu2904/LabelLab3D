@@ -21,8 +21,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const { writeGlb, hash } = require('./lib/bottle-compression.cjs');
-const { compressDraco } = require('./lib/draco-bottle-compression.cjs');
+const { parseGlb, writeGlb, hash } = require('./lib/bottle-compression.cjs');
+const { compressDraco, decodeDracoPrimitives } = require('./lib/draco-bottle-compression.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const SOURCE_OBJ =
@@ -112,7 +112,9 @@ const SUBDIV_LEVEL = 1; // 2,382 quads -> 9,528 quads (19,056 silky-smooth Catmu
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const smoothstep = (e0, e1, x) => {
-  const t = clamp((x - e0) / Math.max(1e-8, e1 - e0), 0, 1);
+  const denom = e1 - e0;
+  if (Math.abs(denom) < 1e-8) return x < e0 ? 0 : 1;
+  const t = clamp((x - e0) / denom, 0, 1);
   return t * t * (3 - 2 * t);
 };
 
@@ -663,11 +665,14 @@ function buildCoffeeBagDielineSvg(spec) {
     `<line class="crease" x1="${(m.frontX0 + G * 0.5).toFixed(2)}" y1="${(H + G * 0.5).toFixed(2)}" x2="${(m.rightGussetX0 - G * 0.5).toFixed(2)}" y2="${(H + G * 0.5).toFixed(2)}"/>`,
   ];
 
-  // Top fin seal, bottom rim seal & 4 vertical corner quad-seal zones
+  // Top fin seal, bottom rim seal, folded bottom center fin & 4 vertical corner quad-seal zones
+  const bottomFinH = Number((G * 0.143).toFixed(2));
+  const bottomFinY = Number((H + G * 0.5 - bottomFinH * 0.16).toFixed(2));
   const sealZones = [
     `<rect class="seal" x="${m.frontX0}" y="0" width="${W}" height="${st}"/>`,
     `<rect class="seal" x="${m.backX0}" y="0" width="${W}" height="${st}"/>`,
     `<rect class="seal" x="0" y="${(H - sb).toFixed(2)}" width="${FW}" height="${sb}"/>`,
+    `<rect class="seal" x="${(m.frontX0 + sv).toFixed(2)}" y="${bottomFinY}" width="${(W - 2 * sv).toFixed(2)}" height="${bottomFinH}"/>`,
     `<rect class="seal" x="${m.frontX0}" y="0" width="${sv}" height="${H}"/>`,
     `<rect class="seal" x="${(m.rightGussetX0 - sv).toFixed(2)}" y="0" width="${sv}" height="${H}"/>`,
     `<rect class="seal" x="${m.backX0}" y="0" width="${sv}" height="${H}"/>`,
@@ -777,34 +782,582 @@ function assembleUncompressedGlb(parts) {
   );
 }
 
-async function main() {
-  assert.ok(fs.existsSync(SOURCE_OBJ), `Source OBJ missing: ${SOURCE_OBJ}`);
-  console.log(`Importing & subdividing ${SOURCE_OBJ} (Catmull-Clark level ${SUBDIV_LEVEL})...`);
+function sdRoundedRect(x, z, hx, hz, r) {
+  const qx = Math.abs(x) - (hx - r);
+  const qz = Math.abs(z) - (hz - r);
+  return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - r;
+}
 
-  const parsed = parseObj(SOURCE_OBJ);
-  const { quadPanels: initPanels, islandBounds } = classifyIslands(parsed.verts, parsed.uvs, parsed.quads);
-
-  let mesh = {
-    verts: parsed.verts,
-    uvs: parsed.uvs,
-    quads: parsed.quads,
-    quadPanels: initPanels,
-  };
-  for (let s = 0; s < SUBDIV_LEVEL; s++) {
-    mesh = catmullClarkSubdivide(mesh.verts, mesh.uvs, mesh.quads, mesh.quadPanels);
+/**
+ * Extract the exact ordered outer boundary loop of CoffeeBagBottom starting from the
+ * Back-Left corner (-X, -Z) and going Back -> Right -> Front -> Left (matching outward -Y winding).
+ */
+function extractBottomBoundaryLoop(pos, norm, uv, indices) {
+  const edgeCount = new Map();
+  const nextMap = new Map();
+  for (let i = 0; i < indices.length; i += 3) {
+    const tri = [indices[i], indices[i + 1], indices[i + 2]];
+    for (let k = 0; k < 3; k++) {
+      const a = tri[k];
+      const b = tri[(k + 1) % 3];
+      const key = a < b ? `${a}_${b}` : `${b}_${a}`;
+      edgeCount.set(key, (edgeCount.get(key) || 0) + 1);
+    }
   }
-  console.log(`Subdivided mesh: ${mesh.verts.length} verts, ${mesh.quads.length} quads (${mesh.quads.length * 2} tris)`);
+  for (let i = 0; i < indices.length; i += 3) {
+    const tri = [indices[i], indices[i + 1], indices[i + 2]];
+    for (let k = 0; k < 3; k++) {
+      const a = tri[k];
+      const b = tri[(k + 1) % 3];
+      const key = a < b ? `${a}_${b}` : `${b}_${a}`;
+      if (edgeCount.get(key) === 1) nextMap.set(a, b);
+    }
+  }
 
-  const normVerts = normalizeToBaseSpec(mesh.verts, BASE_SPEC);
-  const weldedNorms = computeWeldedNormals(normVerts, mesh.quads);
-  const parts = buildPanelParts(
-    normVerts,
-    weldedNorms,
-    mesh.uvs,
-    mesh.quads,
-    mesh.quadPanels,
-    islandBounds,
-    BASE_SPEC,
+  const startRaw = nextMap.keys().next().value;
+  const rawLoop = [];
+  let cur = startRaw;
+  while (rawLoop.length < nextMap.size + 4) {
+    rawLoop.push(cur);
+    cur = nextMap.get(cur);
+    if (cur === startRaw || cur === undefined) break;
+  }
+  assert.equal(cur, startRaw, 'CoffeeBagBottom outer boundary loop must be closed');
+
+  // Rotate to start cleanly at the Back-Left (-X, -Z) 45° corner vertex
+  let bestCornerIdx = 0;
+  let bestScore = Infinity;
+  for (let i = 0; i < rawLoop.length; i++) {
+    const vi = rawLoop[i];
+    const x = pos[vi * 3] * 1000;
+    const z = pos[vi * 3 + 2] * 1000;
+    const score = x / 42.5 + z / 30.0;
+    if (score < bestScore) {
+      bestScore = score;
+      bestCornerIdx = i;
+    }
+  }
+
+  const ordered = [];
+  for (let i = 0; i < rawLoop.length; i++) {
+    const vi = rawLoop[(bestCornerIdx + i) % rawLoop.length];
+    ordered.push({
+      x: pos[vi * 3] * 1000,
+      y: pos[vi * 3 + 1] * 1000,
+      z: pos[vi * 3 + 2] * 1000,
+      nx: norm[vi * 3],
+      ny: norm[vi * 3 + 1],
+      nz: norm[vi * 3 + 2],
+      u: uv[vi * 2],
+      v: uv[vi * 2 + 1],
+    });
+  }
+
+  const dx = ordered[4].x - ordered[0].x;
+  assert.ok(dx > 0, `Expected Back edge to progress +X, got dx=${dx}`);
+
+  const findCorner = (sx, sz) => {
+    let bi = 0;
+    let bs = -Infinity;
+    for (let i = 0; i < ordered.length; i++) {
+      const s = (ordered[i].x / 42.5) * sx + (ordered[i].z / 30.0) * sz;
+      if (s > bs) {
+        bs = s;
+        bi = i;
+      }
+    }
+    return bi;
+  };
+  return { ordered, corners: [0, findCorner(1, -1), findCorner(1, 1), findCorner(-1, 1)] };
+}
+
+/**
+ * Evaluate authentic folded laminated coffee-bag bottom relief yMm (mm) at (xMm, zMm):
+ * - Smooth standing perimeter heat-seal rim resting flush at Y = 0.000 mm with a subtle continuous
+ *   thermal weld border impression line.
+ * - Soft-beveled ~1.35 mm folded recess into the block-bottom cavity (strictly inside body walls).
+ * - Four crisp 45° diagonal gusset folds separating overlapping Front/Back trapezoidal panels from
+ *   tucked Left/Right triangular side-gusset ears, plus subtle filled-bag pillowing.
+ * - Authentic folded horizontal center heat-seal fin (~8.6 mm wide, ~0.62 mm multi-layer thickness)
+ *   spanning cleanly across the cavity with crisp fold hinge, overhanging cut-edge lip, and fine
+ *   transverse thermal heat-seal crimp ribs.
+ */
+function evaluateSculptedBottomY(xMm, zMm, geomCtx) {
+  const { cx, cz, cavHx, cavHz, cavR } = geomCtx;
+  const xl = xMm - cx;
+  const zl = zMm - cz;
+
+  const sdCav = sdRoundedRect(xl, zl, cavHx, cavHz, cavR);
+  const recessFrac = smoothstep(0.75, -1.15, sdCav);
+
+  // Smooth standing perimeter heat-seal rim (dead flush on Y = 0.000 mm) + thermal weld line
+  const rimWeldLine = 0.14 * Math.exp(-Math.pow((sdCav - 1.25) / 0.42, 2));
+  const rimFlatBand = 0.05 * smoothstep(1.6, 2.8, sdCav) * (1 - smoothstep(3.6, 4.6, sdCav));
+  const yRim = rimWeldLine + rimFlatBand;
+
+  if (recessFrac <= 1e-5) {
+    return yRim;
+  }
+
+  // Folded block-bottom cavity geometry (exact 45° gusset corner folds to (±xJ, 0))
+  const hxEff = cavHx - 0.6;
+  const hzEff = cavHz - 0.6;
+  const xJ = Math.max(4.0, hxEff - hzEff);
+
+  const triCoord = Math.abs(xl) - xJ - Math.abs(zl);
+  const dDiag = triCoord * Math.SQRT1_2;
+
+  const wallFade = smoothstep(-0.25, -2.2, sdCav);
+  const diagActive = smoothstep(xJ - 2.0, xJ + 0.6, Math.abs(xl)) * wallFade;
+
+  const flapLayerStep =
+    0.48 *
+    smoothstep(-0.55, 0.55, dDiag) *
+    smoothstep(xJ - 1.4, xJ + 1.2, Math.abs(xl));
+  const diagTuckGroove = 0.44 * Math.exp(-Math.pow((dDiag - 0.24) / 0.52, 2)) * diagActive;
+  const diagEdgeRoll = -0.18 * Math.exp(-Math.pow((dDiag + 0.88) / 1.15, 2)) * diagActive;
+
+  const triInteriorMask = smoothstep(xJ - 0.4, xJ + 2.8, Math.abs(xl)) * wallFade;
+  const earCenterCrease = 0.38 * Math.exp(-Math.pow(zl / 0.65, 2)) * triInteriorMask;
+
+  // Gentle filled-bag weight pillowing & flexible film relaxation on Front/Back trapezoids
+  const fbMask = 1 - smoothstep(-1.0, 0.9, dDiag);
+  const nx = clamp(xl / hxEff, -1, 1);
+  const nz = clamp(zl / hzEff, -1, 1);
+  const pillow =
+    -0.42 *
+    fbMask *
+    Math.pow(Math.max(0, 1 - nx * nx), 0.72) *
+    Math.pow(Math.max(0, 1 - nz * nz), 0.72) *
+    wallFade;
+  const softFilmWave =
+    wallFade *
+    fbMask *
+    (0.08 * Math.sin(xl * 0.21 + (zl > 0 ? 0.5 : -0.7)) * Math.cos(zl * 0.24) +
+      0.04 * Math.sin(xl * 0.38 - zl * 0.30));
+
+  const yFloor =
+    1.36 +
+    flapLayerStep +
+    diagTuckGroove +
+    diagEdgeRoll +
+    earCenterCrease +
+    pillow +
+    softFilmWave;
+
+  // Folded transverse center heat-seal fin (hinge at +1.4 mm, cut edge at -7.2 mm -> 8.6 mm width)
+  const zHinge = 1.4;
+  const zCut = -7.2;
+  const finBackProgress = clamp((zHinge - zl) / Math.max(1e-4, zHinge - zCut), 0, 1);
+  const xFinHalfAtZ = 36.8 - 3.4 * finBackProgress;
+
+  const maskX = 1 - smoothstep(xFinHalfAtZ - 0.55, xFinHalfAtZ + 0.35, Math.abs(xl));
+  const maskZFront = 1 - smoothstep(zHinge - 0.55, zHinge + 0.35, zl);
+  const maskZBack = smoothstep(zCut - 0.22, zCut + 0.35, zl);
+  const finMask = maskX * maskZFront * maskZBack * smoothstep(-0.05, -0.95, sdCav);
+
+  const finSpanX = 1 - smoothstep(xFinHalfAtZ - 0.1, xFinHalfAtZ + 1.4, Math.abs(xl));
+  const hingeCrease = 0.50 * Math.exp(-Math.pow((zl - (zHinge + 0.48)) / 0.50, 2)) * finSpanX * wallFade;
+  const cutEdgeShadow = 0.36 * Math.exp(-Math.pow((zl - (zCut - 0.46)) / 0.55, 2)) * finSpanX * wallFade;
+  const endBandZ =
+    smoothstep(zCut - 0.40, zCut + 0.40, zl) *
+    (1 - smoothstep(zHinge - 0.30, zHinge + 0.40, zl));
+  const endShadow =
+    0.26 * Math.exp(-Math.pow((Math.abs(xl) - (xFinHalfAtZ + 0.42)) / 0.52, 2)) * endBandZ * wallFade;
+
+  const finFoldCrown = -0.10 * Math.exp(-Math.pow((zl - (zHinge - 0.55)) / 0.68, 2));
+  const finOrganicRelax = 0.05 * Math.sin(xl * 0.13 + 0.4) * (1 - smoothstep(26, 35, Math.abs(xl)));
+
+  // Fine industrial transverse thermal heat-seal crimp ribs across the folded fin face
+  const finCrimpEnvZ =
+    smoothstep(zCut + 0.45, zCut + 1.05, zl) *
+    (1 - smoothstep(zHinge - 1.40, zHinge - 0.75, zl));
+  const finCrimpEnvX = 1 - smoothstep(xFinHalfAtZ - 1.8, xFinHalfAtZ - 0.6, Math.abs(xl));
+  const finPitch = 2.2;
+  const finRib = Math.pow(0.5 * (1 - Math.cos((xl * Math.PI * 2) / finPitch)), 0.90);
+  const finBorderLine =
+    0.10 * Math.exp(-Math.pow((zl - (zCut + 0.72)) / 0.25, 2)) +
+    0.10 * Math.exp(-Math.pow((zl - (zHinge - 1.15)) / 0.25, 2));
+  const backTubeStep = 0.09 * smoothstep(-0.50, 0.50, xl) * (1 - smoothstep(14, 28, Math.abs(xl)));
+
+  const yFinSurface =
+    0.56 +
+    finFoldCrown +
+    finOrganicRelax +
+    0.18 * finRib * finCrimpEnvZ * finCrimpEnvX +
+    finBorderLine * finCrimpEnvX +
+    backTubeStep;
+
+  const yCavityWithCreases = yFloor + hingeCrease + cutEdgeShadow + endShadow;
+  const yCavity = yCavityWithCreases * (1 - finMask) + yFinSurface * finMask;
+
+  return Math.max(0, yRim * (1 - recessFrac) + yCavity * recessFrac);
+}
+
+function buildAdaptiveCoords(stops) {
+  const out = [];
+  for (let s = 0; s < stops.length - 1; s++) {
+    const [a, count] = stops[s];
+    const [b] = stops[s + 1];
+    for (let i = s === 0 ? 0 : 1; i <= count; i++) {
+      out.push(a + ((b - a) * i) / count);
+    }
+  }
+  return out;
+}
+
+/**
+ * Rebuild CoffeeBagBottom with a 100% watertight, high-resolution sculpted folded bottom mesh
+ * stitched bit-for-bit to the exact 112 outer perimeter vertices of the base coffee bag.
+ */
+function buildSculptedCoffeeBagBottom(origBottom, spec) {
+  const m = computeDielineMetrics(spec);
+  const { ordered: loop0, corners } = extractBottomBoundaryLoop(
+    origBottom.pos,
+    origBottom.norm,
+    origBottom.uv,
+    origBottom.indices,
+  );
+  const N0 = loop0.length;
+  const [cBL, cBR, cFR, cFL] = corners;
+  const nBack0 = cBR - cBL;
+  const nRight0 = cFR - cBR;
+  const nFront0 = cFL - cFR;
+  const nLeft0 = N0 - cFL;
+  assert.equal(nBack0, nFront0, 'Symmetric Back/Front boundary segments');
+  assert.equal(nRight0, nLeft0, 'Symmetric Left/Right boundary segments');
+
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const p of loop0) {
+    if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+    if (p.z < minZ) minZ = p.z; if (p.z > maxZ) maxZ = p.z;
+  }
+  const cx = 0.5 * (minX + maxX);
+  const cz = 0.5 * (minZ + maxZ);
+
+  const geomCtx = {
+    cx,
+    cz,
+    cavHx: 37.3,
+    cavHz: 23.5,
+    cavR: 3.0,
+  };
+
+  const evalUv = (xMm, zMm) => {
+    const uNorm = clamp((xMm - minX) / Math.max(1e-4, maxX - minX), 0, 1);
+    const vNorm = clamp((maxZ - zMm) / Math.max(1e-4, maxZ - minZ), 0, 1);
+    return [
+      (m.frontX0 + uNorm * spec.widthMm) / m.frameWidthMm,
+      (m.bottomY0 + vNorm * spec.gussetMm) / m.frameHeightMm,
+    ];
+  };
+
+  const inNorm0 = loop0.map((p, i) => {
+    const prev = loop0[(i - 1 + N0) % N0];
+    const next = loop0[(i + 1) % N0];
+    const tx = next.x - prev.x;
+    const tz = next.z - prev.z;
+    let nx = -tz;
+    let nz = tx;
+    const len = Math.hypot(nx, nz) || 1;
+    return [nx / len, nz / len];
+  });
+
+  const multX = 4;
+  const multZ = 3;
+  const NX = nBack0 * multX;
+  const NZ = nRight0 * multZ;
+  const NHi = 2 * (NX + NZ);
+
+  const gridHx = 37.9;
+  const gridHz = 24.1;
+
+  const xs = buildAdaptiveCoords([
+    [cx - gridHx, 5],
+    [cx - 35.5, 110],
+    [cx + 35.5, 5],
+    [cx + gridHx, 0],
+  ]);
+  assert.equal(xs.length, NX + 1);
+
+  const zs = buildAdaptiveCoords([
+    [cz - gridHz, 5],
+    [cz - 21.5, 14],
+    [cz - 8.8, 12],
+    [cz - 5.6, 12],
+    [cz - 0.2, 12],
+    [cz + 3.0, 18],
+    [cz + 21.5, 5],
+    [cz + gridHz, 0],
+  ]);
+  assert.equal(zs.length, NZ + 1);
+
+  const posList = [];
+  const uvList = [];
+  const idxList = [];
+  const addV = (xMm, yMm, zMm, u, v) => {
+    const id = posList.length / 3;
+    posList.push(xMm / 1000, yMm / 1000, zMm / 1000);
+    uvList.push(u, v);
+    return id;
+  };
+
+  // Ring 0: exact 112 outer boundary vertices stitched to the 4 body panels
+  const ring0Ids = [];
+  for (let i = 0; i < N0; i++) {
+    const p = loop0[i];
+    ring0Ids.push(addV(p.x, p.y, p.z, p.u, p.v));
+  }
+
+  // Ring 0b & Ring 1: authentic convex rounded outer rim lip (+0.06 mm outward crown) curving down to flat Y = 0.000 mm
+  const ring0bIds = [];
+  for (let i = 0; i < N0; i++) {
+    const p = loop0[i];
+    const [inx, inz] = inNorm0[i];
+    const x = p.x - inx * 0.06;
+    const z = p.z - inz * 0.06;
+    const [u, v] = evalUv(x, z);
+    ring0bIds.push(addV(x, p.y * 0.45, z, u, v));
+  }
+
+  const ring1Pts = [];
+  const ring1Ids = [];
+  for (let i = 0; i < N0; i++) {
+    const p = loop0[i];
+    const [inx, inz] = inNorm0[i];
+    const x = p.x + inx * 0.22;
+    const z = p.z + inz * 0.22;
+    const [u, v] = evalUv(x, z);
+    ring1Pts.push({ x, z, u, v });
+    ring1Ids.push(addV(x, 0.0, z, u, v));
+  }
+
+  const stitchSameCountRings = (outerIds, innerIds) => {
+    const n = outerIds.length;
+    for (let i = 0; i < n; i++) {
+      const ni = (i + 1) % n;
+      const a = outerIds[i];
+      const b = outerIds[ni];
+      const ai = innerIds[i];
+      const bi = innerIds[ni];
+      idxList.push(a, b, bi, a, bi, ai);
+    }
+  };
+  stitchSameCountRings(ring0Ids, ring0bIds);
+  stitchSameCountRings(ring0bIds, ring1Ids);
+
+  const gridPerimCoords = [];
+  for (let ix = 0; ix < NX; ix++) gridPerimCoords.push([xs[ix], zs[0]]);
+  for (let iz = 0; iz < NZ; iz++) gridPerimCoords.push([xs[NX], zs[iz]]);
+  for (let ix = NX; ix > 0; ix--) gridPerimCoords.push([xs[ix], zs[NZ]]);
+  for (let iz = NZ; iz > 0; iz--) gridPerimCoords.push([xs[0], zs[iz]]);
+
+  const sideMults = [
+    { start: cBL, count: nBack0, mult: multX },
+    { start: cBR, count: nRight0, mult: multZ },
+    { start: cFR, count: nFront0, mult: multX },
+    { start: cFL, count: nLeft0, mult: multZ },
+  ];
+  const outerSubPts = [];
+  const hiToRing1Edge = [];
+  for (const seg of sideMults) {
+    for (let k = 0; k < seg.count; k++) {
+      const iA = (seg.start + k) % N0;
+      const iB = (seg.start + k + 1) % N0;
+      const pA = ring1Pts[iA];
+      const pB = ring1Pts[iB];
+      hiToRing1Edge.push({ iA, iB, hiStart: outerSubPts.length, mult: seg.mult });
+      for (let mStep = 0; mStep < seg.mult; mStep++) {
+        const f = mStep / seg.mult;
+        outerSubPts.push([pA.x + (pB.x - pA.x) * f, pA.z + (pB.z - pA.z) * f]);
+      }
+    }
+  }
+
+  const rimT = [0.14, 0.32, 0.50, 0.66, 0.78, 0.88, 0.95];
+  const rimRingIds = [];
+  for (const t of rimT) {
+    const ids = [];
+    for (let i = 0; i < NHi; i++) {
+      const [ox, oz] = outerSubPts[i];
+      const [gx, gz] = gridPerimCoords[i];
+      const x = ox + (gx - ox) * t;
+      const z = oz + (gz - oz) * t;
+      const y = t <= 0.15 ? 0.0 : evaluateSculptedBottomY(x, z, geomCtx);
+      const [u, v] = evalUv(x, z);
+      ids.push(addV(x, y, z, u, v));
+    }
+    rimRingIds.push(ids);
+  }
+
+  // Planar 1->3/4 transition strictly on flat Y = 0 standing rim
+  const ring2Ids = rimRingIds[0];
+  for (const e of hiToRing1Edge) {
+    const a = ring1Ids[e.iA];
+    const b = ring1Ids[e.iB];
+    const mid = Math.floor(e.mult / 2);
+    for (let s = 0; s < mid; s++) {
+      const i0 = ring2Ids[(e.hiStart + s) % NHi];
+      const i1 = ring2Ids[(e.hiStart + s + 1) % NHi];
+      idxList.push(a, i1, i0);
+    }
+    const iMid = ring2Ids[(e.hiStart + mid) % NHi];
+    idxList.push(a, b, iMid);
+    for (let s = mid; s < e.mult; s++) {
+      const i0 = ring2Ids[(e.hiStart + s) % NHi];
+      const i1 = ring2Ids[(e.hiStart + s + 1) % NHi];
+      idxList.push(b, i1, i0);
+    }
+  }
+
+  for (let r = 0; r < rimRingIds.length - 1; r++) {
+    stitchSameCountRings(rimRingIds[r], rimRingIds[r + 1]);
+  }
+
+  // High-resolution interior Cartesian grid aligned with 45° diagonal creases & horizontal center fin
+  const stride = NX + 1;
+  const gridBase = posList.length / 3;
+  for (let iz = 0; iz <= NZ; iz++) {
+    const z = zs[iz];
+    for (let ix = 0; ix <= NX; ix++) {
+      const x = xs[ix];
+      const y = evaluateSculptedBottomY(x, z, geomCtx);
+      const [u, v] = evalUv(x, z);
+      addV(x, y, z, u, v);
+    }
+  }
+
+  const gridPerimIds = [];
+  for (let ix = 0; ix < NX; ix++) gridPerimIds.push(gridBase + 0 * stride + ix);
+  for (let iz = 0; iz < NZ; iz++) gridPerimIds.push(gridBase + iz * stride + NX);
+  for (let ix = NX; ix > 0; ix--) gridPerimIds.push(gridBase + NZ * stride + ix);
+  for (let iz = NZ; iz > 0; iz--) gridPerimIds.push(gridBase + iz * stride + 0);
+
+  stitchSameCountRings(rimRingIds[rimRingIds.length - 1], gridPerimIds);
+
+  for (let iz = 0; iz < NZ; iz++) {
+    for (let ix = 0; ix < NX; ix++) {
+      const a = gridBase + iz * stride + ix;
+      const b = a + 1;
+      const c = gridBase + (iz + 1) * stride + ix;
+      const d = c + 1;
+      const cellX = 0.5 * (xs[ix] + xs[ix + 1]) - cx;
+      const cellZ = 0.5 * (zs[iz] + zs[iz + 1]) - cz;
+      if (cellX * cellZ >= 0) {
+        idxList.push(a, b, d, a, d, c);
+      } else {
+        idxList.push(a, b, c, b, d, c);
+      }
+    }
+  }
+
+  const pos = new Float32Array(posList);
+  const uv = new Float32Array(uvList);
+  const indices = new Uint32Array(idxList);
+
+  const norm = new Float32Array(pos.length);
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = indices[i] * 3;
+    const b = indices[i + 1] * 3;
+    const c = indices[i + 2] * 3;
+    const abx = pos[b] - pos[a], aby = pos[b + 1] - pos[a + 1], abz = pos[b + 2] - pos[a + 2];
+    const acx = pos[c] - pos[a], acy = pos[c + 1] - pos[a + 1], acz = pos[c + 2] - pos[a + 2];
+    const nx = aby * acz - abz * acy;
+    const ny = abz * acx - abx * acz;
+    const nz = abx * acy - aby * acx;
+    norm[a] += nx; norm[a + 1] += ny; norm[a + 2] += nz;
+    norm[b] += nx; norm[b + 1] += ny; norm[b + 2] += nz;
+    norm[c] += nx; norm[c + 1] += ny; norm[c + 2] += nz;
+  }
+  for (let i = 0; i < norm.length; i += 3) {
+    const l = Math.hypot(norm[i], norm[i + 1], norm[i + 2]) || 1;
+    norm[i] /= l;
+    norm[i + 1] /= l;
+    norm[i + 2] /= l;
+  }
+
+  // Preserve exact original welded seam normals on Ring 0 so outer rim edge stays 100% seamless
+  for (let i = 0; i < N0; i++) {
+    const vi = ring0Ids[i] * 3;
+    norm[vi] = loop0[i].nx;
+    norm[vi + 1] = loop0[i].ny;
+    norm[vi + 2] = loop0[i].nz;
+  }
+
+  // Watertightness & wall-clearance invariants
+  const ec = new Map();
+  for (let i = 0; i < indices.length; i += 3) {
+    const t = [indices[i], indices[i + 1], indices[i + 2]];
+    for (let k = 0; k < 3; k++) {
+      const a = t[k];
+      const b = t[(k + 1) % 3];
+      const key = a < b ? `${a}_${b}` : `${b}_${a}`;
+      ec.set(key, (ec.get(key) || 0) + 1);
+    }
+  }
+  let boundaryEdges = 0;
+  let nonManifold = 0;
+  for (const c of ec.values()) {
+    if (c === 1) boundaryEdges++;
+    else if (c > 2) nonManifold++;
+  }
+  assert.equal(boundaryEdges, N0, `Sculpted bottom must remain watertight (${N0} boundary edges)`);
+  assert.equal(nonManifold, 0, 'Sculpted bottom must have zero non-manifold edges');
+
+  return { name: 'CoffeeBagBottom', pos, norm, uv, indices };
+}
+
+async function main() {
+  let parts;
+  if (fs.existsSync(SOURCE_OBJ)) {
+    console.log(`Importing & subdividing ${SOURCE_OBJ} (Catmull-Clark level ${SUBDIV_LEVEL})...`);
+
+    const parsed = parseObj(SOURCE_OBJ);
+    const { quadPanels: initPanels, islandBounds } = classifyIslands(parsed.verts, parsed.uvs, parsed.quads);
+
+    let mesh = {
+      verts: parsed.verts,
+      uvs: parsed.uvs,
+      quads: parsed.quads,
+      quadPanels: initPanels,
+    };
+    for (let s = 0; s < SUBDIV_LEVEL; s++) {
+      mesh = catmullClarkSubdivide(mesh.verts, mesh.uvs, mesh.quads, mesh.quadPanels);
+    }
+    console.log(`Subdivided mesh: ${mesh.verts.length} verts, ${mesh.quads.length} quads (${mesh.quads.length * 2} tris)`);
+
+    const normVerts = normalizeToBaseSpec(mesh.verts, BASE_SPEC);
+    const weldedNorms = computeWeldedNormals(normVerts, mesh.quads);
+    parts = buildPanelParts(
+      normVerts,
+      weldedNorms,
+      mesh.uvs,
+      mesh.quads,
+      mesh.quadPanels,
+      islandBounds,
+      BASE_SPEC,
+    );
+  } else {
+    assert.ok(fs.existsSync(OUT_GLB), `Neither source OBJ (${SOURCE_OBJ}) nor existing base GLB (${OUT_GLB}) found`);
+    console.log(`Source OBJ not found locally; rebuilding sculpted bottom deterministically from ${OUT_GLB}...`);
+    const existingBytes = fs.readFileSync(OUT_GLB);
+    const { document } = parseGlb(existingBytes);
+    const decoded = await decodeDracoPrimitives(existingBytes);
+    parts = decoded.map((d) => ({
+      name: document.nodes[d.mi].name,
+      pos: new Float32Array(d.attributes.POSITION),
+      norm: new Float32Array(d.attributes.NORMAL),
+      uv: new Float32Array(d.attributes.TEXCOORD_0),
+      indices: new Uint32Array(d.indices),
+    }));
+  }
+
+  // Upgrade CoffeeBagBottom with authentic sculpted standing heat-seal rim, 45° gusset folds & folded center fin
+  const bottomIdx = parts.findIndex((p) => p.name === 'CoffeeBagBottom');
+  assert.ok(bottomIdx >= 0, 'CoffeeBagBottom panel must exist');
+  parts[bottomIdx] = buildSculptedCoffeeBagBottom(parts[bottomIdx], BASE_SPEC);
+  console.log(
+    `Sculpted CoffeeBagBottom: ${parts[bottomIdx].pos.length / 3} verts, ${parts[bottomIdx].indices.length / 3} tris`,
   );
 
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;

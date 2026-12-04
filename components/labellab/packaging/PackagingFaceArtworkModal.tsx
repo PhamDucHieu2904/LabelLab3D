@@ -17,7 +17,7 @@ import type { InteractivePickTarget } from "@/lib/mockup/contracts";
 import { useLocale } from "../LocaleProvider";
 
 interface Props {
-  target: InteractivePickTarget;
+  target: Exclude<InteractivePickTarget, { kind: "apparel-zone" }>;
   /** Currently active artwork record id for this exact face or packed bottle (if any). */
   activeArtworkId?: string;
   /** True when the target currently displays a custom artwork that can be cleared. */

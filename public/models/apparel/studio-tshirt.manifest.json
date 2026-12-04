@@ -1,0 +1,37 @@
+{
+  "templateId": "studio-tshirt",
+  "sourceBytes": 28225536,
+  "glbBytes": 270400,
+  "glbKB": 264.1,
+  "compressionPct": 99.04,
+  "sha256": "dd0036b6e93e10b4959f218a73b17d2a1c4493f52ee29e32dc2eb7f6896cc259",
+  "states": [
+    "femaleWrinkled",
+    "femaleSmooth",
+    "maleSmooth",
+    "maleWrinkled"
+  ],
+  "totals": {
+    "parts": 6,
+    "vertices": 16610,
+    "triangles": 31500
+  },
+  "baselineFemaleM": {
+    "chestWidthCm": 46.5,
+    "bodyLengthCm": 64,
+    "shoulderWidthCm": 43,
+    "sleeveLengthCm": 21.5,
+    "sleeveOpeningCm": 16.5,
+    "hemWidthCm": 47.5,
+    "neckWidthCm": 17.6
+  },
+  "baselineMaleM": {
+    "chestWidthCm": 52,
+    "bodyLengthCm": 71,
+    "shoulderWidthCm": 48,
+    "sleeveLengthCm": 23,
+    "sleeveOpeningCm": 18,
+    "hemWidthCm": 51.5,
+    "neckWidthCm": 18.2
+  }
+}

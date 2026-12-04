@@ -135,8 +135,9 @@ test('multi-domain registry exposes beverage, packaging, cups-pouches and future
   assert.equal(getStudioDomain('cups-pouches').id, 'cups-pouches');
   assert.equal(getStudioDomain('packaging').capabilities.parametricDimensions, true);
   assert.equal(getStudioDomain('packaging').capabilities.foldingKinematics, true);
-  // Unavailable apparel falls back safely to beverage until launched.
-  assert.equal(getStudioDomain('apparel').id, 'beverage');
+  // Active apparel domain is enabled while unknown falls back safely to beverage.
+  assert.equal(getStudioDomain('apparel').id, 'apparel');
+  assert.equal(getStudioDomain('apparel').capabilities.parametricDimensions, true);
   assert.equal(getStudioDomain('unknown').id, 'beverage');
 
   const store = new Map();

@@ -4,10 +4,13 @@ export type StudioMessages = {
   skipToStudio: string;
   eyebrowBeverage: string;
   eyebrowPackaging: string;
+  eyebrowApparel: string;
   heroBeverageLead: string;
   heroBeverageAccent: string;
   heroPackagingLead: string;
   heroPackagingAccent: string;
+  heroApparelLead: string;
+  heroApparelAccent: string;
   exploreStudio: string;
   domains: {
     beverage: string;
@@ -15,6 +18,7 @@ export type StudioMessages = {
     cupsPouches: string;
     apparel: string;
     soon: string;
+    newBadge: string;
   };
   actions: {
     restoreDefaults: string;
@@ -60,6 +64,17 @@ export type StudioMessages = {
     bottomPrint: string;
     headingBottomPrint: string;
     headingSizeSpec: (code: string) => string;
+    apparelGarments: string;
+    apparelSize: string;
+    apparelDrape: string;
+    apparelFabric: string;
+    apparelPattern: string;
+    apparelPrint: string;
+    headingApparelSize: (code: string) => string;
+    headingApparelDrape: string;
+    headingApparelFabric: string;
+    headingApparelPattern: string;
+    headingApparelPrint: string;
   };
   cupSizePanel: {
     subtitle: string;
@@ -82,6 +97,7 @@ export type StudioMessages = {
   library: {
     modelLibrary: string;
     boxTemplates: string;
+    apparelTemplates: string;
     searchPackaging: string;
     searchCupsPouches: string;
     searchTemplates: string;
@@ -288,6 +304,8 @@ export type StudioMessages = {
     downloadImage: string;
     dielineTitle: string;
     dielineSub: string;
+    dielinePartCupWrap: string;
+    dielinePartCupSleeve: string;
     free: string;
   };
   projectsModal: {
@@ -637,10 +655,13 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
   skipToStudio: "Đi tới vùng thiết kế",
   eyebrowBeverage: "THIẾT KẾ NHÃN CHAI · HIỂN THỊ 3D CHÂN THỰC",
   eyebrowPackaging: "THIẾT KẾ BAO BÌ HỘP & KHAY CAD CHUẨN MM",
+  eyebrowApparel: "THỜI TRANG 3D · TÙY CHỈNH SIZE & RẬP MAY CHUẨN 1:1",
   heroBeverageLead: "Thiết kế của bạn.",
   heroBeverageAccent: " Sống động như thật.",
   heroPackagingLead: "Hộp & khay tùy chỉnh.",
   heroPackagingAccent: " Gập mở 3D thật.",
+  heroApparelLead: "Thời trang 3D.",
+  heroApparelAccent: " Chuẩn thông số & nếp vải thật.",
   exploreStudio: "Hướng dẫn nhanh",
   domains: {
     beverage: "Chai & Lon",
@@ -648,6 +669,7 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
     cupsPouches: "Ly & Túi",
     apparel: "Thời trang",
     soon: "SẮP RA",
+    newBadge: "MỚI",
   },
   actions: {
     restoreDefaults: "Khôi phục mặc định",
@@ -693,6 +715,17 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
     bottomPrint: "Đáy",
     headingBottomPrint: "In date & mã đáy chai/lon",
     headingSizeSpec: (code) => `Kích thước · ${code}`,
+    apparelGarments: "Mẫu áo",
+    apparelSize: "Size & Form",
+    apparelDrape: "Nếp vải",
+    apparelFabric: "Chất vải",
+    apparelPattern: "Rập 2D",
+    apparelPrint: "Hình in",
+    headingApparelSize: (code) => `Size & Thông số · ${code}`,
+    headingApparelDrape: "Nếp nhăn & Độ rũ vải 3D",
+    headingApparelFabric: "Chất liệu & Màu sắc vải",
+    headingApparelPattern: "Rập may & Dieline 1:1",
+    headingApparelPrint: "Thiết kế hình in trên áo",
   },
   cupSizePanel: {
     subtitle: "Chọn dung tích ly giấy chuẩn. Mô hình 3D và khuôn dieline hình quạt trong mục Nhãn sẽ tự động cập nhật theo đúng kích thước.",
@@ -715,6 +748,7 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
   library: {
     modelLibrary: "Thư viện mẫu 3D",
     boxTemplates: "Mẫu hộp & khay",
+    apparelTemplates: "Mẫu thời trang",
     searchPackaging: "Tìm chai, lon...",
     searchCupsPouches: "Tìm ly giấy, gói que, hộp tiệt trùng...",
     searchTemplates: "Tìm mã FEFCO / hộp...",
@@ -954,6 +988,8 @@ export const VI_STUDIO_MESSAGES: StudioMessages = {
     downloadImage: "Tải ảnh xuống",
     dielineTitle: "Tải khuôn bế Dieline 1:1 mm",
     dielineSub: "Chuẩn 1:1 mm đường Cắt, Cấn & Tràn lề",
+    dielinePartCupWrap: "Thân ly",
+    dielinePartCupSleeve: "Đai bọc",
     free: "Miễn phí",
   },
   projectsModal: {
@@ -1423,10 +1459,13 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
   skipToStudio: "Skip to studio",
   eyebrowBeverage: "A LITTLE LABEL. A WHOLE NEW WORLD.",
   eyebrowPackaging: "PARAMETRIC MILLIMETRE PACKAGING CAD",
+  eyebrowApparel: "PARAMETRIC 3D APPAREL · GRADING & 1:1 PATTERNS",
   heroBeverageLead: "Your design.",
   heroBeverageAccent: " Made real.",
   heroPackagingLead: "Custom boxes.",
   heroPackagingAccent: " Folded real.",
+  heroApparelLead: "Parametric apparel.",
+  heroApparelAccent: " Draped like real cotton.",
   exploreStudio: "Explore the studio",
   domains: {
     beverage: "Bottles & Cans",
@@ -1434,6 +1473,7 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
     cupsPouches: "Cups & Pouches",
     apparel: "Apparel",
     soon: "SOON",
+    newBadge: "NEW",
   },
   actions: {
     restoreDefaults: "Restore defaults",
@@ -1479,6 +1519,17 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
     bottomPrint: "Bottom",
     headingBottomPrint: "Bottom Date & Batch Code",
     headingSizeSpec: (code) => `Size & Spec · ${code}`,
+    apparelGarments: "Garments",
+    apparelSize: "Size & Fit",
+    apparelDrape: "Wrinkles",
+    apparelFabric: "Fabric",
+    apparelPattern: "Pattern",
+    apparelPrint: "Print Art",
+    headingApparelSize: (code) => `Size & Measurements · ${code}`,
+    headingApparelDrape: "Fabric Wrinkles & Drape",
+    headingApparelFabric: "Fabric & Color",
+    headingApparelPattern: "1:1 Sewing Pattern Dieline",
+    headingApparelPrint: "Multi-Zone Garment Print",
   },
   cupSizePanel: {
     subtitle: "Pick a standard coffee cup capacity. Both the 3D cup geometry and the conical fan dieline in Label update automatically.",
@@ -1501,6 +1552,7 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
   library: {
     modelLibrary: "Model library",
     boxTemplates: "Box templates",
+    apparelTemplates: "Garment library",
     searchPackaging: "Search packaging...",
     searchCupsPouches: "Search cups, pouches, aseptic packs...",
     searchTemplates: "Search FEFCO / box...",
@@ -1740,6 +1792,8 @@ export const EN_STUDIO_MESSAGES: StudioMessages = {
     downloadImage: "Download image",
     dielineTitle: "Download 1:1 mm Dieline Vector",
     dielineSub: "True 1:1 mm Cut, Crease & Bleed",
+    dielinePartCupWrap: "Cup wrap",
+    dielinePartCupSleeve: "Cup sleeve",
     free: "Free",
   },
   projectsModal: {

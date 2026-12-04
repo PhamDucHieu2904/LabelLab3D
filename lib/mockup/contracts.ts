@@ -30,6 +30,15 @@ export type InteractivePickTarget =
       label: string;
       slot?: 'label' | 'sleeve' | 'capTop' | 'bottom';
       packCount?: number;
+    }
+  | {
+      kind: 'apparel-zone';
+      templateId: string;
+      zoneId: string;
+      label: string;
+      shortCode: string;
+      widthCm: number;
+      heightCm: number;
     };
 
 /**
