@@ -154,7 +154,7 @@ export default function ApparelBottomDock({
           aria-pressed={showPrintGuides}
           disabled={disabled}
           onClick={onTogglePrintGuides}
-          title={isVi ? "Hiển thị khung vùng in an toàn" : "Show print-safe placement guides"}
+          title={isVi ? "Hiển thị đường may & rập vùng in toàn áo" : "Show full-panel seam & print guides"}
         >
           <Scan size={14} /> <span>{isVi ? "Vùng in" : "Print"}</span>
         </button>

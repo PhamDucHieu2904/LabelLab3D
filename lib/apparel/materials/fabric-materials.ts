@@ -11,6 +11,8 @@ export interface ApparelMaterialSet {
   collar: THREE.MeshPhysicalMaterial;
   /** Soft darkened interior cotton lining & folded hem returns (ghost-mannequin depth). */
   interior: THREE.MeshPhysicalMaterial;
+  /** Real 2-ply interior folded cuff hem turn-up with 3D normal-mapped coverstitch / overlock looper band. */
+  hemInterior: THREE.MeshPhysicalMaterial;
   /** Stitched interior back neck twill tape material. */
   neckTape: THREE.MeshStandardMaterial;
   /** Dynamic woven neck size tag displaying current Size + Fit + GSM inside back collar. */
@@ -190,6 +192,188 @@ function getSharedWeaveTextures(
   const result = { normalMap, roughnessMap };
   weaveTextureCache.set(weave, result);
   return result;
+}
+
+interface HemCoverstitchTextures {
+  albedoMap: THREE.DataTexture;
+  normalMap: THREE.DataTexture;
+  roughnessMap: THREE.DataTexture;
+}
+
+let sharedHemCoverstitchTextures: HemCoverstitchTextures | null = null;
+
+/**
+ * Synthesize a seamless horizontally-tileable (512x256) PBR texture suite for a real
+ * folded-inward T-shirt sleeve hem turn-up (`v = 0` at folded cuff edge -> `v = 1` at upper
+ * tucked hem edge):
+ *  - `v ∈ [0.00..0.68]`: crisp fine single-jersey knit wales (the folded 2nd cotton layer)
+ *  - `v ∈ [0.68..0.94]`: authentic industrial 2-needle bottom coverstitch looper / overlock
+ *    zigzag chain-stitch band (2 parallel needle-lock lines + crossing diagonal looper yarns)
+ *  - `v ∈ [0.94..1.00]`: subtle edge-tuck ambient occlusion meeting the inner sleeve lining
+ */
+function getSharedHemCoverstitchTextures(): HemCoverstitchTextures {
+  if (sharedHemCoverstitchTextures) return sharedHemCoverstitchTextures;
+
+  const w = 512;
+  const h = 256;
+  const rand = mulberry32(20261209);
+  const twoPi = Math.PI * 2;
+  const loopsPerTile = 6; // 6 bold coverstitch loops per tile (tiled 15x around ~47 cm cuff => ~5.2 mm crisp readable looper pitch!)
+
+  const height = new Float32Array(w * h);
+  const aoField = new Float32Array(w * h);
+  const roughField = new Float32Array(w * h);
+
+  const vNeedle1 = 0.66;
+  const vNeedle2 = 0.92;
+  const vMid = (vNeedle1 + vNeedle2) * 0.5;
+  const vHalfSpan = (vNeedle2 - vNeedle1) * 0.5;
+
+  for (let y = 0; y < h; y++) {
+    const v = y / (h - 1);
+    for (let x = 0; x < w; x++) {
+      const u = x / w;
+      const idx = y * w + x;
+      const microNoise = (rand() - 0.5) * 0.14;
+
+      // 1. Base fine vertical jersey knit wales across the entire folded hem turn-up
+      const waleFreq = 42;
+      const courseFreq = 32;
+      const chevron = Math.abs(((u * waleFreq) % 1) - 0.5) * 2;
+      const jerseyH =
+        Math.cos(u * waleFreq * twoPi) * 0.28 +
+        Math.sin((v * courseFreq + chevron * 0.6) * twoPi) * 0.24 +
+        microNoise * 0.7;
+
+      let totalH = jerseyH * 0.55;
+      let ao = 0.985 + jerseyH * 0.025;
+      let rough = 0.9;
+
+      // Soft gentle fold transition right near cuff bottom edge (v -> 0)
+      if (v < 0.06) {
+        ao *= 0.985 + 0.015 * (v / 0.06);
+      }
+
+      // 2. Coverstitch / Overlock looper band (`v ∈ [0.60 .. 0.97]`)
+      if (v >= 0.6 && v <= 0.97) {
+        const phase = u * loopsPerTile; // [0..loopsPerTile]
+        const frac = phase - Math.floor(phase); // [0..1] per stitch pitch
+        const loopAngle = phase * twoPi;
+
+        // Subtle fabric compression groove along both needle lock lines
+        const dN1 = Math.abs(v - vNeedle1);
+        const dN2 = Math.abs(v - vNeedle2);
+        const groove1 = Math.exp(-Math.pow(dN1 / 0.022, 2));
+        const groove2 = Math.exp(-Math.pow(dN2 / 0.022, 2));
+        totalH -= (groove1 + groove2) * 0.36;
+        ao -= (groove1 + groove2) * 0.075;
+
+        // Dashed needle lock-thread beads sitting right inside both needle tracks
+        const dashOn = Math.max(0, Math.sin(frac * Math.PI));
+        const dashProfile = Math.pow(dashOn, 0.52);
+        const bead1 = Math.exp(-Math.pow(dN1 / 0.011, 2)) * dashProfile;
+        const bead2 = Math.exp(-Math.pow(dN2 / 0.011, 2)) * dashProfile;
+        const needleBead = Math.max(bead1, bead2);
+
+        // Two crossing diagonal serpentine coverstitch looper yarns bridging needle 1 <-> needle 2
+        // Yarn A: bold crisp zigzag from bottom needle track to top needle track
+        const zigA = 1 - Math.abs(frac * 2 - 1); // 0 -> 1 -> 0
+        const vPathA = vNeedle1 + (vNeedle2 - vNeedle1) * (0.04 + 0.92 * (0.5 - 0.5 * Math.cos(zigA * Math.PI)));
+        const distA = Math.abs(v - vPathA);
+        const yarnA = Math.exp(-Math.pow(distA / 0.022, 2));
+
+        // Yarn B: phase-shifted crossing looper thread creating the rich dense industrial overlock weave!
+        const fracB = (frac + 0.5) % 1;
+        const zigB = 1 - Math.abs(fracB * 2 - 1);
+        const vPathB = vNeedle1 + (vNeedle2 - vNeedle1) * (0.04 + 0.92 * (0.5 - 0.5 * Math.cos(zigB * Math.PI)));
+        const distB = Math.abs(v - vPathB);
+        const yarnB = Math.exp(-Math.pow(distB / 0.021, 2));
+
+        // Fine secondary twist cord along the looper paths for tactile cotton-thread grain
+        const yarnTwist = 0.88 + 0.12 * Math.sin(loopAngle * 6 + v * 90);
+        const looperMask = Math.max(yarnA, yarnB * 0.94) * yarnTwist;
+
+        // Inside the looper band, darken valleys subtly between threads so individual zigzag yarns pop crisply
+        const inBand =
+          1 - Math.max(0, Math.min(1, (Math.abs(v - vMid) - vHalfSpan * 0.96) / 0.028));
+        const valleyShadow = inBand * (1 - Math.min(1, looperMask * 1.15 + needleBead)) * 0.19;
+
+        // Thread heights & specular smoothness (polyester-core cotton thread catches studio sheen cleanly!)
+        const stitchHeight = Math.max(needleBead * 1.2, looperMask * 1.15);
+        totalH += stitchHeight * 1.65 - inBand * 0.14;
+        ao = ao - valleyShadow + stitchHeight * 0.055;
+        rough = rough - stitchHeight * 0.22;
+      }
+
+      // 3. Upper hem tuck edge shadow (`v > 0.93`) where folded edge meets inner sleeve wall
+      if (v > 0.93) {
+        const edgeT = (v - 0.93) / 0.07;
+        ao *= 1 - 0.16 * edgeT * edgeT;
+        totalH -= edgeT * 0.5;
+      }
+
+      height[idx] = totalH;
+      aoField[idx] = Math.max(0.58, Math.min(1.0, ao));
+      roughField[idx] = Math.max(0.68, Math.min(0.98, rough));
+    }
+  }
+
+  const albedoData = new Uint8Array(w * h * 4);
+  const normalData = new Uint8Array(w * h * 4);
+  const roughData = new Uint8Array(w * h * 4);
+  const normalStrength = 2.15;
+
+  for (let y = 0; y < h; y++) {
+    const ym = Math.max(0, y - 1);
+    const yp = Math.min(h - 1, y + 1);
+    for (let x = 0; x < w; x++) {
+      const xm = (x - 1 + w) & (w - 1);
+      const xp = (x + 1) & (w - 1);
+      const idx = y * w + x;
+      const o = idx * 4;
+
+      const shade = Math.round(aoField[idx] * 255);
+      albedoData[o] = shade;
+      albedoData[o + 1] = shade;
+      albedoData[o + 2] = shade;
+      albedoData[o + 3] = 255;
+
+      const dx = (height[y * w + xp] - height[y * w + xm]) * normalStrength;
+      const dy = (height[yp * w + x] - height[ym * w + x]) * normalStrength;
+      const nz = 1.0;
+      const invLen = 1.0 / Math.hypot(dx, dy, nz);
+      normalData[o] = Math.round(((-dx * invLen) * 0.5 + 0.5) * 255);
+      normalData[o + 1] = Math.round(((-dy * invLen) * 0.5 + 0.5) * 255);
+      normalData[o + 2] = Math.round(((nz * invLen) * 0.5 + 0.5) * 255);
+      normalData[o + 3] = 255;
+
+      const rByte = Math.round(roughField[idx] * 255);
+      roughData[o] = rByte;
+      roughData[o + 1] = rByte;
+      roughData[o + 2] = rByte;
+      roughData[o + 3] = 255;
+    }
+  }
+
+  const makeTex = (data: Uint8Array, isSrgb: boolean): THREE.DataTexture => {
+    const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.anisotropy = 8;
+    if (isSrgb) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  };
+
+  sharedHemCoverstitchTextures = {
+    albedoMap: makeTex(albedoData, true),
+    normalMap: makeTex(normalData, false),
+    roughnessMap: makeTex(roughData, false),
+  };
+  return sharedHemCoverstitchTextures;
 }
 
 /**
@@ -386,6 +570,39 @@ export function createApparelMaterialSet(
     side: THREE.FrontSide,
   });
 
+  const hemTex = getSharedHemCoverstitchTextures();
+  const hemAlbedo = hemTex.albedoMap.clone();
+  hemAlbedo.repeat.set(15, 1);
+  hemAlbedo.wrapS = THREE.RepeatWrapping;
+  hemAlbedo.wrapT = THREE.ClampToEdgeWrapping;
+  hemAlbedo.needsUpdate = true;
+  const hemNormal = hemTex.normalMap.clone();
+  hemNormal.repeat.set(15, 1);
+  hemNormal.wrapS = THREE.RepeatWrapping;
+  hemNormal.wrapT = THREE.ClampToEdgeWrapping;
+  hemNormal.needsUpdate = true;
+  const hemRough = hemTex.roughnessMap.clone();
+  hemRough.repeat.set(15, 1);
+  hemRough.wrapS = THREE.RepeatWrapping;
+  hemRough.wrapT = THREE.ClampToEdgeWrapping;
+  hemRough.needsUpdate = true;
+
+  // Real 2-ply interior folded cuff turn-up (slightly fresher than deep interior lining, with crisp coverstitch looper normal/AO!)
+  const hemInterior = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(initialParams.baseColor).multiplyScalar(0.94),
+    map: hemAlbedo,
+    vertexColors: true,
+    roughness: Math.min(0.96, initialPreset.roughness + 0.02),
+    metalness: 0.0,
+    sheen: Math.min(0.75, initialPreset.sheen * 0.92),
+    sheenRoughness: initialPreset.sheenRoughness,
+    sheenColor: computeSheenColor(initialParams.baseColor),
+    normalMap: hemNormal,
+    normalScale: new THREE.Vector2(1.22, 1.22),
+    roughnessMap: hemRough,
+    side: THREE.FrontSide,
+  });
+
   const neckTape = new THREE.MeshStandardMaterial({
     color: new THREE.Color(effectiveCollarHex).multiplyScalar(0.82),
     roughness: 0.9,
@@ -420,6 +637,7 @@ export function createApparelMaterialSet(
     trimOuter,
     collar,
     interior,
+    hemInterior,
     neckTape,
     neckLabel,
     stitch,
@@ -476,6 +694,12 @@ export function createApparelMaterialSet(
       interior.color.set(params.baseColor).multiplyScalar(0.84);
       interior.sheenColor.copy(computeSheenColor(params.baseColor));
 
+      hemInterior.color.set(params.baseColor).multiplyScalar(0.94);
+      hemInterior.roughness = Math.min(0.96, preset.roughness + 0.02);
+      hemInterior.sheen = Math.min(0.7, preset.sheen * 0.85);
+      hemInterior.sheenRoughness = preset.sheenRoughness;
+      hemInterior.sheenColor.copy(computeSheenColor(params.baseColor));
+
       neckTape.color.set(collarHex).multiplyScalar(0.82);
       stitch.color.copy(computeStitchColor(params.baseColor));
 
@@ -495,11 +719,15 @@ export function createApparelMaterialSet(
       collarNormal.dispose();
       collarRough.dispose();
       interiorNormal.dispose();
+      hemAlbedo.dispose();
+      hemNormal.dispose();
+      hemRough.dispose();
       neckLabelTex?.dispose();
       outer.dispose();
       trimOuter.dispose();
       collar.dispose();
       interior.dispose();
+      hemInterior.dispose();
       neckTape.dispose();
       neckLabel.dispose();
       stitch.dispose();

@@ -1,4 +1,12 @@
-export type ArtworkDieline = { width: number; height: number; unit?: 'mm'; guideSrc?: string };
+export type ArtworkDieline = {
+  width: number;
+  height: number;
+  unit?: 'mm';
+  guideSrc?: string;
+  /** Optional normalized padding fraction of inner UV surface inside a bleed-padded panel dieline frame. */
+  padFracX?: number;
+  padFracY?: number;
+};
 export type ArtworkTransform = { x: number; y: number; width: number; height: number };
 export type ArtworkHandle = 'nw'|'n'|'ne'|'e'|'se'|'s'|'sw'|'w';
 /**

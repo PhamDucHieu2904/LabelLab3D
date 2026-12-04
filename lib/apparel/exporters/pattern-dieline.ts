@@ -405,7 +405,7 @@ export function exportApparelPatternDxf(solved: SolvedGarmentPattern): string {
         np[1] * CM_TO_MM + n.inwardNormal[1] * 8,
       );
     }
-    if (piece.printZone) {
+    if (piece.printZone && solved.templateId !== 'studio-tshirt') {
       const pz = piece.printZone;
       const ox = piece.sheetOffset[0];
       const oy = piece.sheetOffset[1];
@@ -468,8 +468,8 @@ export function exportApparelPatternPdf(solved: SolvedGarmentPattern): Uint8Arra
       ops.push(`${fmt(px(pa[0]))} ${fmt(py(pa[1]))} m ${fmt(px(pb[0]))} ${fmt(py(pb[1]))} l S`);
     }
 
-    // Print Zone (Blue dashed)
-    if (piece.printZone) {
+    // Print Zone (Blue dashed — procedural TEE-01 box guide only; TEE-02 supports full-panel print across entire dieline!)
+    if (piece.printZone && solved.templateId !== 'studio-tshirt') {
       const pz = piece.printZone;
       const ox = piece.sheetOffset[0];
       const oy = piece.sheetOffset[1];

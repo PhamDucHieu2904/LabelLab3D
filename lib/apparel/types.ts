@@ -227,7 +227,18 @@ export interface GarmentZoneArtwork {
   readonly artworkId?: string;
   readonly artworkName?: string;
   readonly imageUrl?: string;
-  /** Scale multiplier relative to zone box (0.15..1.8, default 0.72). */
+  /**
+   * 'full-panel' (default for Panel Mockup Editor): imageUrl is already cropped 1:1 to the full
+   * garment panel dieline frame (including bleed padFracX/padFracY) so graphics can span anywhere
+   * from chest pocket logos to full all-over prints across the entire garment panel.
+   * 'box': legacy fixed print-zone placement mode.
+   */
+  readonly mode?: 'full-panel' | 'box';
+  /** Normalized horizontal bleed padding fraction on each side of the cropped full-panel preview. */
+  readonly panelPadFracX?: number;
+  /** Normalized vertical bleed padding fraction on top & bottom of the cropped full-panel preview. */
+  readonly panelPadFracY?: number;
+  /** Scale multiplier relative to zone box (0.15..1.8, default 0.72; unused when mode === 'full-panel'). */
   readonly scale: number;
   /** Horizontal offset normalized [-0.5..0.5] within the print zone. */
   readonly offsetX: number;

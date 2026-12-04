@@ -34,6 +34,14 @@ export function packagingTemplateScopePrefix(templateId: string): string {
   return `packaging:${templateId}:`;
 }
 
+export function apparelZoneArtworkScope(templateId: string, zoneId: string): string {
+  return `apparel:${templateId}:${zoneId}`;
+}
+
+export function apparelTemplateScopePrefix(templateId: string): string {
+  return `apparel:${templateId}:`;
+}
+
 type SelectionRecord = { modelId: string; artworkId: string };
 
 const DB_NAME = 'labellab-artwork-library';

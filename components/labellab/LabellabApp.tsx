@@ -138,9 +138,11 @@ import {
   exportApparelPatternPdf,
   exportApparelPatternSvg,
 } from "@/lib/apparel/exporters/pattern-dieline";
+import { buildApparelPanelDielineSpec } from "@/lib/apparel/panel-dieline";
 import ApparelLibrary from "./apparel/ApparelLibrary";
 import ApparelInspector, { type ApparelInspectorSection } from "./apparel/ApparelInspector";
 import ApparelArtworkPanel from "./apparel/ApparelArtworkPanel";
+import ApparelPanelArtworkModal from "./apparel/ApparelPanelArtworkModal";
 import ApparelDielineViewport from "./apparel/ApparelDielineViewport";
 import ApparelBottomDock, {
   type ApparelCameraPreset,
@@ -195,6 +197,8 @@ import MovingGrid from "./MovingGrid";
 import RenderPanel from "./RenderPanel";
 import ArtworkLibrary from "./ArtworkLibrary";
 import {
+  apparelTemplateScopePrefix,
+  apparelZoneArtworkScope,
   clearArtworkSelectionsByPrefix,
   getArtworkById,
   getArtworkSelectionsByPrefix,
@@ -331,7 +335,7 @@ function captureCanvasThumbnailBlob(canvas: HTMLCanvasElement | null): Promise<B
 }
 
 export default function LabellabApp() {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const st = t.studio;
   const [domain, setDomain] = useState<StudioDomainId>("beverage");
   const isCupsPouches = domain === "cups-pouches";
@@ -394,6 +398,7 @@ export default function LabellabApp() {
   const [apparelHoverPart, setApparelHoverPart] = useState<GarmentPartGroup | null>(null);
   const [apparelCameraId, setApparelCameraId] = useState("iso");
   const [apparelSubject, setApparelSubject] = useState<ApparelSubjectController | null>(null);
+  const [apparelPatternRev, setApparelPatternRev] = useState(0);
   const apparelSubjectRef = useRef<ApparelSubjectController | null>(null);
   const apparelParamsRef = useRef<GarmentParams>(apparelParams);
   const apparelArtworkRef = useRef<GarmentArtworkState>(apparelArtwork);
@@ -572,10 +577,14 @@ export default function LabellabApp() {
     () => getApparelTemplate(apparelParams.templateId),
     [apparelParams.templateId],
   );
-  const solvedApparel = useMemo(
-    () => solveGarmentTemplate(apparelParams),
-    [apparelParams],
-  );
+  const solvedApparel = useMemo(() => {
+    void apparelPatternRev;
+    const base = solveGarmentTemplate(apparelParams);
+    if (apparelParams.templateId !== "studio-tshirt") return base;
+    const synced = apparelSubject?.getSyncedPattern();
+    if (synced && synced.templateId === "studio-tshirt") return synced;
+    return base;
+  }, [apparelParams, apparelSubject, apparelPatternRev]);
   // Exclude 60 Hz foldProgress & viewport overlay flags from CAD geometry solving so fold playback
   // and overlay toggles never re-run polygon CAD + 2D SVG dieline generation 60 times/sec!
   const structuralPackagingKey = useMemo(() => {
@@ -1613,7 +1622,10 @@ export default function LabellabApp() {
     if (!apparelSubjectRef.current) {
       const subject = createApparelSubject(apparelParamsRef.current, apparelArtworkRef.current, {
         onNeedsRender: () => sceneRef.current?.requestFrame(),
-        onBoundsChanged: () => sceneRef.current?.refreshProceduralBounds(false),
+        onBoundsChanged: () => {
+          sceneRef.current?.refreshProceduralBounds(false);
+          setApparelPatternRev((rev) => rev + 1);
+        },
       });
       apparelSubjectRef.current = subject;
       setApparelSubject(subject);
@@ -1748,6 +1760,85 @@ export default function LabellabApp() {
       cancelled = true;
     };
   }, [hydrated, isPackaging, packagingParams.templateId, packagingSubject, revokePackagingArtworkUrls]);
+
+  // Hydrate saved independent per-panel artworks for the active apparel template from IndexedDB.
+  useEffect(() => {
+    if (!hydrated || !isApparel) return;
+    let cancelled = false;
+    const templateId = apparelParams.templateId;
+    const prefix = apparelTemplateScopePrefix(templateId);
+
+    void getArtworkSelectionsByPrefix(prefix)
+      .then(async (selectionMap) => {
+        if (cancelled) return;
+        const entries = Object.entries(selectionMap);
+        const nextZones: Partial<Record<GarmentPrintZoneId, GarmentZoneArtwork>> = {};
+        const createdUrls: string[] = [];
+
+        await Promise.all(
+          entries.map(async ([scopeKey, artworkId]) => {
+            const rawZone = scopeKey.slice(prefix.length) as GarmentPrintZoneId;
+            if (
+              rawZone !== "front" &&
+              rawZone !== "back" &&
+              rawZone !== "left-sleeve" &&
+              rawZone !== "right-sleeve"
+            ) {
+              return;
+            }
+            const record = await getArtworkById(artworkId).catch(() => undefined);
+            if (cancelled || !record) return;
+            const url = URL.createObjectURL(record.preview);
+            createdUrls.push(url);
+            const fallbackDieline = buildApparelPanelDielineSpec({
+              zoneId: rawZone,
+              params: apparelParamsRef.current,
+              locale: "vi",
+            });
+            nextZones[rawZone] = {
+              zoneId: rawZone,
+              artworkId: record.id,
+              artworkName: record.name,
+              imageUrl: url,
+              mode: "full-panel",
+              panelPadFracX: record.dieline.padFracX ?? fallbackDieline.padFracX,
+              panelPadFracY: record.dieline.padFracY ?? fallbackDieline.padFracY,
+              scale: 1,
+              offsetX: 0,
+              offsetY: 0,
+              rotationDeg: 0,
+              opacity: 1,
+            };
+          }),
+        );
+
+        if (cancelled) {
+          createdUrls.forEach((u) => URL.revokeObjectURL(u));
+          return;
+        }
+        for (const z of Object.values(apparelArtworkRef.current.zones)) {
+          if (z?.imageUrl?.startsWith("blob:")) URL.revokeObjectURL(z.imageUrl);
+        }
+        const hydratedState: GarmentArtworkState = { zones: nextZones };
+        apparelArtworkRef.current = hydratedState;
+        setApparelArtwork(hydratedState);
+        void apparelSubjectRef.current?.syncArtwork(hydratedState);
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrated, isApparel, apparelParams.templateId, apparelSubject]);
+
+  useEffect(
+    () => () => {
+      for (const z of Object.values(apparelArtworkRef.current.zones)) {
+        if (z?.imageUrl?.startsWith("blob:")) URL.revokeObjectURL(z.imageUrl);
+      }
+    },
+    [],
+  );
 
   useEffect(
     () => () => {
@@ -2446,8 +2537,9 @@ export default function LabellabApp() {
       if (exportBusy) return;
       setHoverTarget(null);
       if (isApparel && target.kind === "apparel-zone") {
+        apparelSubjectRef.current?.setHoverTarget?.(null);
         setApparelSelectedZone(target.zoneId as GarmentPrintZoneId);
-        setActiveTool("apparel-print");
+        setActiveArtworkTarget(target);
         return;
       }
       if (isPackaging) {
@@ -3168,19 +3260,78 @@ export default function LabellabApp() {
     apparelSubjectRef.current?.setHighlightPart(part);
   }, []);
 
-  const handleApparelUploadZone = (zoneId: GarmentPrintZoneId, file: File) => {
-    const objectUrl = URL.createObjectURL(file);
+  const openApparelZoneEditor = useCallback(
+    (zoneId: GarmentPrintZoneId) => {
+      if (exportBusy) return;
+      const spec =
+        apparelSubjectRef.current?.getPanelDieline(zoneId, {
+          locale: locale === "vi" ? "vi" : "en",
+        }) ??
+        buildApparelPanelDielineSpec({
+          zoneId,
+          params: apparelParamsRef.current,
+          locale: locale === "vi" ? "vi" : "en",
+        });
+      const shortCode =
+        zoneId === "front"
+          ? "FRONT"
+          : zoneId === "back"
+            ? "BACK"
+            : zoneId === "left-sleeve"
+              ? "L. SLEEVE"
+              : "R. SLEEVE";
+      const label =
+        zoneId === "front"
+          ? "Front Panel (Full)"
+          : zoneId === "back"
+            ? "Back Panel (Full)"
+            : zoneId === "left-sleeve"
+              ? "Left Sleeve (Full)"
+              : "Right Sleeve (Full)";
+      setApparelSelectedZone(zoneId);
+      setHoverTarget(null);
+      apparelSubjectRef.current?.setHoverTarget?.(null);
+      setActiveArtworkTarget({
+        kind: "apparel-zone",
+        templateId: apparelParamsRef.current.templateId,
+        zoneId,
+        label,
+        shortCode,
+        widthCm: spec.innerWidthCm,
+        heightCm: spec.innerHeightCm,
+      });
+    },
+    [exportBusy, locale],
+  );
+
+  const handleApplyApparelZoneArtwork = ({
+    zoneId,
+    record,
+    padFracX,
+    padFracY,
+  }: {
+    templateId: GarmentTemplateId;
+    zoneId: GarmentPrintZoneId;
+    record: StoredArtwork;
+    padFracX: number;
+    padFracY: number;
+  }) => {
+    const objectUrl = URL.createObjectURL(record.preview);
     setApparelArtwork((prev) => {
       const oldUrl = prev.zones[zoneId]?.imageUrl;
       if (oldUrl?.startsWith("blob:")) URL.revokeObjectURL(oldUrl);
       const nextZone: GarmentZoneArtwork = {
         zoneId,
-        artworkName: file.name,
+        artworkId: record.id,
+        artworkName: record.name,
         imageUrl: objectUrl,
-        scale: prev.zones[zoneId]?.scale ?? 0.72,
-        offsetX: prev.zones[zoneId]?.offsetX ?? 0,
-        offsetY: prev.zones[zoneId]?.offsetY ?? (zoneId === "front" ? 0.08 : 0.04),
-        rotationDeg: prev.zones[zoneId]?.rotationDeg ?? 0,
+        mode: "full-panel",
+        panelPadFracX: padFracX,
+        panelPadFracY: padFracY,
+        scale: 1,
+        offsetX: 0,
+        offsetY: 0,
+        rotationDeg: 0,
         opacity: prev.zones[zoneId]?.opacity ?? 1,
       };
       const next: GarmentArtworkState = {
@@ -3209,6 +3360,8 @@ export default function LabellabApp() {
   };
 
   const handleApparelClearZone = (zoneId: GarmentPrintZoneId) => {
+    const scope = apparelZoneArtworkScope(apparelParamsRef.current.templateId, zoneId);
+    void setArtworkSelection(scope).catch(() => {});
     setApparelArtwork((prev) => {
       const oldUrl = prev.zones[zoneId]?.imageUrl;
       if (oldUrl?.startsWith("blob:")) URL.revokeObjectURL(oldUrl);
@@ -3222,6 +3375,9 @@ export default function LabellabApp() {
   };
 
   const handleApparelClearAll = () => {
+    void clearArtworkSelectionsByPrefix(
+      apparelTemplateScopePrefix(apparelParamsRef.current.templateId),
+    ).catch(() => {});
     setApparelArtwork((prev) => {
       for (const z of Object.values(prev.zones)) {
         if (z?.imageUrl?.startsWith("blob:")) URL.revokeObjectURL(z.imageUrl);
@@ -3234,16 +3390,17 @@ export default function LabellabApp() {
   };
 
   const downloadApparelPattern = (format: "svg" | "pdf" | "dxf") => {
-    const p = solvedApparel.params;
+    const pattern = apparelSubjectRef.current?.getSyncedPattern() ?? solvedApparel;
+    const p = pattern.params;
     const sizeSlug = p.sizeCode === "custom" ? "custom" : p.sizeCode.toLowerCase();
-    const baseName = `labellab-${solvedApparel.templateCode.toLowerCase()}-${sizeSlug}-${Math.round(p.chestWidthCm)}x${Math.round(p.bodyLengthCm)}cm`;
+    const baseName = `labellab-${pattern.templateCode.toLowerCase()}-${sizeSlug}-${Math.round(p.chestWidthCm)}x${Math.round(p.bodyLengthCm)}cm`;
     let blob: Blob;
     if (format === "svg") {
       blob = new Blob(
         [
-          exportApparelPatternSvg(solvedApparel, {
+          exportApparelPatternSvg(pattern, {
             includeDimensions: true,
-            includePrintZones: true,
+            includePrintZones: pattern.templateId !== "studio-tshirt",
             includeSeamAllowance: true,
             includeNotches: true,
             includeGrainlines: true,
@@ -3252,11 +3409,11 @@ export default function LabellabApp() {
         { type: "image/svg+xml;charset=utf-8" },
       );
     } else if (format === "dxf") {
-      blob = new Blob([exportApparelPatternDxf(solvedApparel)], {
+      blob = new Blob([exportApparelPatternDxf(pattern)], {
         type: "application/dxf;charset=utf-8",
       });
     } else {
-      const bytes = exportApparelPatternPdf(solvedApparel);
+      const bytes = exportApparelPatternPdf(pattern);
       const copy = new Uint8Array(bytes.byteLength);
       copy.set(bytes);
       blob = new Blob([copy], { type: "application/pdf" });
@@ -3982,8 +4139,7 @@ export default function LabellabApp() {
                           disabled={exportBusy}
                           onChangeUnit={(unit) => updateApparel({ unit }, false)}
                           onSelectZone={(zoneId) => {
-                            setApparelSelectedZone(zoneId);
-                            setActiveTool("apparel-print");
+                            openApparelZoneEditor(zoneId);
                           }}
                           onDownloadPattern={(fmt) => downloadApparelPattern(fmt)}
                         />
@@ -3998,7 +4154,7 @@ export default function LabellabApp() {
                           onQualityChange={setQualityReport}
                           settings={settings}
                           artwork={artwork}
-                          artworkEditing={artworkEditing || saveDialogOpen}
+                          artworkEditing={artworkEditing || Boolean(activeArtworkTarget) || saveDialogOpen}
                           deferSelection={!hydrated}
                           onStatus={handleSceneStatus}
                           renderCanvasRef={renderCanvasRef}
@@ -4083,9 +4239,20 @@ export default function LabellabApp() {
                     <>
                       <span className={pkgStyles.hoverPillAccent}>{hoverTarget.shortCode}</span>
                       <span>
-                        {hoverTarget.label} ({hoverTarget.widthCm} × {hoverTarget.heightCm} cm)
+                        {locale === "vi"
+                          ? hoverTarget.zoneId === "front"
+                            ? "Mặt trước · Toàn áo"
+                            : hoverTarget.zoneId === "back"
+                              ? "Mặt sau · Toàn áo"
+                              : hoverTarget.zoneId === "left-sleeve"
+                                ? "Cánh tay trái"
+                                : "Cánh tay phải"
+                          : hoverTarget.label}{" "}
+                        ({hoverTarget.widthCm} × {hoverTarget.heightCm} cm)
                       </span>
-                      <span className={pkgStyles.hoverPillHint}>{st.viewport.hoverClickReplace}</span>
+                      <span className={pkgStyles.hoverPillHint}>
+                        {locale === "vi" ? "Bấm để mở Panel mockup & dieline" : "Click to open dieline mockup"}
+                      </span>
                     </>
                   ) : hoverTarget.kind === "packaging-face" ? (
                     <>
@@ -4445,10 +4612,28 @@ export default function LabellabApp() {
                         solved={solvedApparel}
                         artwork={apparelArtwork}
                         selectedZone={apparelSelectedZone}
+                        panelSizes={{
+                          front: (() => {
+                            const s = apparelSubject?.getPanelDieline("front");
+                            return s ? { widthCm: s.innerWidthCm, heightCm: s.innerHeightCm } : undefined;
+                          })(),
+                          back: (() => {
+                            const s = apparelSubject?.getPanelDieline("back");
+                            return s ? { widthCm: s.innerWidthCm, heightCm: s.innerHeightCm } : undefined;
+                          })(),
+                          "left-sleeve": (() => {
+                            const s = apparelSubject?.getPanelDieline("left-sleeve");
+                            return s ? { widthCm: s.innerWidthCm, heightCm: s.innerHeightCm } : undefined;
+                          })(),
+                          "right-sleeve": (() => {
+                            const s = apparelSubject?.getPanelDieline("right-sleeve");
+                            return s ? { widthCm: s.innerWidthCm, heightCm: s.innerHeightCm } : undefined;
+                          })(),
+                        }}
                         tone={studio ? "studio" : settings.style}
                         disabled={exportBusy}
                         onSelectZone={setApparelSelectedZone}
-                        onUploadZoneImage={handleApparelUploadZone}
+                        onOpenZoneEditor={openApparelZoneEditor}
                         onUpdateZoneTransform={handleApparelUpdateZone}
                         onClearZone={handleApparelClearZone}
                         onClearAll={handleApparelClearAll}
@@ -5101,6 +5286,29 @@ export default function LabellabApp() {
           onRemoveFaceArtwork={handleRemoveFaceArtwork}
           onApplyPackedBottleLabel={handleApplyPackedBottleLabel}
           onRemovePackedBottleLabel={handleClearPackLabelOverride}
+          onClose={() => setActiveArtworkTarget(null)}
+        />
+      )}
+      {activeArtworkTarget && activeArtworkTarget.kind === "apparel-zone" && isApparel && (
+        <ApparelPanelArtworkModal
+          key={`${apparelParams.templateId}:${activeArtworkTarget.zoneId}`}
+          templateId={apparelParams.templateId}
+          zoneId={activeArtworkTarget.zoneId as GarmentPrintZoneId}
+          panelDieline={
+            apparelSubject?.getPanelDieline(activeArtworkTarget.zoneId as GarmentPrintZoneId, {
+              locale: locale === "vi" ? "vi" : "en",
+            }) ??
+            buildApparelPanelDielineSpec({
+              zoneId: activeArtworkTarget.zoneId as GarmentPrintZoneId,
+              params: apparelParams,
+              locale: locale === "vi" ? "vi" : "en",
+            })
+          }
+          baseColor={apparelParams.baseColor}
+          artwork={apparelArtwork}
+          onSwitchZone={(nextZone) => openApparelZoneEditor(nextZone)}
+          onApplyZoneArtwork={handleApplyApparelZoneArtwork}
+          onRemoveZoneArtwork={handleApparelClearZone}
           onClose={() => setActiveArtworkTarget(null)}
         />
       )}

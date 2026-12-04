@@ -99,7 +99,7 @@ function ApparelDielineViewport({
     () =>
       exportApparelPatternSvg(solved, {
         includeDimensions: showDimensions,
-        includePrintZones: true,
+        includePrintZones: solved.templateId !== "studio-tshirt",
         includeSeamAllowance: true,
         includeNotches: true,
         includeGrainlines: true,

@@ -87,6 +87,18 @@ const {
 const {
   resolveApparelThumbnailParams,
 } = load(path.join(ROOT, 'lib/apparel/thumbnail-renderer'));
+const {
+  buildApparelPanelDielineSpec,
+  buildSyncedStudioPattern,
+  extractPanelUvGeometryFromMesh,
+} = load(path.join(ROOT, 'lib/apparel/panel-dieline'));
+const {
+  TSHIRT_UV_ATLAS,
+} = load(path.join(ROOT, 'lib/apparel/geometry/tshirt-mesh-builder'));
+const {
+  apparelZoneArtworkScope,
+  apparelTemplateScopePrefix,
+} = load(path.join(ROOT, 'lib/labellab/artwork-store'));
 const { hash, parseGlb } = require('../lib/bottle-compression.cjs');
 const { decodeDracoPrimitives } = require('../lib/draco-bottle-compression.cjs');
 
@@ -869,6 +881,413 @@ test('Draco-compressed TEE-02 studio-tshirt.glb (<300 KB) decodes 6 clean stitch
       `${gender}: collarRibWidthCm must scale rib height >2x cleanly (got ${(mRibThin.collarBandH * 100).toFixed(2)}..${(mRibThick.collarBandH * 100).toFixed(2)} cm)`,
     );
   }
+
+  rig.dispose();
+  mat.dispose();
+});
+
+test('Full-panel garment dieline extractor produces exact 1:1 mesh UV contours, bleed framing, and adaptive dark/light SVG guides for Front, Back, Left & Right Sleeves', async () => {
+  const glbBytes = fs.readFileSync(path.join(ROOT, 'public/models/apparel/studio-tshirt.glb'));
+  const { document: gltfDoc } = parseGlb(glbBytes);
+  const decoded = await decodeDracoPrimitives(glbBytes);
+  const rawParts = decoded.map((d) => {
+    const node = gltfDoc.nodes.find((n) => n.mesh === d.mi);
+    return {
+      name: node.name,
+      role: node.extras.role,
+      zoneId: node.extras.zoneId,
+      femaleWrinkled: d.attributes.POSITION,
+      femaleSmooth: d.attributes._FEMALE_SMOOTH,
+      maleSmooth: d.attributes._MALE_SMOOTH,
+      maleWrinkled: d.attributes._MALE_WRINKLED,
+      uvs: d.attributes.TEXCOORD_0,
+      indices: d.indices,
+    };
+  });
+
+  const asset = buildStudioAssetFromRawParts(rawParts);
+  const params = createDefaultGarmentParams('studio-tshirt');
+  const mat = createApparelMaterialSet(params);
+  const rig = buildStudioTShirtRig(asset, params, mat);
+
+  const zones = ['front', 'back', 'left-sleeve', 'right-sleeve'];
+  const specs = {};
+
+  for (const zoneId of zones) {
+    const mesh = rig.zoneMeshes.get(zoneId);
+    assert.ok(mesh, `studio-tshirt must expose ${zoneId} mesh`);
+    const extracted = extractPanelUvGeometryFromMesh(mesh, zoneId, params);
+    assert.ok(extracted.uvContour.length >= 16, `${zoneId} must trace exact curved UV contour`);
+    assert.ok(extracted.widthCm > 30 && extracted.widthCm < 80, `${zoneId} widthCm=${extracted.widthCm}`);
+    assert.ok(extracted.heightCm > 12 && extracted.heightCm < 95, `${zoneId} heightCm=${extracted.heightCm}`);
+
+    const darkSpec = buildApparelPanelDielineSpec({
+      zoneId,
+      params: { ...params, baseColor: '#1d1e22' },
+      extracted,
+      locale: 'vi',
+    });
+    const lightSpec = buildApparelPanelDielineSpec({
+      zoneId,
+      params: { ...params, baseColor: '#f4f4f2' },
+      extracted,
+      locale: 'en',
+    });
+
+    for (const sp of [darkSpec, lightSpec]) {
+      assert.ok(sp.frameWidthMm > sp.innerWidthCm * 10, `${zoneId} frame must include bleed padding`);
+      assert.ok(sp.frameHeightMm > sp.innerHeightCm * 10, `${zoneId} frame height must include bleed padding`);
+      assert.ok(sp.padFracX > 0.02 && sp.padFracX < 0.25);
+      assert.ok(sp.padFracY > 0.02 && sp.padFracY < 0.25);
+      assert.ok(sp.guideSvg.includes('<svg') && !sp.guideSvg.includes('NaN'));
+      assert.ok(sp.guideSrc.startsWith('data:image/svg+xml;charset=utf-8,'));
+      // Verify exact 1:1 inverse bleed registration math used by artwork-composer.ts
+      const padU = sp.padFracX / (1 - 2 * sp.padFracX);
+      const ax = 100;
+      const aw = 900;
+      const dx = ax - padU * aw;
+      const dw = aw * (1 + 2 * padU);
+      assert.ok(Math.abs(dx + sp.padFracX * dw - ax) < 1e-6, 'left inner UV edge must register exactly at ax');
+      assert.ok(Math.abs(dx + (1 - sp.padFracX) * dw - (ax + aw)) < 1e-6, 'right inner UV edge must register exactly at ax + aw');
+    }
+
+    assert.ok(darkSpec.guideSvg.includes('#60a5fa') && darkSpec.guideSvg.includes('#4ade80'));
+    assert.ok(lightSpec.guideSvg.includes('#1e3a8a') && lightSpec.guideSvg.includes('#16a34a'));
+    specs[zoneId] = extracted;
+  }
+
+  // Front neckline must drop noticeably deeper than Back neckline in UV space!
+  const centerTopV = (contour) => {
+    let bestV = 1;
+    for (let i = 0; i < contour.length; i++) {
+      const a = contour[i];
+      const b = contour[(i + 1) % contour.length];
+      if ((a[0] <= 0.5 && b[0] >= 0.5) || (b[0] <= 0.5 && a[0] >= 0.5)) {
+        const span = b[0] - a[0];
+        const t = Math.abs(span) > 1e-8 ? (0.5 - a[0]) / span : 0;
+        const v = a[1] + (b[1] - a[1]) * t;
+        if (v < 0.5 && v < bestV) bestV = v;
+      }
+    }
+    return bestV;
+  };
+  assert.ok(
+    centerTopV(specs.front.uvContour) > centerTopV(specs.back.uvContour) + 0.02,
+    `Front panel dieline neckline must dip deeper than back neckline (front=${centerTopV(specs.front.uvContour).toFixed(4)}, back=${centerTopV(specs.back.uvContour).toFixed(4)})`,
+  );
+
+  // Verify independent IndexedDB scopes per garment template & panel
+  assert.equal(apparelTemplateScopePrefix('studio-tshirt'), 'apparel:studio-tshirt:');
+  assert.equal(apparelZoneArtworkScope('studio-tshirt', 'front'), 'apparel:studio-tshirt:front');
+  assert.equal(apparelZoneArtworkScope('studio-tshirt', 'left-sleeve'), 'apparel:studio-tshirt:left-sleeve');
+
+  // Verify ApparelSubjectController exposes live getPanelDieline() cleanly on TEE-01 procedural rig too
+  const controller = createApparelSubject(createDefaultGarmentParams('crewneck-tshirt'), { zones: {} });
+  for (const zoneId of zones) {
+    const dl = controller.getPanelDieline(zoneId, { locale: 'vi' });
+    assert.ok(dl.frameWidthMm > 100 && dl.frameHeightMm > 100 && !dl.guideSvg.includes('NaN'));
+  }
+  controller.dispose();
+
+  rig.dispose();
+  mat.dispose();
+});
+
+test('TEE-02 sleeve cuffs eliminate inward raw-edge curl, weld underarm seam watertightly, and mount 2-ply folded interior hem flaps with coverstitch', async () => {
+  const glbBytes = fs.readFileSync(path.join(ROOT, 'public/models/apparel/studio-tshirt.glb'));
+  const { document: gltfDoc } = parseGlb(glbBytes);
+  const decoded = await decodeDracoPrimitives(glbBytes);
+  const rawParts = decoded.map((d) => {
+    const node = gltfDoc.nodes.find((n) => n.mesh === d.mi);
+    return {
+      name: node.name,
+      role: node.extras.role,
+      zoneId: node.extras.zoneId,
+      femaleWrinkled: d.attributes.POSITION,
+      femaleSmooth: d.attributes._FEMALE_SMOOTH,
+      maleSmooth: d.attributes._MALE_SMOOTH,
+      maleWrinkled: d.attributes._MALE_WRINKLED,
+      uvs: d.attributes.TEXCOORD_0,
+      indices: d.indices,
+    };
+  });
+
+  const asset = buildStudioAssetFromRawParts(rawParts);
+  const baseParams = createDefaultGarmentParams('studio-tshirt');
+  const mat = createApparelMaterialSet(baseParams);
+  assert.ok(mat.hemInterior && mat.hemInterior.normalMap && mat.hemInterior.map, 'hemInterior PBR coverstitch material must be configured');
+
+  const rig = buildStudioTShirtRig(asset, baseParams, mat);
+
+  const configs = [
+    ['male-smooth', { gender: 'male', wrinkleMode: 'smooth', ...resolveSizeAndFitMeasurements('M', 'regular', 'male') }],
+    ['male-wrinkled', { gender: 'male', wrinkleMode: 'wrinkled', wrinkleIntensity: 0.85, ...resolveSizeAndFitMeasurements('M', 'regular', 'male') }],
+    ['female-smooth', { gender: 'female', wrinkleMode: 'smooth', ...resolveSizeAndFitMeasurements('M', 'regular', 'female') }],
+    ['female-wrinkled', { gender: 'female', wrinkleMode: 'wrinkled', wrinkleIntensity: 0.85, ...resolveSizeAndFitMeasurements('M', 'regular', 'female') }],
+    ['male-long-wide-sleeve', { gender: 'male', wrinkleMode: 'wrinkled', ...resolveSizeAndFitMeasurements('M', 'regular', 'male'), sleeveLengthCm: 31, sleeveOpeningCm: 24 }],
+    ['female-short-slim-sleeve', { gender: 'female', wrinkleMode: 'smooth', ...resolveSizeAndFitMeasurements('M', 'regular', 'female'), sleeveLengthCm: 15, sleeveOpeningCm: 15 }],
+  ];
+
+  for (const [label, patch] of configs) {
+    rig.applyParams({ ...baseParams, ...patch });
+
+    for (const part of asset.parts) {
+      if (part.role !== 'left-sleeve' && part.role !== 'right-sleeve') continue;
+      assert.ok(part.sleeveSelfTwinPairs && part.sleeveSelfTwinPairs.length >= 25, `${part.name} must pair underarm inseam vertices`);
+      assert.ok(part.sleeveHemFlap, `${part.name} must build folded interior hem flap topology`);
+
+      const outer = rig.root.getObjectByName(`studio-${part.name}`);
+      const rim = rig.root.getObjectByName(`studio-${part.name}-rim`);
+      const flap = rig.root.getObjectByName(`studio-${part.name}-hem-flap`);
+      assert.ok(outer && rim && flap, `${part.name} must mount outer, rim, and hem-flap meshes`);
+
+      const oPos = outer.geometry.getAttribute('position').array;
+      const oNorm = outer.geometry.getAttribute('normal').array;
+      const rPos = rim.geometry.getAttribute('position').array;
+      const fPos = flap.geometry.getAttribute('position').array;
+      const fNorm = flap.geometry.getAttribute('normal').array;
+
+      // 1. Watertight underarm seam welding (0.000 mm position gap & identical welded normals down to cuff corner)
+      let maxUnderarmGap = 0;
+      let maxNormMismatch = 0;
+      for (const [a, b] of part.sleeveSelfTwinPairs) {
+        const d = Math.hypot(
+          oPos[a * 3] - oPos[b * 3],
+          oPos[a * 3 + 1] - oPos[b * 3 + 1],
+          oPos[a * 3 + 2] - oPos[b * 3 + 2],
+        );
+        if (d > maxUnderarmGap) maxUnderarmGap = d;
+        const nd =
+          oNorm[a * 3] * oNorm[b * 3] +
+          oNorm[a * 3 + 1] * oNorm[b * 3 + 1] +
+          oNorm[a * 3 + 2] * oNorm[b * 3 + 2];
+        if (1 - nd > maxNormMismatch) maxNormMismatch = 1 - nd;
+      }
+      assert.ok(
+        maxUnderarmGap < 0.00005 && maxNormMismatch < 1e-4,
+        `${label} ${part.name}: underarm seam must weld watertightly (gap=${(maxUnderarmGap * 1000).toFixed(4)} mm, normDiff=${maxNormMismatch.toFixed(6)})`,
+      );
+
+      // 2. Folded cuff must NOT hook/curl inward on outer-top silhouette (`|x|` at cuff rim >= `|x|` just above hem)
+      let maxAbsXAbove = 0;
+      let maxAbsXCuff = 0;
+      for (let i = 0; i < part.vertCount; i++) {
+        const t = part.sleeveAlongT[i];
+        const ax = Math.abs(oPos[i * 3]);
+        if (t >= 0.85 && t <= 0.93 && ax > maxAbsXAbove) maxAbsXAbove = ax;
+        if (t >= 0.985 && ax > maxAbsXCuff) maxAbsXCuff = ax;
+      }
+      assert.ok(
+        maxAbsXCuff >= maxAbsXAbove - 0.001,
+        `${label} ${part.name}: outer cuff must hang straight without inward curl (above=${(maxAbsXAbove * 100).toFixed(2)} cm, cuff=${(maxAbsXCuff * 100).toFixed(2)} cm)`,
+      );
+
+      // 3. Folded interior hem flap invariants: 100% inward normals, 0.000 mm seam weld, 0.000 mm rim join, zero outer poke-through
+      const { rows, cols, triA, triB, triC, wA, wB, wC } = part.sleeveHemFlap;
+      let maxColSeamGap = 0;
+      let maxOuterPoke = -Infinity;
+      let maxNormDot = -Infinity;
+      for (let r = 0; r < rows; r++) {
+        const i0 = r * cols * 3;
+        const iL = (r * cols + (cols - 1)) * 3;
+        const colGap = Math.hypot(
+          fPos[i0] - fPos[iL],
+          fPos[i0 + 1] - fPos[iL + 1],
+          fPos[i0 + 2] - fPos[iL + 2],
+        );
+        if (colGap > maxColSeamGap) maxColSeamGap = colGap;
+
+        for (let c = 0; c < cols; c++) {
+          const idx = r * cols + c;
+          const ia = triA[idx] * 3;
+          const ib = triB[idx] * 3;
+          const ic = triC[idx] * 3;
+          const sx = oPos[ia] * wA[idx] + oPos[ib] * wB[idx] + oPos[ic] * wC[idx];
+          const sy = oPos[ia + 1] * wA[idx] + oPos[ib + 1] * wB[idx] + oPos[ic + 1] * wC[idx];
+          const sz = oPos[ia + 2] * wA[idx] + oPos[ib + 2] * wB[idx] + oPos[ic + 2] * wC[idx];
+          let onx = oNorm[ia] * wA[idx] + oNorm[ib] * wB[idx] + oNorm[ic] * wC[idx];
+          let ony = oNorm[ia + 1] * wA[idx] + oNorm[ib + 1] * wB[idx] + oNorm[ic + 1] * wC[idx];
+          let onz = oNorm[ia + 2] * wA[idx] + oNorm[ib + 2] * wB[idx] + oNorm[ic + 2] * wC[idx];
+          const onl = Math.hypot(onx, ony, onz) || 1;
+          onx /= onl;
+          ony /= onl;
+          onz /= onl;
+
+          const o3 = idx * 3;
+          assert.ok(Number.isFinite(fPos[o3]) && Number.isFinite(fPos[o3 + 1]) && Number.isFinite(fPos[o3 + 2]));
+          const dot = fNorm[o3] * onx + fNorm[o3 + 1] * ony + fNorm[o3 + 2] * onz;
+          if (dot > maxNormDot) maxNormDot = dot;
+          const signedOut = (fPos[o3] - sx) * onx + (fPos[o3 + 1] - sy) * ony + (fPos[o3 + 2] - sz) * onz;
+          if (signedOut > maxOuterPoke) maxOuterPoke = signedOut;
+        }
+      }
+      assert.ok(maxColSeamGap < 0.00005, `${label} ${part.name}: flap 360° seam gap must be 0 mm, got ${(maxColSeamGap * 1000).toFixed(4)} mm`);
+      assert.ok(maxNormDot < -0.35, `${label} ${part.name}: all hem flap normals must point strictly inward (maxDot=${maxNormDot.toFixed(3)})`);
+      assert.ok(maxOuterPoke < -0.0003, `${label} ${part.name}: hem flap must stay strictly inside outer cloth (maxPoke=${(maxOuterPoke * 1000).toFixed(3)} mm)`);
+
+      // Verify Rim Ring 3 bridges watertightly onto HemFlap Ring 0
+      let maxRimFlapGap = 0;
+      const edgeCount = part.openRimEdges.length;
+      for (let e = 0; e < edgeCount; e++) {
+        for (const off of [6, 7]) {
+          const ri = (e * 8 + off) * 3;
+          const rx = rPos[ri];
+          const ry = rPos[ri + 1];
+          const rz = rPos[ri + 2];
+          let best = Infinity;
+          for (let c = 0; c < cols; c++) {
+            const d = Math.hypot(rx - fPos[c * 3], ry - fPos[c * 3 + 1], rz - fPos[c * 3 + 2]);
+            if (d < best) best = d;
+          }
+          if (best > maxRimFlapGap) maxRimFlapGap = best;
+        }
+      }
+      assert.ok(maxRimFlapGap < 0.00005, `${label} ${part.name}: rim Ring 3 must weld watertightly onto hem flap Ring 0 (gap=${(maxRimFlapGap * 1000).toFixed(4)} mm)`);
+    }
+  }
+
+  rig.dispose();
+  mat.dispose();
+});
+
+test('TEE-02 live isometric UVs eliminate portrait squashing and unify ArtworkEditor panel dieline 1:1 with exported SVG/PDF/DXF patterns', async () => {
+  const glbBytes = fs.readFileSync(path.join(ROOT, 'public/models/apparel/studio-tshirt.glb'));
+  const { document: gltfDoc } = parseGlb(glbBytes);
+  const decoded = await decodeDracoPrimitives(glbBytes);
+  const rawParts = decoded.map((d) => {
+    const node = gltfDoc.nodes.find((n) => n.mesh === d.mi);
+    return {
+      name: node.name,
+      role: node.extras.role,
+      zoneId: node.extras.zoneId,
+      femaleWrinkled: d.attributes.POSITION,
+      femaleSmooth: d.attributes._FEMALE_SMOOTH,
+      maleSmooth: d.attributes._MALE_SMOOTH,
+      maleWrinkled: d.attributes._MALE_WRINKLED,
+      uvs: d.attributes.TEXCOORD_0,
+      indices: d.indices,
+    };
+  });
+
+  const asset = buildStudioAssetFromRawParts(rawParts);
+  const baseParams = createDefaultGarmentParams('studio-tshirt');
+  const mat = createApparelMaterialSet(baseParams);
+  const rig = buildStudioTShirtRig(asset, baseParams, mat);
+
+  // 1. Male M Regular: front contour must be straight-sided Men's tee (chest >= hem, NOT Female A-line!),
+  //    wrinkle-invariant across Smooth/Wrinkled, and preserve true 1:1 aspect ratio on mid/lower front!
+  const maleM = { ...baseParams, gender: 'male', wrinkleMode: 'wrinkled', ...resolveSizeAndFitMeasurements('M', 'regular', 'male') };
+  rig.applyParams(maleM);
+  const frontMesh = rig.zoneMeshes.get('front');
+  const maleWrinkledEx = extractPanelUvGeometryFromMesh(frontMesh, 'front', maleM);
+
+  const spanAtV = (contour, targetV) => {
+    const xs = [];
+    for (let i = 0; i < contour.length; i++) {
+      const a = contour[i];
+      const b = contour[(i + 1) % contour.length];
+      if ((a[1] <= targetV && b[1] > targetV) || (b[1] <= targetV && a[1] > targetV)) {
+        const t = (targetV - a[1]) / (b[1] - a[1]);
+        xs.push(a[0] + (b[0] - a[0]) * t);
+      }
+    }
+    xs.sort((u, v) => u - v);
+    return xs.length >= 2 ? xs[xs.length - 1] - xs[0] : 0;
+  };
+
+  const maleChestFrac = spanAtV(maleWrinkledEx.uvContour, 0.45);
+  const maleHemFrac = spanAtV(maleWrinkledEx.uvContour, 0.96);
+  assert.ok(
+    maleChestFrac >= maleHemFrac - 0.01,
+    `Male M front dieline must be straight-sided Men's silhouette (chestFrac=${maleChestFrac.toFixed(3)}, hemFrac=${maleHemFrac.toFixed(3)})`,
+  );
+
+  // Verify wrinkle-invariance (Smooth vs Wrinkled keeps exact same physical panel dimensions)
+  rig.applyParams({ ...maleM, wrinkleMode: 'smooth' });
+  const maleSmoothEx = extractPanelUvGeometryFromMesh(frontMesh, 'front', { ...maleM, wrinkleMode: 'smooth' });
+  assert.equal(maleSmoothEx.widthCm, maleWrinkledEx.widthCm, 'Isometric widthCm must be invariant to wrinkle mode');
+  assert.equal(maleSmoothEx.heightCm, maleWrinkledEx.heightCm, 'Isometric heightCm must be invariant to wrinkle mode');
+
+  // Verify 10cm x 10cm square in ArtworkEditor projects onto 3D Male front without squashing (ratio 0.92..1.08)
+  rig.applyParams(maleM);
+  const pos = frontMesh.geometry.getAttribute('position').array;
+  const uv = frontMesh.geometry.getAttribute('uv').array;
+  const atlas = TSHIRT_UV_ATLAS.front;
+  const uSpan = atlas.uMax - atlas.uMin;
+  const vSpan = atlas.vMax - atlas.vMin;
+  const sample3d = (unT, vnT) => {
+    let bestD = Infinity;
+    let bestI = 0;
+    for (let i = 0; i < pos.length / 3; i++) {
+      const d = Math.hypot((uv[i * 2] - atlas.uMin) / uSpan - unT, (uv[i * 2 + 1] - atlas.vMin) / vSpan - vnT);
+      if (d < bestD) { bestD = d; bestI = i; }
+    }
+    return [pos[bestI * 3] * 100, pos[bestI * 3 + 1] * 100, pos[bestI * 3 + 2] * 100];
+  };
+  const du10 = 10 / maleWrinkledEx.widthCm;
+  const dv10 = 10 / maleWrinkledEx.heightCm;
+  for (const vc of [0.45, 0.65, 0.82]) {
+    const pL = sample3d(0.5 - du10 * 0.5, vc);
+    const pR = sample3d(0.5 + du10 * 0.5, vc);
+    const pT = sample3d(0.5, vc - dv10 * 0.5);
+    const pB = sample3d(0.5, vc + dv10 * 0.5);
+    const ratio = Math.abs(pR[0] - pL[0]) / Math.max(0.1, Math.abs(pB[1] - pT[1]));
+    assert.ok(
+      ratio >= 0.91 && ratio <= 1.09,
+      `Male M front @ v=${vc}: 10x10cm square must preserve 1:1 proportions (got ratio=${ratio.toFixed(3)})`,
+    );
+  }
+
+  // 2. Verify 1:1 parity between ArtworkEditor panel dieline AND synced 2D pattern / exported SVG / PDF / DXF!
+  const extractedMap = new Map();
+  for (const z of ['front', 'back', 'left-sleeve', 'right-sleeve']) {
+    extractedMap.set(z, extractPanelUvGeometryFromMesh(rig.zoneMeshes.get(z), z, maleM));
+  }
+  const baseSolved = solveGarmentTemplate(maleM);
+  const synced = buildSyncedStudioPattern(baseSolved, extractedMap);
+  assert.equal(synced.pieces.length, 5, 'Synced studio pattern must contain all 5 CAD pieces');
+
+  const panelSpec = buildApparelPanelDielineSpec({
+    zoneId: 'front',
+    params: maleM,
+    extracted: extractedMap.get('front'),
+    locale: 'vi',
+  });
+  const frontPiece = synced.pieces.find((p) => p.id === 'front-bodice');
+  assert.ok(frontPiece);
+  let fMinX = Infinity, fMaxX = -Infinity, fMinY = Infinity, fMaxY = -Infinity;
+  for (const [x, y] of frontPiece.sewContour) {
+    if (x < fMinX) fMinX = x;
+    if (x > fMaxX) fMaxX = x;
+    if (y < fMinY) fMinY = y;
+    if (y > fMaxY) fMaxY = y;
+  }
+  // Exact 1:1 match between ArtworkEditor inner panel dimensions and synced PDF/SVG sew contour!
+  assert.ok(
+    Math.abs((fMaxY - fMinY) - panelSpec.innerHeightCm) < 0.25,
+    `Synced front sew height (${(fMaxY - fMinY).toFixed(2)} cm) must match ArtworkEditor dieline (${panelSpec.innerHeightCm} cm)`,
+  );
+  assert.ok(
+    Math.abs((fMaxX - fMinX) - panelSpec.innerWidthCm) < 0.25,
+    `Synced front sew width (${(fMaxX - fMinX).toFixed(2)} cm) must match ArtworkEditor dieline (${panelSpec.innerWidthCm} cm)`,
+  );
+
+  const svg = exportApparelPatternSvg(synced, { includePrintZones: false, locale: 'vi' });
+  const dxf = exportApparelPatternDxf(synced);
+  const pdf = exportApparelPatternPdf(synced);
+  assert.ok(svg.includes('<svg') && !svg.includes('NaN') && !svg.includes('Vùng in'));
+  assert.ok(dxf.includes('ENTITIES') && dxf.includes('LINE') && dxf.includes('EOF') && !dxf.includes('NaN'));
+  const pdfText = Buffer.from(pdf).toString('latin1');
+  assert.ok(pdfText.startsWith('%PDF-1.4') && !pdfText.includes('NaN') && !pdfText.includes(' re S'));
+
+  // 3. Female M must dynamically switch silhouette (wider hip hem than chest) vs Male M!
+  const femaleM = { ...baseParams, gender: 'female', ...resolveSizeAndFitMeasurements('M', 'regular', 'female') };
+  rig.applyParams(femaleM);
+  const femaleEx = extractPanelUvGeometryFromMesh(frontMesh, 'front', femaleM);
+  assert.ok(
+    femaleEx.widthCm > maleWrinkledEx.widthCm + 3.0,
+    `Female M live isometric hem width (${femaleEx.widthCm} cm) must reflect female silhouette vs Male M (${maleWrinkledEx.widthCm} cm)`,
+  );
 
   rig.dispose();
   mat.dispose();

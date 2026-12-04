@@ -11,6 +11,7 @@ import type { ApparelMaterialSet } from '../materials/fabric-materials';
 import {
   createGarmentDimensionOverlay3D,
   GARMENT_FLOOR_HOVER_M,
+  TSHIRT_UV_ATLAS,
   type GarmentDimensionOverlay3D,
   type TShirt3DDimensionAnchors,
 } from './tshirt-mesh-builder';
@@ -19,6 +20,32 @@ export interface OpenRimEdge {
   readonly a: number;
   readonly b: number;
   readonly c: number;
+}
+
+export interface SleeveHemFlapStation {
+  /** Normalized distance fraction along the ~2.1 cm interior turn-up hem [0..1]. */
+  readonly hFrac: number;
+  /** Vertical texture V coordinate in `materials.hemInterior` [0..1]. */
+  readonly vTex: number;
+  /** Extra inward layer thickness above single-ply `innerMesh` (metres; negative tucks into `innerMesh`). */
+  readonly flapOffsetRatio: number;
+  /** Subtle vertex-color ambient occlusion shade for realistic folded cotton depth. */
+  readonly aoShade: number;
+}
+
+export interface SleeveHemFlapData {
+  readonly cols: number;
+  readonly rows: number;
+  readonly flipWinding: boolean;
+  readonly uFracs: Float32Array;
+  readonly stations: readonly SleeveHemFlapStation[];
+  /** Per-(row * cols + col) barycentric binding onto the live sleeve mesh triangles. */
+  readonly triA: Uint32Array;
+  readonly triB: Uint32Array;
+  readonly triC: Uint32Array;
+  readonly wA: Float32Array;
+  readonly wB: Float32Array;
+  readonly wC: Float32Array;
 }
 
 export interface StudioGarmentPartData {
@@ -46,6 +73,10 @@ export interface StudioGarmentPartData {
   readonly sleeveAlongT: Float32Array | null;
   /** Per-vertex harmonic 3D offset (3 floats/vert) from armhole anchor to rest position (0 at armhole -> clean 0-flip shortening). */
   readonly sleeveRestOffset: Float32Array | null;
+  /** Matched underarm inseam twin pairs `[a, b]` on wrapped sleeves for 0.000 mm seam & normal welding. */
+  readonly sleeveSelfTwinPairs: ReadonlyArray<readonly [number, number]> | null;
+  /** Barycentric-bound 3D interior folded turn-up hem flap (~2.1 cm deep) with coverstitch looper seam. */
+  readonly sleeveHemFlap: SleeveHemFlapData | null;
 }
 
 export interface SeamTwinGroup {
@@ -607,11 +638,14 @@ export function buildStudioAssetFromRawParts(
       }
     }
 
-    // For sleeves: compute C∞ harmonic `sleeveAlongT` (0 strictly on armhole -> 1 strictly on open cuff rim)
-    // AND harmonic 3D `sleeveRestOffset` (0 at armhole -> exact rest span vector along sleeve drape for 0-flip shortening!).
-    // Underarm self-seam twins are averaged each pass so front & back inseam move identically!
+    // For sleeves: compute C∞ harmonic `sleeveAlongT` (0 strictly on armhole -> 1 strictly on open cuff rim),
+    // harmonic 3D `sleeveRestOffset`, watertight underarm `sleeveSelfTwinPairs`, and barycentric 3D
+    // folded-inward cuff turn-up hem flap (`sleeveHemFlap`)!
     let sleeveAlongT: Float32Array | null = null;
     let sleeveRestOffset: Float32Array | null = null;
+    let sleeveSelfTwinPairs: Array<readonly [number, number]> | null = null;
+    let sleeveHemFlap: SleeveHemFlapData | null = null;
+    const femaleSmoothNormals = computeArrayNormals(rp.femaleSmooth, rp.indices);
     if ((rp.role === 'left-sleeve' || rp.role === 'right-sleeve') && openRimEdges.length > 0) {
       sleeveAlongT = new Float32Array(vertCount);
       sleeveRestOffset = new Float32Array(vertCount * 3);
@@ -621,9 +655,37 @@ export function buildStudioAssetFromRawParts(
         cuffVerts.add(e.b);
       }
 
-      // Match underarm self-seam twin pairs (`|u_a - u_b| > 0.22`) purely for synchronizing harmonic `sleeveAlongT`
+      // Match underarm self-seam twin pairs (`|u_a - u_b| > 0.22`) across the entire inseam INCLUDING
+      // the two cuff rim corner vertices so the sleeve closes 360° watertight with ZERO V-notch split!
+      const rimDeg = new Map<number, number>();
+      for (const e of openRimEdges) {
+        rimDeg.set(e.a, (rimDeg.get(e.a) ?? 0) + 1);
+        rimDeg.set(e.b, (rimDeg.get(e.b) ?? 0) + 1);
+      }
+      const rimCorners: number[] = [];
+      for (const [vi, d] of rimDeg) {
+        if (d === 1) {
+          selfSeamVerts.add(vi);
+          rimCorners.push(vi);
+        }
+      }
+
       const selfSeamArr = Array.from(selfSeamVerts);
       const selfTwin = new Int32Array(vertCount).fill(-1);
+      sleeveSelfTwinPairs = [];
+
+      // 1. Explicitly pair the two degree-1 cuff rim corners FIRST so `t=1.000` ALWAYS welds to `t=1.000`
+      //    (never cross-matched diagonally to an interior seam neighbor!).
+      if (rimCorners.length === 2) {
+        const [ca, cb] = rimCorners;
+        if (Math.abs(rp.uvs[ca * 2] - rp.uvs[cb * 2]) > 0.22) {
+          selfTwin[ca] = cb;
+          selfTwin[cb] = ca;
+          sleeveSelfTwinPairs.push([ca, cb]);
+        }
+      }
+
+      // 2. Match remaining underarm inseam twin pairs by closest 3D distance across opposite UV borders
       for (let si = 0; si < selfSeamArr.length; si++) {
         const a = selfSeamArr[si];
         if (selfTwin[a] >= 0) continue;
@@ -645,6 +707,7 @@ export function buildStudioAssetFromRawParts(
         if (bestB >= 0) {
           selfTwin[a] = bestB;
           selfTwin[bestB] = a;
+          sleeveSelfTwinPairs.push([a, bestB]);
         }
       }
 
@@ -752,6 +815,247 @@ export function buildStudioAssetFromRawParts(
         sleeveRestOffset[i3 + 1] = rp.femaleSmooth[i3 + 1] - armAnchor[i3 + 1];
         sleeveRestOffset[i3 + 2] = rp.femaleSmooth[i3 + 2] - armAnchor[i3 + 2];
       }
+
+      // Build ordered 360° cuff rim vertex chain & barycentric-bound interior folded turn-up hem flap (~2.1 cm deep)
+      const nextEdgeMap = new Map<number, OpenRimEdge>();
+      const inDegMap = new Map<number, number>();
+      for (const e of openRimEdges) {
+        nextEdgeMap.set(e.a, e);
+        inDegMap.set(e.b, (inDegMap.get(e.b) ?? 0) + 1);
+      }
+      let startV = openRimEdges[0].a;
+      for (const e of openRimEdges) {
+        if ((inDegMap.get(e.a) ?? 0) === 0) {
+          startV = e.a;
+          break;
+        }
+      }
+      const orderedVerts: number[] = [startV];
+      const visitedChain = new Set<number>([startV]);
+      let curV = startV;
+      while (nextEdgeMap.has(curV)) {
+        const edge = nextEdgeMap.get(curV)!;
+        if (visitedChain.has(edge.b)) break;
+        orderedVerts.push(edge.b);
+        visitedChain.add(edge.b);
+        curV = edge.b;
+      }
+
+      if (orderedVerts.length >= 12) {
+        const cols = orderedVerts.length;
+        const uFracs = new Float32Array(cols);
+        let cumLen = 0;
+        for (let k = 1; k < cols; k++) {
+          const p0 = orderedVerts[k - 1] * 3;
+          const p1 = orderedVerts[k] * 3;
+          cumLen += Math.hypot(
+            rp.femaleSmooth[p1] - rp.femaleSmooth[p0],
+            rp.femaleSmooth[p1 + 1] - rp.femaleSmooth[p0 + 1],
+            rp.femaleSmooth[p1 + 2] - rp.femaleSmooth[p0 + 2],
+          );
+          uFracs[k] = cumLen;
+        }
+        if (cumLen > 1e-5) {
+          for (let k = 0; k < cols; k++) uFracs[k] /= cumLen;
+        }
+
+        // Verify winding of ordered loop against outward sleeve normals so hem flap strictly faces INWARD!
+        const firstEdge = nextEdgeMap.get(orderedVerts[0]) ?? openRimEdges[0];
+        const ea3 = firstEdge.a * 3;
+        const eb3 = firstEdge.b * 3;
+        const ec3 = firstEdge.c * 3;
+        const abx = rp.femaleSmooth[eb3] - rp.femaleSmooth[ea3];
+        const aby = rp.femaleSmooth[eb3 + 1] - rp.femaleSmooth[ea3 + 1];
+        const abz = rp.femaleSmooth[eb3 + 2] - rp.femaleSmooth[ea3 + 2];
+        const acx = rp.femaleSmooth[ec3] - rp.femaleSmooth[ea3];
+        const acy = rp.femaleSmooth[ec3 + 1] - rp.femaleSmooth[ea3 + 1];
+        const acz = rp.femaleSmooth[ec3 + 2] - rp.femaleSmooth[ea3 + 2];
+        const cnx = aby * acz - abz * acy;
+        const cny = abz * acx - abx * acz;
+        const cnz = abx * acy - aby * acx;
+        const nDot =
+          cnx * femaleSmoothNormals[ea3] +
+          cny * femaleSmoothNormals[ea3 + 1] +
+          cnz * femaleSmoothNormals[ea3 + 2];
+        const flipWinding = nDot < 0;
+
+        // 9 height stations forming a true 2-ply ~2.1 cm interior folded hem + coverstitch looper swell + tucked edge
+        const stations: SleeveHemFlapStation[] = [
+          { hFrac: 0.0, vTex: 0.0, flapOffsetRatio: 1.0, aoShade: 0.99 },
+          { hFrac: 0.1, vTex: 0.1, flapOffsetRatio: 1.0, aoShade: 0.99 },
+          { hFrac: 0.3, vTex: 0.3, flapOffsetRatio: 1.0, aoShade: 0.985 },
+          { hFrac: 0.5, vTex: 0.5, flapOffsetRatio: 1.0, aoShade: 0.98 },
+          { hFrac: 0.64, vTex: 0.64, flapOffsetRatio: 1.0, aoShade: 0.975 },
+          { hFrac: 0.76, vTex: 0.76, flapOffsetRatio: 1.24, aoShade: 0.98 },
+          { hFrac: 0.88, vTex: 0.88, flapOffsetRatio: 1.24, aoShade: 0.97 },
+          { hFrac: 0.95, vTex: 0.95, flapOffsetRatio: 0.88, aoShade: 0.93 },
+          { hFrac: 1.0, vTex: 1.0, flapOffsetRatio: -0.06, aoShade: 0.87 },
+        ];
+        const rows = stations.length;
+        const totalFlapVerts = rows * cols;
+        const triA = new Uint32Array(totalFlapVerts);
+        const triB = new Uint32Array(totalFlapVerts);
+        const triC = new Uint32Array(totalFlapVerts);
+        const wA = new Float32Array(totalFlapVerts);
+        const wB = new Float32Array(totalFlapVerts);
+        const wC = new Float32Array(totalFlapVerts);
+
+        // Estimate sleeve UV vertical span corresponding to ~2.15 cm turn-up hem depth (~12% of sleeve length)
+        const { uMin, uMax } = partUvBounds[pi];
+        const hemUvDepth = vSpan * 0.118;
+        const candTris: Array<[number, number, number]> = [];
+        for (let f = 0; f < rp.indices.length; f += 3) {
+          const ia = rp.indices[f];
+          const ib = rp.indices[f + 1];
+          const ic = rp.indices[f + 2];
+          if (
+            sleeveAlongT[ia] > 0.68 ||
+            sleeveAlongT[ib] > 0.68 ||
+            sleeveAlongT[ic] > 0.68
+          ) {
+            candTris.push([ia, ib, ic]);
+          }
+        }
+
+        const bindUvPoint = (
+          tu: number,
+          tv: number,
+          fallbackVert: number,
+          dstIdx: number,
+        ) => {
+          let bestPen = Infinity;
+          let bA = fallbackVert;
+          let bB = fallbackVert;
+          let bC = fallbackVert;
+          let bwA = 1;
+          let bwB = 0;
+          let bwC = 0;
+          for (let t = 0; t < candTris.length; t++) {
+            const [ia, ib, ic] = candTris[t];
+            const au = rp.uvs[ia * 2];
+            const av = rp.uvs[ia * 2 + 1];
+            const bu = rp.uvs[ib * 2];
+            const bv = rp.uvs[ib * 2 + 1];
+            const cu = rp.uvs[ic * 2];
+            const cv = rp.uvs[ic * 2 + 1];
+            const det = (bv - cv) * (au - cu) + (cu - bu) * (av - cv);
+            if (Math.abs(det) < 1e-10) continue;
+            const l0 = ((bv - cv) * (tu - cu) + (cu - bu) * (tv - cv)) / det;
+            const l1 = ((cv - av) * (tu - cu) + (au - cu) * (tv - cv)) / det;
+            const l2 = 1 - l0 - l1;
+            const pen = Math.max(0, -l0) + Math.max(0, -l1) + Math.max(0, -l2);
+            if (pen < bestPen) {
+              bestPen = pen;
+              const c0 = clamp(l0, 0, 1);
+              const c1 = clamp(l1, 0, 1);
+              const c2 = clamp(l2, 0, 1);
+              const s = c0 + c1 + c2 || 1;
+              bA = ia;
+              bB = ib;
+              bC = ic;
+              bwA = c0 / s;
+              bwB = c1 / s;
+              bwC = c2 / s;
+              if (pen === 0) break;
+            }
+          }
+          triA[dstIdx] = bA;
+          triB[dstIdx] = bB;
+          triC[dstIdx] = bC;
+          wA[dstIdx] = bwA;
+          wB[dstIdx] = bwB;
+          wC[dstIdx] = bwC;
+        };
+
+        // Build exact slanted left/right underarm seam UV rail curves `uLeftAt(v)` / `uRightAt(v)`
+        // from the matched `sleeveSelfTwinPairs` so the interior folded hem follows the true sloped
+        // underarm seams with 0.000 mm vertical seam gap and 100% strictly inward normals!
+        const uMidPart = 0.5 * (uMin + uMax);
+        const leftSeamPts: Array<{ u: number; v: number }> = [];
+        const rightSeamPts: Array<{ u: number; v: number }> = [];
+        for (const [pa, pb] of sleeveSelfTwinPairs) {
+          const ua = rp.uvs[pa * 2];
+          const va = rp.uvs[pa * 2 + 1];
+          const ub = rp.uvs[pb * 2];
+          const vb = rp.uvs[pb * 2 + 1];
+          if (ua < uMidPart) {
+            leftSeamPts.push({ u: ua, v: va });
+            rightSeamPts.push({ u: ub, v: vb });
+          } else {
+            leftSeamPts.push({ u: ub, v: vb });
+            rightSeamPts.push({ u: ua, v: va });
+          }
+        }
+        leftSeamPts.sort((p1, p2) => p1.v - p2.v);
+        rightSeamPts.sort((p1, p2) => p1.v - p2.v);
+
+        const evalRailU = (pts: Array<{ u: number; v: number }>, targetV: number, fallbackU: number): number => {
+          if (pts.length === 0) return fallbackU;
+          if (targetV <= pts[0].v) return pts[0].u;
+          const last = pts[pts.length - 1];
+          if (targetV >= last.v) return last.u;
+          for (let k = 0; k < pts.length - 1; k++) {
+            const p0 = pts[k];
+            const p1 = pts[k + 1];
+            if (targetV >= p0.v && targetV <= p1.v) {
+              const span = p1.v - p0.v;
+              const f = span > 1e-7 ? (targetV - p0.v) / span : 0;
+              return lerp(p0.u, p1.u, f);
+            }
+          }
+          return fallbackU;
+        };
+
+        const uCuffLeft = Math.min(
+          rp.uvs[orderedVerts[0] * 2],
+          rp.uvs[orderedVerts[cols - 1] * 2],
+        );
+        const uCuffRight = Math.max(
+          rp.uvs[orderedVerts[0] * 2],
+          rp.uvs[orderedVerts[cols - 1] * 2],
+        );
+        const uCuffSpan = Math.max(1e-5, uCuffRight - uCuffLeft);
+
+        for (let r = 0; r < rows; r++) {
+          const st = stations[r];
+          for (let c = 0; c < cols; c++) {
+            const rv = orderedVerts[c];
+            const dstIdx = r * cols + c;
+            if (r === 0) {
+              // Ring 0 is locked verbatim to exact cuff rim vertices so rimMesh <-> hemFlapMesh is 0.000 mm watertight!
+              triA[dstIdx] = rv;
+              triB[dstIdx] = rv;
+              triC[dstIdx] = rv;
+              wA[dstIdx] = 1;
+              wB[dstIdx] = 0;
+              wC[dstIdx] = 0;
+            } else {
+              const rawU = rp.uvs[rv * 2];
+              const rawV = rp.uvs[rv * 2 + 1];
+              const tv = rawV - st.hFrac * hemUvDepth;
+              const uFracLocal = clamp((rawU - uCuffLeft) / uCuffSpan, 0, 1);
+              const railL = evalRailU(leftSeamPts, tv, uMin);
+              const railR = evalRailU(rightSeamPts, tv, uMax);
+              const tu = lerp(railL, railR, uFracLocal);
+              bindUvPoint(tu, tv, rv, dstIdx);
+            }
+          }
+        }
+
+        sleeveHemFlap = {
+          cols,
+          rows,
+          flipWinding,
+          uFracs,
+          stations,
+          triA,
+          triB,
+          triC,
+          wA,
+          wB,
+          wC,
+        };
+      }
     }
 
     return {
@@ -763,7 +1067,7 @@ export function buildStudioAssetFromRawParts(
       femaleSmooth: rp.femaleSmooth,
       maleSmooth: rp.maleSmooth,
       maleWrinkled: rp.maleWrinkled,
-      femaleSmoothNormals: computeArrayNormals(rp.femaleSmooth, rp.indices),
+      femaleSmoothNormals,
       maleSmoothNormals: computeArrayNormals(rp.maleSmooth, rp.indices),
       uvs: rp.uvs,
       indices: rp.indices,
@@ -773,6 +1077,8 @@ export function buildStudioAssetFromRawParts(
       collarIsSeamVert,
       sleeveAlongT,
       sleeveRestOffset,
+      sleeveSelfTwinPairs,
+      sleeveHemFlap,
     };
   });
 
@@ -909,6 +1215,236 @@ export function loadStudioGarmentAsset(url: string): Promise<LoadedStudioGarment
 }
 
 /**
+ * Bijective, fold-free isometric UV re-parameterization directly from the live smooth 3D cloth
+ * surface (`smoothPos`) into `atlas` (`[uMin..uMax] × [vMin..vMax]`):
+ *  - Integrates exact local 3D surface arc-length `|∂P/∂u₀|` horizontally around centerline `u₀ = 0.5`
+ *    and `|∂P/∂v₀|` vertically from top to bottom so portraits/graphics on Male, Female, Regular,
+ *    Oversized, Slim, and Boxy silhouettes preserve true 1:1 physical proportions (zero squashing!).
+ *  - Keeps the UV island contour strictly faithful to the ACTUAL live 3D garment shape (e.g., straight-sided
+ *    Men's tee vs waist-tapered Women's tee) instead of freezing a single static Female UV trapezoid!
+ */
+function recomputeBijectiveIsometricUvs(
+  smoothPos: Float32Array,
+  origUvs: Float32Array,
+  indices: Uint32Array,
+  atlas: { readonly uMin: number; readonly uMax: number; readonly vMin: number; readonly vMax: number },
+  dstUvs: Float32Array,
+): { widthCm: number; heightCm: number } {
+  const vertCount = smoothPos.length / 3;
+  const uSpan = Math.max(1e-5, atlas.uMax - atlas.uMin);
+  const vSpan = Math.max(1e-5, atlas.vMax - atlas.vMin);
+
+  const NV = 24;
+  const NU = 20;
+  const gridSu = new Float64Array(NV * NU);
+  const gridSv = new Float64Array(NV * NU);
+  const gridW = new Float64Array(NV * NU);
+  let globSu = 0;
+  let globSv = 0;
+  let globW = 0;
+
+  for (let f = 0; f < indices.length; f += 3) {
+    const a = indices[f];
+    const b = indices[f + 1];
+    const c = indices[f + 2];
+    const ua = (origUvs[a * 2] - atlas.uMin) / uSpan;
+    const va = (origUvs[a * 2 + 1] - atlas.vMin) / vSpan;
+    const ub = (origUvs[b * 2] - atlas.uMin) / uSpan;
+    const vb = (origUvs[b * 2 + 1] - atlas.vMin) / vSpan;
+    const uc = (origUvs[c * 2] - atlas.uMin) / uSpan;
+    const vc = (origUvs[c * 2 + 1] - atlas.vMin) / vSpan;
+
+    const du1 = ub - ua;
+    const dv1 = vb - va;
+    const du2 = uc - ua;
+    const dv2 = vc - va;
+    const det = du1 * dv2 - du2 * dv1;
+    if (Math.abs(det) < 1e-9) continue;
+
+    const a3 = a * 3;
+    const b3 = b * 3;
+    const c3 = c * 3;
+    const dx1 = smoothPos[b3] - smoothPos[a3];
+    const dy1 = smoothPos[b3 + 1] - smoothPos[a3 + 1];
+    const dz1 = smoothPos[b3 + 2] - smoothPos[a3 + 2];
+    const dx2 = smoothPos[c3] - smoothPos[a3];
+    const dy2 = smoothPos[c3 + 1] - smoothPos[a3 + 1];
+    const dz2 = smoothPos[c3 + 2] - smoothPos[a3 + 2];
+
+    const pxu = (dv2 * dx1 - dv1 * dx2) / det;
+    const pyu = (dv2 * dy1 - dv1 * dy2) / det;
+    const pzu = (dv2 * dz1 - dv1 * dz2) / det;
+    const pxv = (-du2 * dx1 + du1 * dx2) / det;
+    const pyv = (-du2 * dy1 + du1 * dy2) / det;
+    const pzv = (-du2 * dz1 + du1 * dz2) / det;
+
+    const sU = Math.hypot(pxu, pyu, pzu) * 100;
+    const sV = Math.hypot(pxv, pyv, pzv) * 100;
+    if (!Number.isFinite(sU) || !Number.isFinite(sV) || sU > 260 || sV > 260) continue;
+
+    const w = Math.abs(det);
+    const cu = clamp((ua + ub + uc) / 3, 0, 0.9999);
+    const cv = clamp((va + vb + vc) / 3, 0, 0.9999);
+    const iv = Math.floor(cv * NV);
+    const iu = Math.floor(cu * NU);
+    const gi = iv * NU + iu;
+    gridSu[gi] += sU * w;
+    gridSv[gi] += sV * w;
+    gridW[gi] += w;
+    globSu += sU * w;
+    globSv += sV * w;
+    globW += w;
+  }
+
+  const fallbackSu = globW > 0 ? globSu / globW : 50;
+  const fallbackSv = globW > 0 ? globSv / globW : 72;
+
+  const cellSu = new Float64Array(NV * NU);
+  const rowSv = new Float64Array(NV);
+  for (let iv = 0; iv < NV; iv++) {
+    let rSuSum = 0;
+    let rSvSum = 0;
+    let rSvCenterSum = 0;
+    let rW = 0;
+    let rWCenter = 0;
+    for (let iu = 0; iu < NU; iu++) {
+      const gi = iv * NU + iu;
+      if (gridW[gi] > 0) {
+        rSuSum += gridSu[gi];
+        rSvSum += gridSv[gi];
+        rW += gridW[gi];
+        if (iu >= 3 && iu <= NU - 4) {
+          rSvCenterSum += gridSv[gi];
+          rWCenter += gridW[gi];
+        }
+      }
+    }
+    const rSuAvg = rW > 0 ? rSuSum / rW : fallbackSu;
+    const svVal = rWCenter > 0 ? rSvCenterSum / rWCenter : rW > 0 ? rSvSum / rW : fallbackSv;
+    rowSv[iv] = Number.isFinite(svVal) && svVal > 4 ? svVal : fallbackSv;
+
+    // Symmetrize horizontal scale left/right around garment centerline `u0 = 0.5`
+    for (let iu = 0; iu < NU; iu++) {
+      const gi = iv * NU + iu;
+      const giMir = iv * NU + (NU - 1 - iu);
+      const wBoth = gridW[gi] + gridW[giMir];
+      cellSu[gi] = wBoth > 0 ? (gridSu[gi] + gridSu[giMir]) / wBoth : rSuAvg;
+    }
+  }
+
+  // Light C1 smoothing (preserves exact local scale without washing out chest/waist transitions)
+  const tmp = new Float64Array(NV * NU);
+  for (let pass = 0; pass < 2; pass++) {
+    for (let iv = 0; iv < NV; iv++) {
+      const ivm = Math.max(0, iv - 1);
+      const ivp = Math.min(NV - 1, iv + 1);
+      for (let iu = 0; iu < NU; iu++) {
+        tmp[iv * NU + iu] =
+          0.18 * cellSu[ivm * NU + iu] +
+          0.64 * cellSu[iv * NU + iu] +
+          0.18 * cellSu[ivp * NU + iu];
+      }
+    }
+    cellSu.set(tmp);
+  }
+  for (let iv = 0; iv < NV; iv++) {
+    for (let iu = 0; iu < NU; iu++) {
+      const ium = Math.max(0, iu - 1);
+      const iup = Math.min(NU - 1, iu + 1);
+      tmp[iv * NU + iu] =
+        0.18 * cellSu[iv * NU + ium] +
+        0.64 * cellSu[iv * NU + iu] +
+        0.18 * cellSu[iv * NU + iup];
+    }
+  }
+  cellSu.set(tmp);
+
+  const tmpV = new Float64Array(NV);
+  for (let iv = 0; iv < NV; iv++) {
+    const ivm = Math.max(0, iv - 1);
+    const ivp = Math.min(NV - 1, iv + 1);
+    tmpV[iv] = 0.16 * rowSv[ivm] + 0.68 * rowSv[iv] + 0.16 * rowSv[ivp];
+  }
+  rowSv.set(tmpV);
+
+  // Cumulative horizontal table `cumX[iv][iu]` centered strictly at `u0 = 0.5` (`iu = NU / 2`)
+  const cumX = new Float64Array(NV * (NU + 1));
+  const duCell = 1 / NU;
+  for (let iv = 0; iv < NV; iv++) {
+    const base = iv * (NU + 1);
+    cumX[base] = 0;
+    for (let iu = 0; iu < NU; iu++) {
+      cumX[base + iu + 1] = cumX[base + iu] + Math.max(4, cellSu[iv * NU + iu]) * duCell;
+    }
+    const mid = cumX[base + NU / 2];
+    for (let iu = 0; iu <= NU; iu++) cumX[base + iu] -= mid;
+  }
+
+  // Cumulative vertical table `cumY[iv]` downward from top `v0 = 0`
+  const cumY = new Float64Array(NV + 1);
+  const dvCell = 1 / NV;
+  cumY[0] = 0;
+  for (let iv = 0; iv < NV; iv++) {
+    cumY[iv + 1] = cumY[iv] + Math.max(4, rowSv[iv]) * dvCell;
+  }
+
+  const evalSx = (u0: number, v0: number): number => {
+    const fv = clamp(v0 * NV - 0.5, 0, NV - 1);
+    const vA = Math.floor(fv);
+    const vB = Math.min(NV - 1, vA + 1);
+    const tv = fv - vA;
+    const fu = clamp(u0 * NU, 0, NU);
+    const uA = Math.min(NU - 1, Math.floor(fu));
+    const tu = fu - uA;
+    const bA = vA * (NU + 1) + uA;
+    const bB = vB * (NU + 1) + uA;
+    const xA = cumX[bA] + (cumX[bA + 1] - cumX[bA]) * tu;
+    const xB = cumX[bB] + (cumX[bB + 1] - cumX[bB]) * tu;
+    return xA + (xB - xA) * tv;
+  };
+  const evalSy = (v0: number): number => {
+    const fv = clamp(v0 * NV, 0, NV);
+    const vA = Math.min(NV - 1, Math.floor(fv));
+    const tv = fv - vA;
+    return cumY[vA] + (cumY[vA + 1] - cumY[vA]) * tv;
+  };
+
+  // Map every vertex into flat physical cm, keeping symmetric bounding box around centerline X = 0
+  const flatCm = new Float32Array(vertCount * 2);
+  let maxAbsX = 0;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (let i = 0; i < vertCount; i++) {
+    const u0 = (origUvs[i * 2] - atlas.uMin) / uSpan;
+    const v0 = (origUvs[i * 2 + 1] - atlas.vMin) / vSpan;
+    const sx = evalSx(u0, v0);
+    const sy = evalSy(v0);
+    flatCm[i * 2] = sx;
+    flatCm[i * 2 + 1] = sy;
+    const ax = Math.abs(sx);
+    if (ax > maxAbsX) maxAbsX = ax;
+    if (sy < minY) minY = sy;
+    if (sy > maxY) maxY = sy;
+  }
+
+  const widthCm = Math.max(4, maxAbsX * 2);
+  const heightCm = Math.max(4, maxY - minY);
+  const minX = -maxAbsX;
+
+  for (let i = 0; i < vertCount; i++) {
+    const un = clamp((flatCm[i * 2] - minX) / widthCm, 0, 1);
+    const vn = clamp((flatCm[i * 2 + 1] - minY) / heightCm, 0, 1);
+    dstUvs[i * 2] = atlas.uMin + un * uSpan;
+    dstUvs[i * 2 + 1] = atlas.vMin + vn * vSpan;
+  }
+
+  return {
+    widthCm: Math.round(widthCm * 10) / 10,
+    heightCm: Math.round(heightCm * 10) / 10,
+  };
+}
+
+/**
  * Build a live 60 FPS morphable 3D T-Shirt Rig from the pre-solved 4-state Draco asset:
  *  - Smoothly blends between `femaleSmooth`, `femaleWrinkled`, `maleSmooth`, and `maleWrinkled`
  *    with TRUE 0.0% wrinkle flatness in `Phẳng` mode and 100% Blender/CLO3D cloth folds in `Có nếp nhăn`!
@@ -932,14 +1468,19 @@ export function buildStudioTShirtRig(
     readonly outerMesh: THREE.Mesh;
     readonly innerMesh: THREE.Mesh | null;
     readonly rimMesh: THREE.Mesh | null;
+    readonly hemFlapMesh: THREE.Mesh | null;
     readonly outerGeo: THREE.BufferGeometry;
     readonly outerPos: THREE.BufferAttribute;
+    readonly outerUv: THREE.BufferAttribute;
     readonly outerColor: THREE.BufferAttribute;
     readonly innerGeo: THREE.BufferGeometry | null;
     readonly innerPos: THREE.BufferAttribute | null;
     readonly rimGeo: THREE.BufferGeometry | null;
     readonly rimPos: THREE.BufferAttribute | null;
     readonly rimNorm: THREE.BufferAttribute | null;
+    readonly rimUv: THREE.BufferAttribute | null;
+    readonly hemFlapGeo: THREE.BufferGeometry | null;
+    readonly hemFlapPos: THREE.BufferAttribute | null;
   }
 
   const runtimeParts: RuntimePart[] = [];
@@ -951,9 +1492,10 @@ export function buildStudioTShirtRig(
 
     const outerGeo = new THREE.BufferGeometry();
     const outerPosAttr = new THREE.BufferAttribute(outerPositions, 3);
+    const outerUvAttr = new THREE.BufferAttribute(new Float32Array(part.uvs), 2);
     const outerColorAttr = new THREE.BufferAttribute(outerColors, 3);
     outerGeo.setAttribute('position', outerPosAttr);
-    outerGeo.setAttribute('uv', new THREE.BufferAttribute(part.uvs, 2));
+    outerGeo.setAttribute('uv', outerUvAttr);
     outerGeo.setAttribute('color', outerColorAttr);
     outerGeo.setIndex(new THREE.BufferAttribute(part.indices, 1));
     ownedGeos.push(outerGeo);
@@ -1017,6 +1559,7 @@ export function buildStudioTShirtRig(
     let rimGeo: THREE.BufferGeometry | null = null;
     let rimPosAttr: THREE.BufferAttribute | null = null;
     let rimNormAttr: THREE.BufferAttribute | null = null;
+    let rimUvAttr: THREE.BufferAttribute | null = null;
     if (part.role !== 'stitch' && part.openRimEdges.length > 0) {
       const edgeCount = part.openRimEdges.length;
       const rimVertCount = edgeCount * 8; // 4 bevel rings × 2 endpoints per open rim edge
@@ -1025,7 +1568,7 @@ export function buildStudioTShirtRig(
       const rimUvs = new Float32Array(rimVertCount * 2);
       const rimColors = new Float32Array(rimVertCount * 3);
       const rimIndices = new Uint32Array(edgeCount * 18); // 3 quad strips × 2 tris × 3 indices
-      const ringShades = [1.0, 0.99, 0.95, 0.9];
+      const ringShades = part.sleeveHemFlap ? [1.0, 1.0, 0.985, 0.97] : [1.0, 0.99, 0.95, 0.9];
 
       for (let e = 0; e < edgeCount; e++) {
         const edge = part.openRimEdges[e];
@@ -1037,7 +1580,7 @@ export function buildStudioTShirtRig(
         for (let s = 0; s < 4; s++) {
           const iA = vBase + s * 2;
           const iB = iA + 1;
-          const vStep = s * 0.012;
+          const vStep = part.zoneId ? 0 : s * 0.012;
           rimUvs[iA * 2] = ua;
           rimUvs[iA * 2 + 1] = va + vStep;
           rimUvs[iB * 2] = ub;
@@ -1069,14 +1612,20 @@ export function buildStudioTShirtRig(
       rimGeo = new THREE.BufferGeometry();
       rimPosAttr = new THREE.BufferAttribute(rimPositions, 3);
       rimNormAttr = new THREE.BufferAttribute(rimNormals, 3);
+      rimUvAttr = new THREE.BufferAttribute(rimUvs, 2);
       rimGeo.setAttribute('position', rimPosAttr);
       rimGeo.setAttribute('normal', rimNormAttr);
-      rimGeo.setAttribute('uv', new THREE.BufferAttribute(rimUvs, 2));
+      rimGeo.setAttribute('uv', rimUvAttr);
       rimGeo.setAttribute('color', new THREE.BufferAttribute(rimColors, 3));
       rimGeo.setIndex(new THREE.BufferAttribute(rimIndices, 1));
       ownedGeos.push(rimGeo);
 
-      const rimMat = part.role === 'collar' ? materials.collar : materials.trimOuter;
+      const rimMat =
+        part.role === 'collar'
+          ? materials.collar
+          : part.zoneId
+            ? materials.outer
+            : materials.trimOuter;
       rimMesh = new THREE.Mesh(rimGeo, rimMat);
       rimMesh.name = `studio-${part.name}-rim`;
       rimMesh.castShadow = true;
@@ -1084,19 +1633,74 @@ export function buildStudioTShirtRig(
       root.add(rimMesh);
     }
 
+    // Real 3D folded-inward 2-ply interior cuff hem flap (~2.1 cm deep) with coverstitch / overlock looper band
+    let hemFlapMesh: THREE.Mesh | null = null;
+    let hemFlapGeo: THREE.BufferGeometry | null = null;
+    let hemFlapPosAttr: THREE.BufferAttribute | null = null;
+    if (part.sleeveHemFlap) {
+      const flap = part.sleeveHemFlap;
+      const vCount = flap.rows * flap.cols;
+      const flapPositions = new Float32Array(vCount * 3);
+      const flapUvs = new Float32Array(vCount * 2);
+      const flapColors = new Float32Array(vCount * 3);
+      for (let r = 0; r < flap.rows; r++) {
+        const st = flap.stations[r];
+        for (let c = 0; c < flap.cols; c++) {
+          const idx = r * flap.cols + c;
+          flapUvs[idx * 2] = flap.uFracs[c];
+          flapUvs[idx * 2 + 1] = st.vTex;
+          flapColors[idx * 3] = st.aoShade;
+          flapColors[idx * 3 + 1] = st.aoShade;
+          flapColors[idx * 3 + 2] = st.aoShade;
+        }
+      }
+      const flapIndices: number[] = [];
+      for (let r = 0; r < flap.rows - 1; r++) {
+        for (let c = 0; c < flap.cols - 1; c++) {
+          const a0 = r * flap.cols + c;
+          const b0 = a0 + 1;
+          const a1 = (r + 1) * flap.cols + c;
+          const b1 = a1 + 1;
+          if (flap.flipWinding) {
+            flapIndices.push(a0, b1, a1, a0, b0, b1);
+          } else {
+            flapIndices.push(a0, a1, b1, a0, b1, b0);
+          }
+        }
+      }
+      hemFlapGeo = new THREE.BufferGeometry();
+      hemFlapPosAttr = new THREE.BufferAttribute(flapPositions, 3);
+      hemFlapGeo.setAttribute('position', hemFlapPosAttr);
+      hemFlapGeo.setAttribute('uv', new THREE.BufferAttribute(flapUvs, 2));
+      hemFlapGeo.setAttribute('color', new THREE.BufferAttribute(flapColors, 3));
+      hemFlapGeo.setIndex(flapIndices);
+      ownedGeos.push(hemFlapGeo);
+
+      hemFlapMesh = new THREE.Mesh(hemFlapGeo, materials.hemInterior);
+      hemFlapMesh.name = `studio-${part.name}-hem-flap`;
+      hemFlapMesh.castShadow = false;
+      hemFlapMesh.receiveShadow = true;
+      root.add(hemFlapMesh);
+    }
+
     runtimeParts.push({
       data: part,
       outerMesh,
       innerMesh,
       rimMesh,
+      hemFlapMesh,
       outerGeo,
       outerPos: outerPosAttr,
+      outerUv: outerUvAttr,
       outerColor: outerColorAttr,
       innerGeo,
       innerPos: innerPosAttr,
       rimGeo,
       rimPos: rimPosAttr,
       rimNorm: rimNormAttr,
+      rimUv: rimUvAttr,
+      hemFlapGeo,
+      hemFlapPos: hemFlapPosAttr,
     });
   }
 
@@ -1137,6 +1741,7 @@ export function buildStudioTShirtRig(
   root.add(dimensionOverlay.group);
 
   let currentParams = { ...initialParams };
+  let lastIsoUvSig = '';
   let currentHighlight: GarmentPartGroup | null = null;
   let currentBounds = new THREE.Box3();
   let currentAnchors: TShirt3DDimensionAnchors = {
@@ -1289,15 +1894,116 @@ export function buildStudioTShirtRig(
     const rawBox = new THREE.Box3();
     const tmpOut: [number, number, number] = [0, 0, 0];
     let minClothY = Infinity;
+    const isoUvSig = `${params.gender}|${params.chestWidthCm}|${params.hemWidthCm}|${params.shoulderWidthCm}|${params.bodyLengthCm}|${params.armholeDepthCm}|${params.sleeveLengthCm}|${params.sleeveOpeningCm}|${params.neckWidthCm}|${params.frontNeckDropCm}|${params.backNeckDropCm}`;
+    const needsIsoUvUpdate = isoUvSig !== lastIsoUvSig;
+    if (needsIsoUvUpdate) {
+      lastIsoUvSig = isoUvSig;
+    }
+
+    const applySleeveLengthAndOpening = (
+      data: StudioGarmentPartData,
+      arr: Float32Array,
+    ) => {
+      if (
+        (data.role !== 'left-sleeve' && data.role !== 'right-sleeve') ||
+        !data.sleeveAlongT ||
+        (Math.abs(deltaSleeveLenM) <= 1e-5 && Math.abs(sleeveOpenRatio - 1) <= 1e-4)
+      ) {
+        return;
+      }
+      const signX = data.role === 'left-sleeve' ? 1 : -1;
+      // True hanging sleeve axis from armhole midpoint to cuff midpoint (~53° downward-outward)
+      const axX = signX * 0.598;
+      const axY = -0.801;
+      const alongT = data.sleeveAlongT;
+
+      // Compute 16 cross-section centerline points along `sleeveAlongT` for pure radial cuff scaling
+      const BINS = 16;
+      const binX = new Float64Array(BINS);
+      const binY = new Float64Array(BINS);
+      const binZ = new Float64Array(BINS);
+      const binN = new Uint32Array(BINS);
+      for (let i = 0; i < data.vertCount; i++) {
+        const b = Math.min(BINS - 1, Math.floor(alongT[i] * BINS));
+        binX[b] += arr[i * 3];
+        binY[b] += arr[i * 3 + 1];
+        binZ[b] += arr[i * 3 + 2];
+        binN[b]++;
+      }
+      for (let b = 0; b < BINS; b++) {
+        if (binN[b] > 0) {
+          binX[b] /= binN[b];
+          binY[b] /= binN[b];
+          binZ[b] /= binN[b];
+        } else if (b > 0) {
+          binX[b] = binX[b - 1];
+          binY[b] = binY[b - 1];
+          binZ[b] = binZ[b - 1];
+        }
+      }
+
+      for (let i = 0; i < data.vertCount; i++) {
+        const t = alongT[i];
+        if (t <= 1e-5) continue; // Armhole seam stays strictly locked!
+        const i3 = i * 3;
+        let px = arr[i3];
+        let py = arr[i3 + 1];
+        let pz = arr[i3 + 2];
+
+        // Radial cuff width scaling perpendicular to hanging sleeve axis
+        if (Math.abs(sleeveOpenRatio - 1) > 1e-4) {
+          const ft = clamp(t * (BINS - 1), 0, BINS - 1);
+          const b0 = Math.floor(ft);
+          const b1 = Math.min(BINS - 1, b0 + 1);
+          const bf = ft - b0;
+          const cx = lerp(binX[b0], binX[b1], bf);
+          const cy = lerp(binY[b0], binY[b1], bf);
+          const cz = lerp(binZ[b0], binZ[b1], bf);
+          const rx = px - cx;
+          const ry = py - cy;
+          const rz = pz - cz;
+          const alongComp = rx * axX + ry * axY;
+          const perpX = rx - alongComp * axX;
+          const perpY = ry - alongComp * axY;
+          const perpZ = rz;
+          const radScale = lerp(1.0, sleeveOpenRatio, smoothstep(0.08, 0.92, t));
+          px = cx + alongComp * axX + perpX * radScale;
+          py = cy + alongComp * axY + perpY * radScale;
+          pz = cz + perpZ * radScale;
+        }
+
+        // Strict ONE-WAY sleeve telescoping outward-downward along C∞ harmonic sleeve coordinates
+        if (deltaSleeveLenM >= 0) {
+          const alongDisp = deltaSleeveLenM * t;
+          arr[i3] = px + axX * alongDisp;
+          arr[i3 + 1] = py + axY * alongDisp;
+          arr[i3 + 2] = pz;
+        } else {
+          const shrink = clamp(-deltaSleeveLenM / 0.17, 0, 0.65);
+          const ro = data.sleeveRestOffset;
+          if (ro) {
+            arr[i3] = px - shrink * ro[i3];
+            arr[i3 + 1] = py - shrink * ro[i3 + 1];
+            arr[i3 + 2] = pz;
+          } else {
+            arr[i3] = px + axX * deltaSleeveLenM * t;
+            arr[i3 + 1] = py + axY * deltaSleeveLenM * t;
+            arr[i3 + 2] = pz;
+          }
+        }
+      }
+    };
 
     // Step 1: Morph & apply shared spatial FFD warp to all outer vertices
     for (const rp of runtimeParts) {
-      const { data, outerPos, outerColor } = rp;
+      const { data, outerPos, outerUv, outerColor, rimUv } = rp;
       const smoothArr = isFemale ? data.femaleSmooth : data.maleSmooth;
       const wrinkledArr = isFemale ? data.femaleWrinkled : data.maleWrinkled;
       const smoothNorms = isFemale ? data.femaleSmoothNormals : data.maleSmoothNormals;
       const pArr = outerPos.array as Float32Array;
       const cArr = outerColor.array as Float32Array;
+      const smoothRefPos =
+        needsIsoUvUpdate && data.zoneId ? new Float32Array(data.vertCount * 3) : null;
 
       for (let i = 0; i < data.vertCount; i++) {
         const i3 = i * 3;
@@ -1307,6 +2013,13 @@ export function buildStudioTShirtRig(
         const dx = wrinkledArr[i3] - sx;
         const dy = wrinkledArr[i3 + 1] - sy;
         const dz = wrinkledArr[i3 + 2] - sz;
+
+        if (smoothRefPos) {
+          warpPoint(sx, sy, sz, data.role, tmpOut);
+          smoothRefPos[i3] = tmpOut[0];
+          smoothRefPos[i3 + 1] = tmpOut[1];
+          smoothRefPos[i3 + 2] = tmpOut[2];
+        }
 
         const bx = sx + dx * w;
         const by = sy + dy * w;
@@ -1330,93 +2043,230 @@ export function buildStudioTShirtRig(
       }
 
       // Step 1A: Topological ONE-WAY Sleeve Length & Radial Cuff Opening Rig (0.000 mm at armhole -> ZERO horns!)
-      if (
-        (data.role === 'left-sleeve' || data.role === 'right-sleeve') &&
-        data.sleeveAlongT &&
-        (Math.abs(deltaSleeveLenM) > 1e-5 || Math.abs(sleeveOpenRatio - 1) > 1e-4)
-      ) {
-        const signX = data.role === 'left-sleeve' ? 1 : -1;
-        // True hanging sleeve axis from armhole midpoint to cuff midpoint (~53° downward-outward)
-        const axX = signX * 0.598;
-        const axY = -0.801;
-        const alongT = data.sleeveAlongT;
+      applySleeveLengthAndOpening(data, pArr);
+      if (smoothRefPos && data.zoneId) {
+        applySleeveLengthAndOpening(data, smoothRefPos);
+        const uvArr = outerUv.array as Float32Array;
+        const physSize = recomputeBijectiveIsometricUvs(
+          smoothRefPos,
+          data.uvs,
+          data.indices,
+          TSHIRT_UV_ATLAS[data.zoneId],
+          uvArr,
+        );
+        outerUv.needsUpdate = true;
+        rp.outerMesh.userData.panelPhysicalSizeCm = physSize;
 
-        // Compute 16 cross-section centerline points along `sleeveAlongT` for pure radial cuff scaling
-        const BINS = 16;
-        const binX = new Float64Array(BINS);
-        const binY = new Float64Array(BINS);
-        const binZ = new Float64Array(BINS);
-        const binN = new Uint32Array(BINS);
-        for (let i = 0; i < data.vertCount; i++) {
-          const b = Math.min(BINS - 1, Math.floor(alongT[i] * BINS));
-          binX[b] += pArr[i * 3];
-          binY[b] += pArr[i * 3 + 1];
-          binZ[b] += pArr[i * 3 + 2];
-          binN[b]++;
-        }
-        for (let b = 0; b < BINS; b++) {
-          if (binN[b] > 0) {
-            binX[b] /= binN[b];
-            binY[b] /= binN[b];
-            binZ[b] /= binN[b];
-          } else if (b > 0) {
-            binX[b] = binX[b - 1];
-            binY[b] = binY[b - 1];
-            binZ[b] = binZ[b - 1];
+        // Keep open rim bevel UVs synchronized 1:1 with the live isometric panel UVs!
+        if (rimUv && data.openRimEdges.length > 0) {
+          const rUvs = rimUv.array as Float32Array;
+          for (let e = 0; e < data.openRimEdges.length; e++) {
+            const edge = data.openRimEdges[e];
+            const vBase = e * 8;
+            const ua = uvArr[edge.a * 2];
+            const va = uvArr[edge.a * 2 + 1];
+            const ub = uvArr[edge.b * 2];
+            const vb = uvArr[edge.b * 2 + 1];
+            for (let s = 0; s < 4; s++) {
+              const iA = vBase + s * 2;
+              const iB = iA + 1;
+              rUvs[iA * 2] = ua;
+              rUvs[iA * 2 + 1] = va;
+              rUvs[iB * 2] = ub;
+              rUvs[iB * 2 + 1] = vb;
+            }
           }
+          rimUv.needsUpdate = true;
         }
+      }
 
+      // Step 1A-Cuff: Eliminate raw FBX inward cuff curl ("co vào trong") WITHOUT flaring the cuff outward ("bè ra")!
+      // Uses the local cuff-neck centerline (`t ∈ [0.88..0.95]`) and pure mean sector radius (no wrinkle-crest inflation,
+      // zero trumpet flare) to gently straighten ONLY the last ~8 mm inward curl, while cleanly tucking the pointed
+      // underarm seam corner so the front-view sleeve silhouette hangs straight and tailored.
+      if ((data.role === 'left-sleeve' || data.role === 'right-sleeve') && data.sleeveAlongT) {
+        const alongT = data.sleeveAlongT;
+        const uvs = data.uvs;
+        let uMinSl = Infinity;
+        let uMaxSl = -Infinity;
+        for (let i = 0; i < data.vertCount; i++) {
+          const u = uvs[i * 2];
+          if (u < uMinSl) uMinSl = u;
+          if (u > uMaxSl) uMaxSl = u;
+        }
+        const uSpanSl = Math.max(1e-4, uMaxSl - uMinSl);
+
+        // 1. Compute true 3D sleeve axis from mid-sleeve (`t=0.50..0.64`) -> cuff-neck (`t=0.87..0.95`)
+        //    and anchor the straight-drape reference axis directly at the local cuff-neck centroid `c91`!
+        let c55x = 0;
+        let c55y = 0;
+        let c55z = 0;
+        let c55n = 0;
+        let c91x = 0;
+        let c91y = 0;
+        let c91z = 0;
+        let c91n = 0;
         for (let i = 0; i < data.vertCount; i++) {
           const t = alongT[i];
-          if (t <= 1e-5) continue; // Armhole seam stays strictly locked!
           const i3 = i * 3;
-          let px = pArr[i3];
-          let py = pArr[i3 + 1];
-          let pz = pArr[i3 + 2];
+          if (t >= 0.48 && t <= 0.64) {
+            c55x += pArr[i3];
+            c55y += pArr[i3 + 1];
+            c55z += pArr[i3 + 2];
+            c55n++;
+          } else if (t >= 0.87 && t <= 0.95) {
+            c91x += pArr[i3];
+            c91y += pArr[i3 + 1];
+            c91z += pArr[i3 + 2];
+            c91n++;
+          }
+        }
+        const signX = data.role === 'left-sleeve' ? 1 : -1;
+        let axX = signX * 0.46;
+        let axY = -0.88;
+        let axZ = 0.1;
+        if (c55n > 0 && c91n > 0) {
+          c55x /= c55n;
+          c55y /= c55n;
+          c55z /= c55n;
+          c91x /= c91n;
+          c91y /= c91n;
+          c91z /= c91n;
+          const dx = c91x - c55x;
+          const dy = c91y - c55y;
+          const dz = c91z - c55z;
+          const al = Math.hypot(dx, dy, dz);
+          if (al > 1e-4) {
+            axX = dx / al;
+            axY = dy / al;
+            axZ = dz / al;
+          }
+        }
+        // Orthonormal 3D cross-section basis `(uVec, vVec)` perpendicular to true 3D sleeve axis `ax`
+        let uVx = -axY;
+        let uVy = axX;
+        const uVz = 0;
+        const uLen = Math.hypot(uVx, uVy, uVz) || 1;
+        uVx /= uLen;
+        uVy /= uLen;
+        const vVx = axY * uVz - axZ * uVy;
+        const vVy = axZ * uVx - axX * uVz;
+        const vVz = axX * uVy - axY * uVx;
 
-          // Radial cuff width scaling perpendicular to hanging sleeve axis
-          if (Math.abs(sleeveOpenRatio - 1) > 1e-4) {
-            const ft = clamp(t * (BINS - 1), 0, BINS - 1);
-            const b0 = Math.floor(ft);
-            const b1 = Math.min(BINS - 1, b0 + 1);
-            const bf = ft - b0;
-            const cx = lerp(binX[b0], binX[b1], bf);
-            const cy = lerp(binY[b0], binY[b1], bf);
-            const cz = lerp(binZ[b0], binZ[b1], bf);
-            const rx = px - cx;
-            const ry = py - cy;
-            const rz = pz - cz;
-            const alongComp = rx * axX + ry * axY;
-            const perpX = rx - alongComp * axX;
-            const perpY = ry - alongComp * axY;
-            const perpZ = rz;
-            const radScale = lerp(1.0, sleeveOpenRatio, smoothstep(0.08, 0.92, t));
-            px = cx + alongComp * axX + perpX * radScale;
-            py = cy + alongComp * axY + perpY * radScale;
-            pz = cz + perpZ * radScale;
+        const ox = c91n > 0 ? c91x : 0;
+        const oy = c91n > 0 ? c91y : 0;
+        const oz = c91n > 0 ? c91z : 0;
+
+        // 2. Measure 36-sector PURE MEAN wall radius in the immediate pre-curl ring (`t ∈ [0.88..0.945]`)
+        //    (strictly NO max-crest inflation so wrinkles never flare the cuff into a bell shape!)
+        const SECTORS = 36;
+        const secSumR = new Float64Array(SECTORS);
+        const secN = new Uint32Array(SECTORS);
+        let globalWallSum = 0;
+        let globalWallCnt = 0;
+        for (let i = 0; i < data.vertCount; i++) {
+          const t = alongT[i];
+          if (t < 0.88 || t > 0.945) continue;
+          const i3 = i * 3;
+          const rx = pArr[i3] - ox;
+          const ry = pArr[i3 + 1] - oy;
+          const rz = pArr[i3 + 2] - oz;
+          const along = rx * axX + ry * axY + rz * axZ;
+          const px = rx - along * axX;
+          const py = ry - along * axY;
+          const pz = rz - along * axZ;
+          const rad = Math.hypot(px, py, pz);
+          if (rad < 1e-4) continue;
+          const uComp = px * uVx + py * uVy + pz * uVz;
+          const vComp = px * vVx + py * vVy + pz * vVz;
+          const angle = Math.atan2(vComp, uComp);
+          const sIdx = ((Math.floor(((angle + Math.PI) / (Math.PI * 2)) * SECTORS) % SECTORS) + SECTORS) % SECTORS;
+          secSumR[sIdx] += rad;
+          secN[sIdx]++;
+          globalWallSum += rad;
+          globalWallCnt++;
+        }
+        const meanWallR = globalWallCnt > 0 ? globalWallSum / globalWallCnt : 0.07;
+        const secR = new Float64Array(SECTORS);
+        for (let s = 0; s < SECTORS; s++) {
+          secR[s] = secN[s] > 0 ? secSumR[s] / secN[s] : meanWallR;
+        }
+        // Fill any sparse sector cleanly, then apply 3 cyclic smoothing passes
+        const tmpSec = new Float64Array(SECTORS);
+        for (let pass = 0; pass < 3; pass++) {
+          for (let s = 0; s < SECTORS; s++) {
+            const sp = (s - 1 + SECTORS) % SECTORS;
+            const sn = (s + 1) % SECTORS;
+            tmpSec[s] = 0.25 * secR[sp] + 0.5 * secR[s] + 0.25 * secR[sn];
+          }
+          secR.set(tmpSec);
+        }
+
+        // 3. Gently straighten ONLY the last ~8 mm inward hook (clamped <= 3.2 mm, zero outward bell-flare!)
+        //    and neatly tuck the pointed underarm cuff corner so the silhouette hangs crisp & tailored.
+        for (let i = 0; i < data.vertCount; i++) {
+          const t = alongT[i];
+          if (t <= 0.8) continue;
+          const i3 = i * 3;
+          const rx = pArr[i3] - ox;
+          const ry = pArr[i3 + 1] - oy;
+          const rz = pArr[i3 + 2] - oz;
+          let along = rx * axX + ry * axY + rz * axZ;
+          const px = rx - along * axX;
+          const py = ry - along * axY;
+          const pz = rz - along * axZ;
+          const rad = Math.hypot(px, py, pz);
+          if (rad < 1e-4) continue;
+
+          const uNorm = (uvs[i * 2] - uMinSl) / uSpanSl;
+          const distToUnderarm = Math.min(uNorm, 1 - uNorm); // 0 right on underarm seam -> 0.5 at top outer arm
+          // Protect underarm seam zone from outward flare; apply un-curl smoothly across front/top/back walls
+          const uncurlZoneMask = smoothstep(0.08, 0.22, distToUnderarm);
+
+          const uComp = px * uVx + py * uVy + pz * uVz;
+          const vComp = px * vVx + py * vVy + pz * vVz;
+          const angle = Math.atan2(vComp, uComp);
+          const fSec = (((angle + Math.PI) / (Math.PI * 2)) * SECTORS + SECTORS) % SECTORS;
+          const s0 = Math.floor(fSec) % SECTORS;
+          const s1 = (s0 + 1) % SECTORS;
+          const sf = fSec - Math.floor(fSec);
+          const wallR = lerp(secR[s0], secR[s1], sf);
+
+          let nextRad = rad;
+          if (t > 0.905 && uncurlZoneMask > 0.001) {
+            const curlBlend = smoothstep(0.905, 0.985, t) * uncurlZoneMask;
+            // Straight drape continuation (ZERO outward bell flare!)
+            const straightR = wallR * 0.992;
+            if (rad < straightR) {
+              const lift = Math.min(straightR - rad, 0.0032) * curlBlend;
+              nextRad += lift;
+            }
           }
 
-          // Strict ONE-WAY sleeve telescoping outward-downward along C∞ harmonic sleeve coordinates:
-          // - Lengthening (`>= 0`): exact parallel rigid cuff translation (`deltaSleeveLenM * t`)
-          // - Shortening (`< 0`): smooth proportional contraction along harmonic 3D `sleeveRestOffset`
-          //   (preserving sleeve tube Z-depth and preventing shoulder-cap upward horns or flips!)
-          if (deltaSleeveLenM >= 0) {
-            const alongDisp = deltaSleeveLenM * t;
-            pArr[i3] = px + axX * alongDisp;
-            pArr[i3 + 1] = py + axY * alongDisp;
-            pArr[i3 + 2] = pz;
-          } else {
-            const shrink = clamp(-deltaSleeveLenM / 0.17, 0, 0.65);
-            const ro = data.sleeveRestOffset;
-            if (ro) {
-              pArr[i3] = px - shrink * ro[i3];
-              pArr[i3 + 1] = py - shrink * ro[i3 + 1];
-              pArr[i3 + 2] = pz;
-            } else {
-              pArr[i3] = px + axX * deltaSleeveLenM * t;
-              pArr[i3 + 1] = py + axY * deltaSleeveLenM * t;
-              pArr[i3 + 2] = pz;
-            }
+          // Neat tailored tuck at the underarm seam cuff corner so it never flares or sticks down into a pointed ear
+          if (distToUnderarm < 0.16 && t > 0.8) {
+            const seamProx = 1 - smoothstep(0.0, 0.16, distToUnderarm);
+            const cuffProx = smoothstep(0.8, 0.99, t);
+            const tuckW = seamProx * seamProx * cuffProx;
+            nextRad -= 0.0042 * tuckW;
+            along -= 0.0034 * tuckW;
+          }
+
+          // Crisp subtle 2-ply cuff hem definition (+0.14 mm thickness step + micro twin-needle coverstitch dimple)
+          const hemBandMask = smoothstep(0.87, 0.895, t);
+          const stitchGroove = Math.exp(-Math.pow((t - 0.875) / 0.014, 2));
+          nextRad += 0.00014 * hemBandMask - 0.00012 * stitchGroove;
+
+          const scaleR = nextRad / rad;
+          pArr[i3] = ox + along * axX + px * scaleR;
+          pArr[i3 + 1] = oy + along * axY + py * scaleR;
+          pArr[i3 + 2] = oz + along * axZ + pz * scaleR;
+
+          if (stitchGroove > 0.02) {
+            const aoDrop = 1 - 0.032 * stitchGroove;
+            cArr[i3] *= aoDrop;
+            cArr[i3 + 1] *= aoDrop;
+            cArr[i3 + 2] *= aoDrop;
           }
         }
       }
@@ -1425,7 +2275,24 @@ export function buildStudioTShirtRig(
       outerColor.needsUpdate = true;
     }
 
-    // Step 1B: Watertight runtime seam position welding (`seamTwinGroups` + exact parametric `collarSeamBindings`)
+    // Step 1B: Watertight runtime seam position welding (`seamTwinGroups` + sleeve underarm `sleeveSelfTwinPairs` + `collarSeamBindings`)
+    for (const rp of runtimeParts) {
+      if (!rp.data.sleeveSelfTwinPairs) continue;
+      const pArr = rp.outerPos.array as Float32Array;
+      for (const [a, b] of rp.data.sleeveSelfTwinPairs) {
+        const a3 = a * 3;
+        const b3 = b * 3;
+        const mx = 0.5 * (pArr[a3] + pArr[b3]);
+        const my = 0.5 * (pArr[a3 + 1] + pArr[b3 + 1]);
+        const mz = 0.5 * (pArr[a3 + 2] + pArr[b3 + 2]);
+        pArr[a3] = mx;
+        pArr[a3 + 1] = my;
+        pArr[a3 + 2] = mz;
+        pArr[b3] = mx;
+        pArr[b3 + 1] = my;
+        pArr[b3 + 2] = mz;
+      }
+    }
     for (const grp of asset.seamTwinGroups) {
       let mx = 0;
       let my = 0;
@@ -1636,20 +2503,91 @@ export function buildStudioTShirtRig(
         cArr[ci3 + 2] = nz / len;
         cNormAttr.needsUpdate = true;
       }
+      // Weld wrapped sleeve underarm self-seam outer normals so inner lining & cuff fold stay 360° seamless!
+      for (const rp of runtimeParts) {
+        if (!rp.data.sleeveSelfTwinPairs) continue;
+        const nAttr = rp.outerGeo.getAttribute('normal') as THREE.BufferAttribute;
+        const nArr = nAttr.array as Float32Array;
+        for (const [a, b] of rp.data.sleeveSelfTwinPairs) {
+          const a3 = a * 3;
+          const b3 = b * 3;
+          const nx = nArr[a3] + nArr[b3];
+          const ny = nArr[a3 + 1] + nArr[b3 + 1];
+          const nz = nArr[a3 + 2] + nArr[b3 + 2];
+          const len = Math.hypot(nx, ny, nz);
+          if (len > 1e-8) {
+            const ux = nx / len;
+            const uy = ny / len;
+            const uz = nz / len;
+            nArr[a3] = ux;
+            nArr[a3 + 1] = uy;
+            nArr[a3 + 2] = uz;
+            nArr[b3] = ux;
+            nArr[b3 + 1] = uy;
+            nArr[b3 + 2] = uz;
+          }
+        }
+        // Guard the welded underarm cuff corner against raw-FBX sliver-triangle normal spikes by aligning
+        // it with its two immediate rim neighbors (`c = 1` and `c = cols - 2`) whenever it deviates sharply!
+        const flap = rp.data.sleeveHemFlap;
+        if (flap && flap.cols >= 4) {
+          const v0 = flap.triA[0];
+          const vL = flap.triA[flap.cols - 1];
+          const v1 = flap.triA[1];
+          const vPrev = flap.triA[flap.cols - 2];
+          const avgX = nArr[v1 * 3] + nArr[vPrev * 3];
+          const avgY = nArr[v1 * 3 + 1] + nArr[vPrev * 3 + 1];
+          const avgZ = nArr[v1 * 3 + 2] + nArr[vPrev * 3 + 2];
+          const avgLen = Math.hypot(avgX, avgY, avgZ);
+          if (avgLen > 1e-8) {
+            const tx = avgX / avgLen;
+            const ty = avgY / avgLen;
+            const tz = avgZ / avgLen;
+            const dot = nArr[v0 * 3] * tx + nArr[v0 * 3 + 1] * ty + nArr[v0 * 3 + 2] * tz;
+            if (dot < 0.9) {
+              const bx = nArr[v0 * 3] * 0.2 + tx * 0.8;
+              const by = nArr[v0 * 3 + 1] * 0.2 + ty * 0.8;
+              const bz = nArr[v0 * 3 + 2] * 0.2 + tz * 0.8;
+              const bl = Math.hypot(bx, by, bz) || 1;
+              nArr[v0 * 3] = bx / bl;
+              nArr[v0 * 3 + 1] = by / bl;
+              nArr[v0 * 3 + 2] = bz / bl;
+              nArr[vL * 3] = bx / bl;
+              nArr[vL * 3 + 1] = by / bl;
+              nArr[vL * 3 + 2] = bz / bl;
+            }
+          }
+        }
+        nAttr.needsUpdate = true;
+      }
     };
     weldOuterNormals();
 
-    // Step 3: Real GSM-driven solid cloth wall thickness + plush double-folded ribbed collar + 4-ring rounded rims!
+    // Step 3: Real GSM-driven solid cloth wall thickness + plush double-folded ribbed collar + real 2-ply folded sleeve cuff hems!
     const gsmT = clamp((params.fabricGsm - 140) / 160, 0, 1);
     const bodyWallT = 0.0022 + gsmT * 0.0011; // 2.2 mm (light) -> 2.6 mm (200 GSM) -> 3.3 mm (heavyweight)
+    const sleeveCuffSingleT = 0.00096 + gsmT * 0.0003; // Crisp single-ply jersey thickness inside cuff (~1.07 mm at 200 GSM)
+    const sleeveHemFlapStepT = 0.00074 + gsmT * 0.00022; // Proud 2nd folded cotton hem turn-up layer (~0.82 mm -> ~1.89 mm 2-ply cuff!)
     const collarWallT = bodyWallT * 1.45; // 3.2 mm -> 3.8 mm -> 4.8 mm plush double-folded 1×1 rib collar!
     const collarOuterSwell = 0.00085; // Subtle proud rib-knit step above shoulder/chest seam (0 mm at seam!)
 
     for (const rp of runtimeParts) {
-      const { data, outerPos, outerGeo, innerGeo, innerPos, rimGeo, rimPos, rimNorm } = rp;
+      const {
+        data,
+        outerPos,
+        outerGeo,
+        innerGeo,
+        innerPos,
+        rimGeo,
+        rimPos,
+        rimNorm,
+        hemFlapGeo,
+        hemFlapPos,
+      } = rp;
       const pArr = outerPos.array as Float32Array;
       const outerNorm = outerGeo.getAttribute('normal') as THREE.BufferAttribute;
       const nArr = outerNorm.array as Float32Array;
+      const hasSleeveFoldFlap = Boolean(data.sleeveHemFlap && hemFlapGeo && hemFlapPos);
 
       // Apply subtle outward collar rib loft (0 at bodice seam -> +0.85 mm at free neck rim)
       if (data.role === 'collar' && data.collarFreeEdgeWeight) {
@@ -1675,9 +2613,14 @@ export function buildStudioTShirtRig(
       if (innerGeo && innerPos) {
         const inArr = innerPos.array as Float32Array;
         const wCollar = data.collarFreeEdgeWeight;
+        const sAlong = data.sleeveAlongT;
         for (let i = 0; i < data.vertCount; i++) {
           const i3 = i * 3;
-          const wallT = wCollar ? lerp(bodyWallT, collarWallT, wCollar[i]) : bodyWallT;
+          let wallT = wCollar ? lerp(bodyWallT, collarWallT, wCollar[i]) : bodyWallT;
+          if (hasSleeveFoldFlap && sAlong) {
+            // Taper sleeve inner wall cleanly to crisp single-ply thickness across the folded cuff zone
+            wallT = lerp(bodyWallT, sleeveCuffSingleT, smoothstep(0.68, 0.9, sAlong[i]));
+          }
           inArr[i3] = pArr[i3] - nArr[i3] * wallT;
           inArr[i3 + 1] = pArr[i3 + 1] - nArr[i3 + 1] * wallT;
           inArr[i3 + 2] = pArr[i3 + 2] - nArr[i3 + 2] * wallT;
@@ -1686,12 +2629,88 @@ export function buildStudioTShirtRig(
         innerGeo.computeVertexNormals();
       }
 
-      // Update 4-ring semicircular solid rounded bevel lip along EVERY open rim edge
+      // Update real 3D barycentric-bound interior folded turn-up hem flap (~2.1 cm deep) on sleeves!
+      if (hasSleeveFoldFlap && data.sleeveHemFlap && hemFlapGeo && hemFlapPos) {
+        const flap = data.sleeveHemFlap;
+        const fArr = hemFlapPos.array as Float32Array;
+        for (let r = 0; r < flap.rows; r++) {
+          const st = flap.stations[r];
+          const totalInwardT = sleeveCuffSingleT + sleeveHemFlapStepT * st.flapOffsetRatio;
+          for (let c = 0; c < flap.cols; c++) {
+            const idx = r * flap.cols + c;
+            const ia3 = flap.triA[idx] * 3;
+            const ib3 = flap.triB[idx] * 3;
+            const ic3 = flap.triC[idx] * 3;
+            const wa = flap.wA[idx];
+            const wb = flap.wB[idx];
+            const wc = flap.wC[idx];
+
+            const sx = pArr[ia3] * wa + pArr[ib3] * wb + pArr[ic3] * wc;
+            const sy = pArr[ia3 + 1] * wa + pArr[ib3 + 1] * wb + pArr[ic3 + 1] * wc;
+            const sz = pArr[ia3 + 2] * wa + pArr[ib3 + 2] * wb + pArr[ic3 + 2] * wc;
+
+            let nx = nArr[ia3] * wa + nArr[ib3] * wb + nArr[ic3] * wc;
+            let ny = nArr[ia3 + 1] * wa + nArr[ib3 + 1] * wb + nArr[ic3 + 1] * wc;
+            let nz = nArr[ia3 + 2] * wa + nArr[ib3 + 2] * wb + nArr[ic3 + 2] * wc;
+            const nl = Math.hypot(nx, ny, nz) || 1;
+            nx /= nl;
+            ny /= nl;
+            nz /= nl;
+
+            const o3 = idx * 3;
+            fArr[o3] = sx - nx * totalInwardT;
+            fArr[o3 + 1] = sy - ny * totalInwardT;
+            fArr[o3 + 2] = sz - nz * totalInwardT;
+          }
+          // Weld c=0 and c=cols-1 along the closed underarm seam to exact 0.000 mm midpoint!
+          const i0 = (r * flap.cols) * 3;
+          const iL = (r * flap.cols + (flap.cols - 1)) * 3;
+          const mx = 0.5 * (fArr[i0] + fArr[iL]);
+          const my = 0.5 * (fArr[i0 + 1] + fArr[iL + 1]);
+          const mz = 0.5 * (fArr[i0 + 2] + fArr[iL + 2]);
+          fArr[i0] = mx;
+          fArr[i0 + 1] = my;
+          fArr[i0 + 2] = mz;
+          fArr[iL] = mx;
+          fArr[iL + 1] = my;
+          fArr[iL + 2] = mz;
+        }
+        hemFlapPos.needsUpdate = true;
+        hemFlapGeo.computeVertexNormals();
+        // Weld c=0 and c=cols-1 normals across the closed 360° underarm seam so shading has ZERO vertical seam line!
+        const fNormAttr = hemFlapGeo.getAttribute('normal') as THREE.BufferAttribute;
+        const fNormArr = fNormAttr.array as Float32Array;
+        for (let r = 0; r < flap.rows; r++) {
+          const i0 = (r * flap.cols) * 3;
+          const iL = (r * flap.cols + (flap.cols - 1)) * 3;
+          const nx = fNormArr[i0] + fNormArr[iL];
+          const ny = fNormArr[i0 + 1] + fNormArr[iL + 1];
+          const nz = fNormArr[i0 + 2] + fNormArr[iL + 2];
+          const nl = Math.hypot(nx, ny, nz);
+          if (nl > 1e-8) {
+            fNormArr[i0] = nx / nl;
+            fNormArr[i0 + 1] = ny / nl;
+            fNormArr[i0 + 2] = nz / nl;
+            fNormArr[iL] = nx / nl;
+            fNormArr[iL + 1] = ny / nl;
+            fNormArr[iL + 2] = nz / nl;
+          }
+        }
+        fNormAttr.needsUpdate = true;
+        hemFlapGeo.computeBoundingBox();
+        if (hemFlapGeo.boundingBox) {
+          rawBox.union(hemFlapGeo.boundingBox);
+        }
+      }
+
+      // Update 4-ring crisp folded bevel lip along EVERY open rim edge (bridging outer -> hemFlap Ring 0 on sleeves!)
       if (rimGeo && rimPos && rimNorm && innerPos && data.openRimEdges.length > 0) {
         const inArr = innerPos.array as Float32Array;
         const rPos = rimPos.array as Float32Array;
         const rNorm = rimNorm.array as Float32Array;
         const ringAngles = [0, Math.PI / 3, (2 * Math.PI) / 3, Math.PI];
+        const cuffFoldT = sleeveCuffSingleT + sleeveHemFlapStepT;
+        const rimBulgeScale = hasSleeveFoldFlap ? 0.24 : 0.48;
 
         for (let e = 0; e < data.openRimEdges.length; e++) {
           const { a, b, c } = data.openRimEdges[e];
@@ -1706,19 +2725,20 @@ export function buildStudioTShirtRig(
           const oby = pArr[b3 + 1];
           const obz = pArr[b3 + 2];
 
-          const iax = inArr[a3];
-          const iay = inArr[a3 + 1];
-          const iaz = inArr[a3 + 2];
-          const ibx = inArr[b3];
-          const iby = inArr[b3 + 1];
-          const ibz = inArr[b3 + 2];
-
           const nax = nArr[a3];
           const nay = nArr[a3 + 1];
           const naz = nArr[a3 + 2];
           const nbx = nArr[b3];
           const nby = nArr[b3 + 1];
           const nbz = nArr[b3 + 2];
+
+          // On folded sleeve cuffs, bridge watertightly onto Ring 0 of the 2-ply interior folded hem flap!
+          const iax = hasSleeveFoldFlap ? oax - nax * cuffFoldT : inArr[a3];
+          const iay = hasSleeveFoldFlap ? oay - nay * cuffFoldT : inArr[a3 + 1];
+          const iaz = hasSleeveFoldFlap ? oaz - naz * cuffFoldT : inArr[a3 + 2];
+          const ibx = hasSleeveFoldFlap ? obx - nbx * cuffFoldT : inArr[b3];
+          const iby = hasSleeveFoldFlap ? oby - nby * cuffFoldT : inArr[b3 + 1];
+          const ibz = hasSleeveFoldFlap ? obz - nbz * cuffFoldT : inArr[b3 + 2];
 
           const wallA = Math.hypot(oax - iax, oay - iay, oaz - iaz);
           const wallB = Math.hypot(obx - ibx, oby - iby, obz - ibz);
@@ -1758,7 +2778,7 @@ export function buildStudioTShirtRig(
             const cosT = Math.cos(theta);
             const sinT = Math.sin(theta);
             const inFrac = 0.5 * (1 - cosT);
-            const bulgeFrac = 0.48 * sinT;
+            const bulgeFrac = rimBulgeScale * sinT;
 
             const iA3 = (vBase + s * 2) * 3;
             const iB3 = iA3 + 3;
@@ -1803,6 +2823,7 @@ export function buildStudioTShirtRig(
       rp.outerMesh.position.y = dyFloor;
       if (rp.innerMesh) rp.innerMesh.position.y = dyFloor;
       if (rp.rimMesh) rp.rimMesh.position.y = dyFloor;
+      if (rp.hemFlapMesh) rp.hemFlapMesh.position.y = dyFloor;
     }
     neckLabelMesh.position.y = dyFloor;
     rawBox.min.y += dyFloor;

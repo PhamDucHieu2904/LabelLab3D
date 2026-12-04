@@ -5,6 +5,7 @@ import type {
   GarmentParams,
   GarmentPartGroup,
   GarmentPrintZoneId,
+  Point2D,
   SolvedGarmentPattern,
 } from './types';
 import { getApparelTemplate, solveGarmentTemplate } from './templates/registry';
@@ -20,14 +21,30 @@ import {
   type StudioTShirtRig,
 } from './geometry/studio-garment-rig';
 import { createApparelTextureComposer } from './artwork-composer';
+import {
+  buildApparelPanelDielineSpec,
+  buildSyncedStudioPattern,
+  estimatePanelPhysicalSizeCm,
+  extractPanelUvGeometryFromMesh,
+  type ApparelPanelDielineSpec,
+  type ExtractedPanelUvGeometry,
+} from './panel-dieline';
 
 export interface ApparelSubjectController extends ProceduralSubject {
   getSolved(): SolvedGarmentPattern;
+  /** Returns the live 1:1 synced CAD pattern matching the currently mounted 3D garment panels & dieline editor. */
+  getSyncedPattern(): SolvedGarmentPattern;
   syncParams(params: GarmentParams, options?: { interactive?: boolean }): SolvedGarmentPattern;
   syncArtwork(artwork: GarmentArtworkState): Promise<void>;
+  getPanelDieline(
+    zoneId: GarmentPrintZoneId,
+    options?: { locale?: 'vi' | 'en' },
+  ): ApparelPanelDielineSpec;
   setHighlightPart(part: GarmentPartGroup | null): void;
   setDimensionsVisible(visible: boolean): void;
 }
+
+const ZONE_ORDER: readonly GarmentPrintZoneId[] = ['front', 'back', 'left-sleeve', 'right-sleeve'];
 
 function geometrySignature(p: GarmentParams, interactive: boolean): string {
   return JSON.stringify([
@@ -65,16 +82,35 @@ function textureSignature(p: GarmentParams): string {
     p.showPrintGuides,
     p.hemAllowanceCm,
     p.chestWidthCm,
+    p.hemWidthCm,
+    p.shoulderWidthCm,
     p.bodyLengthCm,
+    p.armholeDepthCm,
     p.sleeveLengthCm,
+    p.sleeveOpeningCm,
+    p.neckWidthCm,
+    p.frontNeckDropCm,
     p.gender,
   ]);
 }
 
+function defaultPanelLabel(zoneId: GarmentPrintZoneId): { label: string; shortCode: string } {
+  switch (zoneId) {
+    case 'front':
+      return { label: 'Front Panel (Full)', shortCode: 'FRONT' };
+    case 'back':
+      return { label: 'Back Panel (Full)', shortCode: 'BACK' };
+    case 'left-sleeve':
+      return { label: 'Left Sleeve (Full)', shortCode: 'L. SLEEVE' };
+    case 'right-sleeve':
+      return { label: 'Right Sleeve (Full)', shortCode: 'R. SLEEVE' };
+  }
+}
+
 /**
  * Unified Apparel 3D Controller supporting BOTH:
- *  - `TEE-02` (`studio-tshirt`): 355 KB Draco-compressed 4-State Cloth Physics Studio T-Shirt
- *    (`femaleWrinkled`, `femaleSmooth`, `maleSmooth`, `maleWrinkled` + 3D stitches + live FFD grading)
+ *  - `TEE-02` (`studio-tshirt`): Draco-compressed 4-State Cloth Physics Studio T-Shirt
+ *    (`femaleWrinkled`, `femaleSmooth`, `maleSmooth`, `maleWrinkled` + live FFD grading)
  *  - `TEE-01` (`crewneck-tshirt`): Pure procedural parametric T-Shirt rig
  */
 export function createApparelSubject(
@@ -106,6 +142,34 @@ export function createApparelSubject(
   let studioRig: StudioTShirtRig | null = null;
   let studioModelSrcLoaded: string | null = null;
   const loadedStudioAssets = new Map<string, LoadedStudioGarmentAsset>();
+  const panelUvCache = new Map<GarmentPrintZoneId, ExtractedPanelUvGeometry>();
+  let syncedPattern: SolvedGarmentPattern = solved;
+
+  const refreshPanelUvCache = () => {
+    panelUvCache.clear();
+    const zoneMap = studioRig?.zoneMeshes ?? proceduralRig?.zoneMeshes;
+    if (zoneMap) {
+      for (const zoneId of ZONE_ORDER) {
+        const mesh = zoneMap.get(zoneId);
+        if (mesh) {
+          panelUvCache.set(zoneId, extractPanelUvGeometryFromMesh(mesh, zoneId, solved.params));
+        }
+      }
+    }
+    syncedPattern =
+      solved.templateId === 'studio-tshirt'
+        ? buildSyncedStudioPattern(solved, panelUvCache)
+        : solved;
+  };
+
+  const getPanelContoursMap = (): Partial<Record<GarmentPrintZoneId, readonly Point2D[]>> => {
+    const map: Partial<Record<GarmentPrintZoneId, readonly Point2D[]>> = {};
+    for (const zoneId of ZONE_ORDER) {
+      const cached = panelUvCache.get(zoneId);
+      if (cached) map[zoneId] = cached.uvContour;
+    }
+    return map;
+  };
 
   const clearRigs = () => {
     if (studioRig) {
@@ -119,6 +183,21 @@ export function createApparelSubject(
       proceduralRig.dispose();
       proceduralRig = null;
     }
+    panelUvCache.clear();
+  };
+
+  const rebakeArtwork = async (
+    targetSolved: SolvedGarmentPattern,
+    artworkState: GarmentArtworkState,
+    hoverZone: GarmentPrintZoneId | null,
+  ) => {
+    const rev = ++artworkRevision;
+    const map = await composer.compose(targetSolved, artworkState, hoverZone, {
+      panelContours: getPanelContoursMap(),
+    });
+    if (disposed || rev !== artworkRevision) return;
+    materials.sync(targetSolved.params, targetSolved.fabric, { outerArtworkMap: map });
+    callbacks?.onNeedsRender?.();
   };
 
   const mountForCurrentTemplate = (interactive: boolean) => {
@@ -142,15 +221,17 @@ export function createApparelSubject(
         } else {
           studioRig.applyParams(solved.params);
         }
+        refreshPanelUvCache();
         if (currentHighlight) studioRig.setHighlightPart(currentHighlight);
         studioRig.setDimensionsVisible(solved.params.showDimensions);
         return;
       }
 
-      // Mount instant lightweight fallback while the 355 KB Draco GLB decodes (~30 ms), then hot-swap!
+      // Mount instant lightweight fallback while the Draco GLB decodes (~30 ms), then hot-swap!
       if (!proceduralRig && !studioRig) {
         proceduralRig = buildParametricTShirtRig(solved.params, materials, { interactive: true });
         root.add(proceduralRig.root);
+        refreshPanelUvCache();
       }
       const reqRev = ++loadRevision;
       const srcToLoad = tpl.modelSrc;
@@ -163,9 +244,11 @@ export function createApparelSubject(
           studioRig = buildStudioTShirtRig(asset, solved.params, materials);
           studioModelSrcLoaded = srcToLoad;
           root.add(studioRig.root);
+          refreshPanelUvCache();
           if (currentHighlight) studioRig.setHighlightPart(currentHighlight);
           studioRig.setDimensionsVisible(solved.params.showDimensions);
           materials.sync(solved.params, solved.fabric);
+          void rebakeArtwork(solved, currentArtwork, currentHoverZone);
           callbacks?.onBoundsChanged?.();
           callbacks?.onNeedsRender?.();
         })
@@ -188,24 +271,12 @@ export function createApparelSubject(
     }
     proceduralRig = buildParametricTShirtRig(solved.params, materials, { interactive });
     root.add(proceduralRig.root);
+    refreshPanelUvCache();
     if (currentHighlight) proceduralRig.setHighlightPart(currentHighlight);
     proceduralRig.setDimensionsVisible(solved.params.showDimensions);
   };
 
   mountForCurrentTemplate(false);
-
-  const rebakeArtwork = async (
-    targetSolved: SolvedGarmentPattern,
-    artworkState: GarmentArtworkState,
-    hoverZone: GarmentPrintZoneId | null,
-  ) => {
-    const rev = ++artworkRevision;
-    const map = await composer.compose(targetSolved, artworkState, hoverZone);
-    if (disposed || rev !== artworkRevision) return;
-    materials.sync(targetSolved.params, targetSolved.fabric, { outerArtworkMap: map });
-    callbacks?.onNeedsRender?.();
-  };
-
   void rebakeArtwork(solved, currentArtwork, null);
 
   return {
@@ -215,6 +286,18 @@ export function createApparelSubject(
     root,
     getSolved() {
       return solved;
+    },
+    getSyncedPattern() {
+      return syncedPattern;
+    },
+    getPanelDieline(zoneId, options) {
+      const extracted = panelUvCache.get(zoneId) ?? null;
+      return buildApparelPanelDielineSpec({
+        zoneId,
+        params: solved.params,
+        extracted,
+        locale: options?.locale ?? 'vi',
+      });
     },
     getBounds() {
       if (studioRig) return studioRig.getBounds();
@@ -287,23 +370,18 @@ export function createApparelSubject(
 
       const hitZone = hits[0].object.userData?.apparelZoneId as GarmentPrintZoneId | undefined;
       if (!hitZone) return null;
-      const pz = solved.printZones.find((z) => z.zoneId === hitZone);
-      const shortCode =
-        hitZone === 'front'
-          ? 'FRONT'
-          : hitZone === 'back'
-            ? 'BACK'
-            : hitZone === 'left-sleeve'
-              ? 'L. SLEEVE'
-              : 'R. SLEEVE';
+
+      const extracted = panelUvCache.get(hitZone);
+      const sizeCm = extracted ?? estimatePanelPhysicalSizeCm(solved.params, hitZone);
+      const { label, shortCode } = defaultPanelLabel(hitZone);
       return {
         kind: 'apparel-zone',
         templateId: solved.templateId,
         zoneId: hitZone,
-        label: pz?.label ?? shortCode,
+        label,
         shortCode,
-        widthCm: pz?.widthCm ?? 30,
-        heightCm: pz?.heightCm ?? 38,
+        widthCm: sizeCm.widthCm,
+        heightCm: sizeCm.heightCm,
       };
     },
     setHoverTarget(target) {
