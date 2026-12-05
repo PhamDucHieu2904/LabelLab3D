@@ -4,15 +4,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: calc(16 * var(--home-unit, 1px));
-  min-height: var(--home-footer-height, 44px);
-  padding: calc(6 * var(--home-unit, 1px)) calc(42 * var(--home-unit, 1px));
-  border-top: 1px solid rgba(255, 255, 255, 0.28);
-  background: rgba(84, 13, 42, 0.36);
-  color: rgba(255, 247, 250, 0.94);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  font-size: clamp(11.5px, calc(12.5 * var(--home-unit, 1px)), 13px);
+  gap: 12px;
+  min-height: 48px;
+  padding: 12px 56px;
+  border-top: 1px solid #e4e4e7;
+  background: #fafafa;
+  color: #52525b;
+  font-size: 12px;
   line-height: 1.35;
 }
 
@@ -20,18 +18,18 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 12px;
+  gap: 5px 10px;
   min-width: 0;
 }
 
 .brand {
   font-weight: 700;
-  color: #ffffff;
+  color: #0b0b0c;
   white-space: nowrap;
 }
 
 .meta {
-  color: rgba(255, 238, 245, 0.88);
+  color: #71717a;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -41,54 +39,58 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 9px;
-  border: 1px solid rgba(255, 255, 255, 0.34);
+  padding: 4px 10px;
+  border: 1px solid #e4e4e7;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.14);
-  color: #ffffff;
+  background: #ffffff;
+  color: #18181b;
   font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;
 }
+
 .ownerButton:hover {
-  background: rgba(255, 255, 255, 0.24);
+  border-color: #18181b;
+  background: #f4f4f5;
 }
 
 .emailPill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.42);
+  padding: 4px 10px;
+  border: 1px solid #e4e4e7;
   border-radius: 999px;
-  background: rgba(255, 245, 249, 0.92);
-  color: #6b1437 !important;
+  background: #ffffff;
+  color: #18181b !important;
   font-size: 11.5px;
-  font-weight: 700;
+  font-weight: 600;
   text-decoration: none !important;
   white-space: nowrap;
 }
+
 .emailPill:hover {
-  background: #ffffff;
-  color: #8f1646 !important;
+  border-color: #18181b;
+  color: #0b0b0c !important;
 }
 
 .links {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 16px;
+  gap: 6px 18px;
   flex-shrink: 0;
 }
 
 .links a {
-  color: rgba(255, 247, 250, 0.94);
-  font-weight: 600;
+  color: #52525b;
+  font-weight: 550;
   text-decoration: none;
   white-space: nowrap;
 }
+
 .links a:hover {
-  color: #ffffff;
+  color: #0b0b0c;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -98,15 +100,16 @@
   align-items: center;
   gap: 5px;
   padding: 3px 10px;
-  border: 1px solid rgba(113, 240, 172, 0.6);
+  border: 1px solid #d4d4d8;
   border-radius: 999px;
-  background: rgba(16, 128, 72, 0.42);
-  color: #eafff3 !important;
+  background: #ffffff;
+  color: #18181b !important;
   font-size: 11.5px;
-  font-weight: 700;
+  font-weight: 650;
 }
+
 .moitLink:hover {
-  background: rgba(16, 128, 72, 0.62);
+  border-color: #0b0b0c;
   text-decoration: none !important;
 }
 
@@ -117,7 +120,7 @@
   display: grid;
   place-items: center;
   padding: 20px;
-  background: rgba(45, 16, 33, 0.56);
+  background: rgba(10, 10, 12, 0.48);
   backdrop-filter: blur(8px);
 }
 
@@ -125,38 +128,42 @@
   position: relative;
   width: min(560px, 100%);
   padding: 26px 28px;
-  border: 1px solid rgba(255, 255, 255, 0.8);
+  border: 1px solid rgba(15, 15, 18, 0.12);
   border-radius: 22px;
-  background: #fff9fb;
-  color: #462033;
-  box-shadow: 0 24px 72px rgba(68, 16, 40, 0.35);
+  background: #ffffff;
+  color: #18181b;
+  box-shadow: 0 24px 72px rgba(0, 0, 0, 0.22);
 }
 
 .modalClose {
   position: absolute;
   top: 14px;
   right: 16px;
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   display: grid;
   place-items: center;
-  border: 0;
+  border: 1px solid #e4e4e7;
   border-radius: 50%;
-  background: #f8e6ee;
-  color: #7c2449;
-  font-size: 22px;
+  background: #ffffff;
+  color: #18181b;
+  font-size: 20px;
   line-height: 1;
 }
-.modalClose:hover { background: #f2d5e2; }
+
+.modalClose:hover {
+  background: #f4f4f5;
+}
 
 .modal h3 {
   margin: 0 0 6px;
   font-size: 20px;
-  color: #361726;
+  color: #0b0b0c;
 }
+
 .modalIntro {
   margin: 0 0 16px;
-  color: #765063;
+  color: #71717a;
   font-size: 13.5px;
   line-height: 1.5;
 }
@@ -166,16 +173,33 @@
   gap: 10px;
   margin: 0;
 }
+
 .modalList div {
   display: flex;
   justify-content: space-between;
   gap: 14px;
   padding-bottom: 8px;
-  border-bottom: 1px solid rgba(161, 46, 86, 0.14);
+  border-bottom: 1px solid #f0f0f2;
   font-size: 13.5px;
 }
-.modalList dt { color: #7c5166; font-weight: 600; flex-shrink: 0; }
-.modalList dd { margin: 0; text-align: right; color: #361726; font-weight: 650; word-break: break-word; }
+
+.modalList dt {
+  color: #71717a;
+  font-weight: 550;
+  flex-shrink: 0;
+}
+
+.modalList dd {
+  margin: 0;
+  text-align: right;
+  color: #0b0b0c;
+  font-weight: 600;
+  word-break: break-word;
+}
+
+.modalList a {
+  color: #0b0b0c !important;
+}
 
 .modalLinks {
   display: flex;
@@ -184,21 +208,27 @@
   margin-top: 16px;
   font-size: 13px;
 }
+
 .modalLinks a {
-  color: #a12e56;
-  font-weight: 650;
+  color: #0b0b0c;
+  font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
-@container labellab-page (max-width: 860px) {
+@media (max-width: 960px) {
   .footer {
     flex-direction: column;
     align-items: flex-start;
-    height: auto;
-    padding: 16px;
-    gap: 10px;
+    padding: 20px 20px;
+    gap: 12px;
   }
-  .meta { white-space: normal; }
-  .links { gap: 8px 14px; }
+
+  .meta {
+    white-space: normal;
+  }
+
+  .links {
+    gap: 8px 14px;
+  }
 }

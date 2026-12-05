@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import ComingSoon from "@/components/labellab/ComingSoon";
 import HomePage from "@/components/labellab/HomePage";
-import DesktopViewport from "@/components/labellab/DesktopViewport";
 import type { PublicLegalInfo } from "@/components/labellab/LegalFooter";
 import { LocaleProvider } from "@/components/labellab/LocaleProvider";
 import { normalizeUiLocale } from "@/lib/i18n/locale";
@@ -61,11 +60,7 @@ export default async function Home({
   }
   const [query, initialLegal] = await Promise.all([searchParams, loadInitialLegal()]);
   const explicitLocale = normalizeUiLocale(query.lang);
-  const content = (
-    <DesktopViewport>
-      <HomePage initialLegal={initialLegal} />
-    </DesktopViewport>
-  );
+  const content = <HomePage initialLegal={initialLegal} />;
   return explicitLocale ? (
     <LocaleProvider initialLocale={explicitLocale}>{content}</LocaleProvider>
   ) : (

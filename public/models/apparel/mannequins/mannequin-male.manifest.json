@@ -1,0 +1,117 @@
+{
+  "id": "mannequin-male",
+  "gender": "male",
+  "label": "Male Anatomical Mannequin (Neutral A-Pose)",
+  "labelVi": "Ma-nơ-canh Nam chuẩn giải phẫu (Dáng đứng đối xứng)",
+  "poseType": "neutral-a-pose",
+  "isSymmetric": true,
+  "facingAxis": "+Z",
+  "units": "metres",
+  "sourceObjFile": "men-t-shirt.obj",
+  "sourceObjBytes": 47179547,
+  "sourceObjectsFound": [
+    "tag",
+    "men-t-shirt",
+    "mannequin-neutro",
+    "support-a",
+    "stitch"
+  ],
+  "includedObjects": [
+    "mannequin-neutro"
+  ],
+  "strippedClothingObjects": [
+    "men-t-shirt",
+    "stitch",
+    "tag",
+    "support-a"
+  ],
+  "glbBytes": 66648,
+  "glbKB": 65.1,
+  "totalReductionFromObjPct": 99.86,
+  "sha256": "a1652c5374f2a73c4e440cf85ad140c1c1fc654dc1ce1b7d121a35704134e8a4",
+  "geometry": {
+    "vertices": 15551,
+    "triangles": 31098,
+    "signedVolumeM3": 0.0908,
+    "flippedWinding": false,
+    "boundsM": {
+      "min": [
+        -0.3331,
+        0,
+        -0.1705
+      ],
+      "max": [
+        0.3331,
+        1.8924,
+        0.1705
+      ],
+      "size": [
+        0.6663,
+        1.8924,
+        0.341
+      ]
+    },
+    "normalizationShiftM": [
+      0,
+      -0.0076,
+      0.0046
+    ]
+  },
+  "anatomicalLandmarks": {
+    "statureHeightM": 1.8924,
+    "neckBase": {
+      "yM": 1.5801,
+      "widthM": 0.2783,
+      "depthM": 0.184,
+      "centerX": 0.0002,
+      "centerZ": -0.0213,
+      "samples": 375
+    },
+    "shoulders": {
+      "yM": 1.5234,
+      "widthM": 0.5066,
+      "depthM": 0.2598,
+      "centerX": 0.0007,
+      "centerZ": -0.0102,
+      "samples": 258
+    },
+    "chest": {
+      "yM": 1.372,
+      "widthM": 0.4796,
+      "depthM": 0.2872,
+      "centerX": 0.0008,
+      "centerZ": 0.0005,
+      "samples": 252
+    },
+    "waist": {
+      "yM": 1.1733,
+      "widthM": 0.3045,
+      "depthM": 0.2276,
+      "centerX": 0,
+      "centerZ": 0.0019,
+      "samples": 126
+    },
+    "hips": {
+      "yM": 0.984,
+      "widthM": 0.473,
+      "depthM": 0.2669,
+      "centerX": 0,
+      "centerZ": 0.0207,
+      "samples": 132
+    }
+  },
+  "compression": {
+    "extension": "KHR_draco_mesh_compression",
+    "encoder": "draco3dgltf 1.5.7",
+    "method": "edgebreaker",
+    "precisionBits": {
+      "POSITION": 18,
+      "NORMAL": 14,
+      "TEXCOORD_0": 14
+    },
+    "uncompressedGlbBytes": 560892,
+    "dracoSavedPct": 88.12,
+    "maxPositionErrorMeters": 0.000006108045650652027,
+    "maxNormalAngleDegrees": 0.014517544600420592
+  }
+}

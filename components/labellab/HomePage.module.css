@@ -1,0 +1,618 @@
+.page {
+  position: relative;
+  min-height: 100svh;
+  background: #ffffff;
+  color: #0b0b0c;
+  font-family: var(--font-ui);
+  overflow-x: clip;
+}
+
+.page ::selection {
+  background: #0b0b0c;
+  color: #ffffff;
+}
+
+.page :is(a, button, input, textarea):focus-visible {
+  outline: 2px solid #0b0b0c;
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   Right-Edge Minimalist Vertical Progress Rail
+   ========================================================================== */
+.railNav {
+  position: fixed;
+  right: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 6px;
+}
+
+.railDot {
+  position: relative;
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(15, 15, 18, 0.2);
+  transition:
+    height 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.25s ease,
+    transform 0.25s ease;
+}
+
+.railDot:hover {
+  background: rgba(15, 15, 18, 0.55);
+  transform: scale(1.2);
+}
+
+.railDotActive {
+  height: 24px;
+  background: #0b0b0c;
+}
+
+.railTooltip {
+  position: absolute;
+  right: calc(100% + 12px);
+  top: 50%;
+  transform: translateY(-50%) translateX(6px);
+  padding: 4px 10px;
+  border: 1px solid rgba(15, 15, 18, 0.12);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.96);
+  color: #0b0b0c;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.06);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.railDot:hover .railTooltip {
+  opacity: 1;
+  transform: translateY(-50%) translateX(0);
+}
+
+/* ==========================================================================
+   Part 1: 4-Screen 3D Showcase Track + Sticky Single-WebGL Stage
+   ========================================================================== */
+.showcaseTrack {
+  position: relative;
+  width: 100%;
+  background: #ffffff;
+}
+
+.stickyStage {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  width: 100%;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: radial-gradient(
+    ellipse 70% 62% at 50% 48%,
+    #ffffff 0%,
+    #ffffff 55%,
+    #f9f9fa 100%
+  );
+}
+
+.stageViewport {
+  position: relative;
+  width: min(680px, 56vw);
+  height: min(760px, 76svh);
+  margin-top: 28px;
+  will-change: opacity, transform;
+  transition: margin-right 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.modelFadeLayer {
+  position: absolute;
+  inset: 0;
+  opacity: 1;
+  transition: opacity 0.32s ease;
+}
+
+.modelFadeLayerLoading {
+  opacity: 0.22;
+}
+
+/* On Screen 1, shift the 3D can gracefully left-of-center to balance the right Account Card */
+.stageHeroOffset .stageViewport {
+  margin-right: min(260px, 18vw);
+}
+
+.stageCentered .stageViewport {
+  margin-right: 0;
+}
+
+.studioGlow {
+  position: absolute;
+  inset: 8% 12% 14%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(244, 244, 246, 0.72) 0%,
+    rgba(255, 255, 255, 0) 70%
+  );
+  pointer-events: none;
+  z-index: 0;
+}
+
+.floorShadow {
+  position: absolute;
+  left: 50%;
+  bottom: 12%;
+  width: 44%;
+  height: 28px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(0, 0, 0, 0.13) 0%,
+    rgba(0, 0, 0, 0.04) 48%,
+    transparent 74%
+  );
+  filter: blur(12px);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.dropOverlay {
+  position: absolute;
+  inset: 96px 40px 32px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 1.5px dashed #0b0b0c;
+  border-radius: 26px;
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(12px);
+  color: #0b0b0c;
+  font-size: 15px;
+  pointer-events: none;
+}
+
+/* Stacked Product Screen Overlays */
+.slidesLayer {
+  position: relative;
+  z-index: 10;
+  margin-top: -100svh;
+  pointer-events: none;
+}
+
+.productScreen {
+  position: relative;
+  height: 100svh;
+  width: 100%;
+  padding: 98px 68px 34px 52px;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  scroll-snap-align: start;
+  will-change: opacity, transform;
+}
+
+.screenGrid {
+  position: relative;
+  width: min(1320px, 100%);
+  height: 100%;
+  display: grid;
+  gap: 24px;
+}
+
+.screenGridFirst {
+  grid-template-columns: minmax(250px, 310px) minmax(0, 1fr) minmax(340px, 392px);
+}
+
+.screenGridEditorial {
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr) minmax(200px, 260px);
+}
+
+/* Left Typography Column */
+.leftColumn {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 20px 0 6px;
+  min-width: 0;
+}
+
+.titleBlock {
+  pointer-events: auto;
+}
+
+.categoryEyebrow {
+  display: inline-block;
+  margin-bottom: 12px;
+  color: #71717a;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.productTitle {
+  margin: 0;
+  color: #0b0b0c;
+  font-size: clamp(36px, 3.6vw, 54px);
+  font-weight: 800;
+  line-height: 0.98;
+  letter-spacing: -0.04em;
+}
+
+.productVolume {
+  margin: 6px 0 0;
+  color: #18181b;
+  font-size: clamp(26px, 2.5vw, 38px);
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+.titleRule {
+  width: 196px;
+  max-width: 100%;
+  height: 1px;
+  margin: 16px 0 14px;
+  background: rgba(15, 15, 18, 0.14);
+}
+
+.productSpec {
+  margin: 0;
+  color: #52525b;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.productDesc {
+  margin: 12px 0 0;
+  max-width: 280px;
+  color: #71717a;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.leftFooter {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  pointer-events: auto;
+}
+
+.orbitCue {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #71717a;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: opacity 0.35s ease;
+}
+
+.orbitCueMuted {
+  opacity: 0.5;
+}
+
+.scrollCueBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: #18181b;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.scrollCueBtn:hover {
+  color: #52525b;
+}
+
+.scrollChevron {
+  animation: gentleBounce 2.2s ease-in-out infinite;
+}
+
+@keyframes gentleBounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(4px);
+  }
+}
+
+/* Bottom-Center CTA & Subtle Micro-Tools */
+.centerActionDock {
+  align-self: end;
+  justify-self: center;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 6px;
+  pointer-events: auto;
+}
+
+.openStudioBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 176px;
+  height: 46px;
+  padding: 0 24px;
+  border: 1px solid rgba(15, 15, 18, 0.24);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(12px);
+  color: #0b0b0c;
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.045);
+  transition:
+    background 0.24s ease,
+    color 0.24s ease,
+    border-color 0.24s ease,
+    transform 0.24s ease,
+    box-shadow 0.24s ease;
+}
+
+.openStudioBtn:hover {
+  border-color: #0b0b0c;
+  background: #0b0b0c;
+  color: #ffffff;
+  transform: translateY(-2px);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.14);
+}
+
+.btnArrow {
+  transition: transform 0.24s ease;
+}
+
+.openStudioBtn:hover .btnArrow {
+  transform: translateX(3px);
+}
+
+.microTools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.microBtn,
+.microIconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 46px;
+  border: 1px solid rgba(15, 15, 18, 0.14);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(12px);
+  color: #3f3f46;
+  font-size: 13px;
+  font-weight: 600;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.2s ease;
+}
+
+.microBtn {
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+.microIconBtn {
+  width: 46px;
+  padding: 0;
+}
+
+.microBtn:hover,
+.microIconBtn:hover {
+  border-color: #18181b;
+  color: #0b0b0c;
+  background: #ffffff;
+  transform: translateY(-1px);
+}
+
+.microBtnActive {
+  border-color: #0b0b0c;
+  background: #0b0b0c;
+  color: #ffffff;
+}
+
+.microBtnActive:hover {
+  background: #27272a;
+  color: #ffffff;
+}
+
+/* Right Column: Account Card on Screen 1 */
+.rightAccountWrap {
+  align-self: center;
+  justify-self: end;
+  width: 100%;
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: auto;
+}
+
+/* Right Column: Minimal Editorial Metadata on Screens 2–4 */
+.rightEditorialMeta {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 20px 26px 6px 0;
+  text-align: right;
+  pointer-events: auto;
+}
+
+.slideCounter {
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  color: #0b0b0c;
+  font-variant-numeric: tabular-nums;
+}
+
+.slideCounterTotal {
+  font-size: 15px;
+  font-weight: 500;
+  color: #a1a1aa;
+}
+
+.highlightList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.highlightList li {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  color: #52525b;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.highlightList li::after {
+  content: "";
+  width: 14px;
+  height: 1px;
+  background: rgba(15, 15, 18, 0.25);
+}
+
+.nextProductBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid rgba(15, 15, 18, 0.14);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  color: #18181b;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.nextProductBtn:hover {
+  border-color: #0b0b0c;
+  background: #0b0b0c;
+  color: #ffffff;
+}
+
+/* ==========================================================================
+   Responsive Tablet & Mobile Layout
+   ========================================================================== */
+@media (max-width: 1220px) {
+  .productScreen {
+    padding: 94px 36px 28px;
+  }
+
+  .railNav {
+    right: 8px;
+  }
+
+  .stageHeroOffset .stageViewport {
+    margin-right: 220px;
+  }
+}
+
+@media (max-width: 1023px) {
+  .railNav {
+    display: none;
+  }
+
+  .stickyStage {
+    position: relative;
+    height: 58svh;
+    min-height: 400px;
+    padding-top: 72px;
+  }
+
+  .stageViewport,
+  .stageHeroOffset .stageViewport,
+  .stageCentered .stageViewport {
+    width: min(500px, 92vw);
+    height: 100%;
+    margin: 0 auto;
+  }
+
+  .slidesLayer {
+    margin-top: 0;
+    pointer-events: auto;
+  }
+
+  .productScreen {
+    height: auto;
+    min-height: auto;
+    padding: 28px 18px 40px;
+    border-bottom: 1px solid #f0f0f2;
+  }
+
+  .screenGrid,
+  .screenGridFirst,
+  .screenGridEditorial {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+
+  .leftColumn {
+    padding: 0;
+    gap: 12px;
+  }
+
+  .leftFooter {
+    display: none;
+  }
+
+  .centerActionDock {
+    justify-self: start;
+    flex-wrap: wrap;
+    padding-bottom: 0;
+  }
+
+  .rightAccountWrap {
+    justify-self: stretch;
+  }
+
+  .rightEditorialMeta {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scrollChevron {
+    animation: none;
+  }
+}

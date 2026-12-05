@@ -1,0 +1,123 @@
+{
+  "id": "mannequin-female",
+  "gender": "female",
+  "label": "Female Anatomical Mannequin (Fashion Pose 03)",
+  "labelVi": "Ma-nơ-canh Nữ chuẩn giải phẫu (Dáng thời trang Pose 03)",
+  "poseType": "fashion-contrapposto-pose-03",
+  "isSymmetric": false,
+  "facingAxis": "+Z",
+  "units": "metres",
+  "sourceObjFile": "Women.obj",
+  "sourceObjBytes": 56785506,
+  "sourceObjectsFound": [
+    "tag",
+    "part-cordon",
+    "cordon",
+    "stitch",
+    "crop-top-hoodie-02",
+    "pose-03",
+    "tube-support-c",
+    "support-c"
+  ],
+  "includedObjects": [
+    "pose-03"
+  ],
+  "strippedClothingObjects": [
+    "crop-top-hoodie-02",
+    "stitch",
+    "tag",
+    "cordon",
+    "part-cordon",
+    "tube-support-c",
+    "support-c"
+  ],
+  "glbBytes": 74192,
+  "glbKB": 72.5,
+  "totalReductionFromObjPct": 99.87,
+  "sha256": "c8f7a20ed296f0ef2f52377c9fa95d31e1e1c5166083592938e6b5111e865283",
+  "geometry": {
+    "vertices": 18256,
+    "triangles": 36508,
+    "signedVolumeM3": 0.049,
+    "flippedWinding": false,
+    "boundsM": {
+      "min": [
+        -0.2372,
+        0,
+        -0.1608
+      ],
+      "max": [
+        0.2372,
+        1.8094,
+        0.1608
+      ],
+      "size": [
+        0.4744,
+        1.8094,
+        0.3216
+      ]
+    },
+    "normalizationShiftM": [
+      -0.0199,
+      -0.0079,
+      -0.0167
+    ]
+  },
+  "anatomicalLandmarks": {
+    "statureHeightM": 1.8094,
+    "neckBase": {
+      "yM": 1.5109,
+      "widthM": 0.2792,
+      "depthM": 0.1888,
+      "centerX": 0.0279,
+      "centerZ": -0.0512,
+      "samples": 376
+    },
+    "shoulders": {
+      "yM": 1.4566,
+      "widthM": 0.3555,
+      "depthM": 0.2715,
+      "centerX": 0.016,
+      "centerZ": -0.0464,
+      "samples": 401
+    },
+    "chest": {
+      "yM": 1.3118,
+      "widthM": 0.3927,
+      "depthM": 0.2767,
+      "centerX": 0.0311,
+      "centerZ": -0.0214,
+      "samples": 267
+    },
+    "waist": {
+      "yM": 1.1219,
+      "widthM": 0.4294,
+      "depthM": 0.2192,
+      "centerX": 0.0247,
+      "centerZ": -0.0066,
+      "samples": 255
+    },
+    "hips": {
+      "yM": 0.9409,
+      "widthM": 0.4518,
+      "depthM": 0.2203,
+      "centerX": 0.0292,
+      "centerZ": 0.0241,
+      "samples": 1122
+    }
+  },
+  "compression": {
+    "extension": "KHR_draco_mesh_compression",
+    "encoder": "draco3dgltf 1.5.7",
+    "method": "edgebreaker",
+    "precisionBits": {
+      "POSITION": 18,
+      "NORMAL": 14,
+      "TEXCOORD_0": 14
+    },
+    "uncompressedGlbBytes": 658276,
+    "dracoSavedPct": 88.73,
+    "maxPositionErrorMeters": 0.000005880830626879134,
+    "maxNormalAngleDegrees": 0.014231404204477731
+  }
+}
